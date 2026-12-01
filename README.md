@@ -107,6 +107,11 @@ Körper](#der-orbifold-als-körper)).
 4. Der Pfeil **→** zwischen »Orbifold« und »Generierung« macht daraus ein
    Muster (Bild ganz oben). Dort lässt es sich als PNG speichern.
 
+Das **Mosaik**, also Symmetriegruppe, Inhalt und Malerei, bleibt beim
+Neuladen erhalten. Mit »Mosaik speichern« wird es zur Datei, mit »Mosaik
+öffnen …« lässt es sich wieder laden. Jede Änderung daran, auch ein
+Gruppenwechsel, lässt sich mit ⌘Z rückgängig machen.
+
 ### 5. Ein Ornament aus einem eigenen Bild erzeugen
 
 ![Generierung: Motiv unter der Gruppe 632](docs/generierung.jpg)
@@ -127,7 +132,7 @@ Der Pfeil **←** bringt das Muster als Orbifold zurück in die 3D-Ansicht.
 |---|---|
 | alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
 | Analyse | V Auswahl, T Gitter, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, P Startpunkt, Entf löscht, ⌘Z rückgängig, Alt ohne Einrasten, [ ] Wortlänge |
-| Orbifold | Ziehen dreht, Shift + Ziehen malt, rechte Maustaste verschiebt, ⌘Z nimmt einen Strich zurück |
+| Orbifold | Ziehen dreht, Shift + Ziehen malt, rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
 | Generierung | Ziehen verschiebt das Motiv, den Punkt p ziehen ändert den Bereich, Leertaste + Ziehen verschiebt die Ansicht |
 
 ## Hintergrund
@@ -276,6 +281,7 @@ Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 | `src/overlay.ts` | Prüfung am Bild |
 | `src/groups.ts`, `src/tiling.ts` | die 17 Gruppen, Pflasterung |
 | `src/scene.ts`, `src/view.ts`, `src/draw.ts`, `src/main.ts` | Analyse: Elemente, Ansicht, Zeichnen, Bedienung |
+| `src/mosaic.ts`, `src/mosaicio.ts` | das Mosaik: Zustand, Verlauf, Dateiformat, Speichern |
 | `src/bodies.ts`, `src/cell.ts`, `src/orbifold3d.ts`, `src/orbsource.ts` | Orbifold-Modus: Körper, Texturen, 3D-Ansicht, Malen |
 | `src/generate.ts` | Generierung und Export |
 | `tests/` | Tests (Vitest) |

@@ -1,106 +1,151 @@
 /**
- * The orbifold mode's own state: a group (from the table or taken over from
- * analysis / generation), a start point p and a content (photo, motif, or none:
- * a white orbifold to paint on) – and how it becomes a PatternSource for the 3D
- * view.
+ * From the mosaic (mosaic.ts) to what the views need: the 3D view's
+ * PatternSource, and pictures of the content (to store in the mosaic, or to
+ * hand to the generation as a motif).
  */
 import type { GroupLines } from "./bodies";
 import { canonicalDomain, type OrbifoldDomain } from "./canonical";
-import { cellSize, renderCell, type Stroke } from "./cell";
+import { cellSize, renderCell } from "./cell";
 import { construct } from "./construction";
-import type { Realization } from "./groups";
 import { inventory } from "./inventory";
 import type { Isometry, Point } from "./isometry";
+import type { Mosaic, MosaicContent, MosaicGroup, Rect } from "./mosaic";
 import type { PatternSource } from "./orbifold3d";
 
-export interface OrbState {
-  /** Increases with every new group or transfer: the painting is cleared then. */
-  version: number;
-  realization: Realization;
-  label: string; // "*442 (p4m)"
-  /** Where it came from (for the panel). */
-  origin: "table" | "analyse" | "generate";
-  /** For table groups: the table entry, so the generation can take it over with its lattice sliders. */
-  table?: { group: string; params: { size: number; ratio: number; angleDeg: number } };
-  base: Point;
-  /** Decides the choices the group leaves open (see canonical.ts). */
-  reference: Point;
-  /** Draws the content in pattern coordinates; null: white. */
-  paint: ((ctx: CanvasRenderingContext2D) => void) | null;
-}
+/** Pictures in the browser are canvases. */
+export type Picture = HTMLCanvasElement;
+export type AppMosaic = Mosaic<Picture>;
 
 const WHITE = "#ffffff";
+const MAX_PICTURE_SIDE = 2048;
 
-interface Built {
-  version: number;
-  source: PatternSource | null;
+/** What follows from a group alone (cached per group object). */
+interface GroupData {
+  group: MosaicGroup;
   elements: Isometry[];
   orbifold: OrbifoldDomain | null;
+  domain: Point[];
+  lines: GroupLines;
+  t1: Point;
+  t2: Point;
+  symbol: string;
 }
-let built: Built | null = null;
+let groupCache: GroupData | null = null;
 
-/** The 3D view's source for the state (cached per version). */
-export function sourceFor(s: OrbState): PatternSource | null {
-  if (built?.version === s.version) return built.source;
-  const { a1, a2 } = s.realization;
+function groupData(g: MosaicGroup): GroupData | null {
+  if (groupCache?.group === g) return groupCache;
+  const { a1, a2 } = g.realization;
   const cell = Math.hypot(a1.x, a1.y) + Math.hypot(a2.x, a2.y);
-  const c = construct(s.realization.generators, s.base, { radius: 6 * cell });
-  const inv = inventory(c, s.base);
-  if (!c.translations || !inv) {
-    built = { version: s.version, source: null, elements: [], orbifold: null };
-    return null;
-  }
-  const r = canonicalDomain(c, inv, s.base, s.reference);
+  const c = construct(g.realization.generators, g.base, { radius: 6 * cell });
+  const inv = inventory(c, g.base);
+  if (!c.translations || !inv) return null;
+  const r = canonicalDomain(c, inv, g.base, g.reference);
   const orbifold = "error" in r ? null : r.domain;
-  const elements = c.elements.map((e) => e.g);
   const { t1, t2 } = c.translations;
-  const lines: GroupLines = { mirrors: inv.mirrors, glides: inv.glides, centers: inv.centers, t1, t2, reference: s.reference };
-  const domain = orbifold?.polygon ?? c.domain;
-  const source: PatternSource = {
-    key: `orb-${s.version}`,
-    label: s.label,
-    symbol: inv.symbol,
+  groupCache = {
+    group: g,
+    elements: c.elements.map((e) => e.g),
+    orbifold,
+    domain: orbifold?.polygon ?? c.domain,
+    lines: { mirrors: inv.mirrors, glides: inv.glides, centers: inv.centers, t1, t2, reference: g.reference },
     t1,
     t2,
-    orbifold,
-    lines,
-    base: s.base,
-    groupKey: `orb-${s.version}`,
-    copies: () => elements,
+    symbol: inv.symbol,
+  };
+  return groupCache;
+}
+
+let sourceCache: { group: MosaicGroup; content: MosaicContent<Picture> | null; source: PatternSource } | null = null;
+
+/** The 3D view's source for the mosaic; null while the mosaic has no group. */
+export function sourceFor(m: AppMosaic): PatternSource | null {
+  if (!m.group) return null;
+  if (sourceCache?.group === m.group && sourceCache.content === m.content) return sourceCache.source;
+  const d = groupData(m.group);
+  if (!d) return null;
+  const content = m.content;
+  const paint = content ? (ctx: CanvasRenderingContext2D) => paintContent(ctx, content) : () => {};
+  const source: PatternSource = {
+    // Changes with group or content; the strokes are handled by the 3D view.
+    key: `${keyOf(m.group)}:${keyOf(content)}`,
+    label: m.group.label,
+    symbol: d.symbol,
+    t1: d.t1,
+    t2: d.t2,
+    orbifold: d.orbifold,
+    lines: d.lines,
+    base: m.group.base,
+    groupKey: keyOf(m.group),
+    copies: () => d.elements,
     render: (a, b, { origin, marks, strokes }) =>
       renderCell({
         a,
         b,
         origin,
         ...cellSize(a, b),
-        domain,
-        copies: elements,
-        paint: s.paint ?? (() => {}),
+        domain: d.domain,
+        copies: d.elements,
+        paint,
         background: WHITE,
-        marks: marks && orbifold ? { domain: orbifold, copies: elements, ...marks } : undefined,
-        strokes: strokes?.length ? { list: strokes, copies: elements } : undefined,
+        marks: marks && d.orbifold ? { domain: d.orbifold, copies: d.elements, ...marks } : undefined,
+        strokes: strokes?.length ? { list: strokes, copies: d.elements } : undefined,
       }),
   };
-  built = { version: s.version, source, elements, orbifold };
+  sourceCache = { group: m.group, content, source };
   return source;
 }
 
+function paintContent(ctx: CanvasRenderingContext2D, c: MosaicContent<Picture>): void {
+  ctx.drawImage(c.image, c.rect.x, c.rect.y, c.rect.w, c.rect.h);
+}
+
 /**
- * The orbifold's content including the painting, as a picture of the region
- * around D: for taking it over into the generation as a motif.
+ * The region whose content the mosaic stores for a group: D and a whole lattice
+ * cell around p (so that any copy of D and any domain around p finds content).
  */
-export function snapshot(s: OrbState, strokes: Stroke[]): { canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null {
-  const source = sourceFor(s);
-  if (!source || !built) return null;
-  const D = built.orbifold?.polygon;
-  if (!D) return null;
-  // Cover D and a whole lattice cell around p: the generation may use another
-  // fundamental domain (the Voronoi cell of p), which must find content too.
-  const reach = Math.hypot(source.t1.x, source.t1.y) + Math.hypot(source.t2.x, source.t2.y);
-  const pts = [...D, { x: s.base.x - reach, y: s.base.y - reach }, { x: s.base.x + reach, y: s.base.y + reach }];
+export function contentRect(g: MosaicGroup): Rect | null {
+  const d = groupData(g);
+  if (!d) return null;
+  const reach = Math.hypot(d.t1.x, d.t1.y) + Math.hypot(d.t2.x, d.t2.y);
+  const pts = [...d.domain, { x: g.base.x - reach, y: g.base.y - reach }, { x: g.base.x + reach, y: g.base.y + reach }];
   const xs = pts.map((v) => v.x);
   const ys = pts.map((v) => v.y);
-  const rect = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes });
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+}
+
+/** Draw `paint` (pattern coordinates) into a picture of `rect`: content for the mosaic. */
+export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: Rect): MosaicContent<Picture> {
+  const k = Math.min(1, MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(rect.w * k));
+  canvas.height = Math.max(1, Math.round(rect.h * k));
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(k, 0, 0, k, -rect.x * k, -rect.y * k);
+  paint(ctx);
+  return { image: canvas, rect };
+}
+
+/**
+ * The mosaic's content including the painting, rebuilt from copies of D, as a
+ * picture of its content region: for the generation as a motif.
+ */
+export function snapshot(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect } | null {
+  const source = sourceFor(m);
+  const rect = m.group && contentRect(m.group);
+  if (!source || !rect) return null;
+  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes: [...m.strokes] });
   return { canvas, rect };
+}
+
+// Object identities as short keys (for caches elsewhere).
+const ids = new WeakMap<object, number>();
+let nextId = 1;
+function keyOf(o: object | null): string {
+  if (!o) return "-";
+  let id = ids.get(o);
+  if (id === undefined) {
+    id = nextId++;
+    ids.set(o, id);
+  }
+  return String(id);
 }

@@ -129,6 +129,13 @@ main {
   border-radius: 6px;
 }
 
+.message-error {
+  background: #fef2f2;
+  border-left: 4px solid #dc2626;
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
 .orb-label {
   font-size: 22px;
   font-weight: 700;
