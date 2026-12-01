@@ -8,7 +8,9 @@ import { canonicalDomain, copyContaining, type CanonicalResult, type OrbifoldDom
 import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
 import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
-import { snapshot, sourceFor, type OrbState } from "./orbsource";
+import { contentRect, pictureOf, snapshot, sourceFor, type AppMosaic } from "./orbsource";
+import { History, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
+import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import {
   addElement,
   describe,
@@ -37,7 +39,7 @@ let orb: Orb | null = null;
 let orbLoading: Promise<Orb> | null = null;
 function loadOrb(): Promise<Orb> {
   orbLoading ??= import("./orbifold3d").then((m) => {
-    m.init(stage, () => requestRender());
+    m.init(stage, (pieces) => mosaic.apply(withStrokes(mosaic.current, pieces)));
     orb = m;
     return m;
   });
@@ -467,95 +469,98 @@ function formatNumber(x: number): string {
 
 // --- orbifold view ------------------------------------------------------------------
 
-// The orbifold mode's own state: a group, p and a content (see orbsource.ts).
-const ORB_KEY = "tiler.orbifold";
-let orbVersion = 0;
+// --- the mosaic: group + content of the fundamental domain (design doc L1, L6) ---------------
 
-/** A table group on the default lattice, white – the orbifold to paint on. */
-function tableState(conway: string): OrbState {
+const mosaic = new History<AppMosaic>(withGroup(tableGroup("442")));
+let autosaveTimer: number | undefined;
+mosaic.subscribe(() => {
+  window.clearTimeout(autosaveTimer);
+  autosaveTimer = window.setTimeout(() => autosave(mosaic.current), 400);
+  requestRender();
+});
+// The mosaic from the last visit (no undo step for that).
+void restore().then((m) => {
+  if (m) mosaic.reset(m);
+});
+
+/** A table group on the default lattice. */
+function tableGroup(conway: string): MosaicGroup {
   const group = findGroup(conway);
   const r = realize(group, DEFAULT_PARAMS);
-  const f = { x: 0.2137, y: 0.1312 }; // generic p in lattice coordinates
+  const f = { x: 0.2137, y: 0.1312 }; // generic, in lattice coordinates
   return {
-    version: ++orbVersion,
-    realization: r,
     label: `${group.conway} (${group.iuc})`,
-    origin: "table",
+    symbol: group.conway,
+    realization: r,
     table: { group: group.conway, params: { ...DEFAULT_PARAMS } },
     base: { x: f.x * r.a1.x + f.y * r.a2.x, y: f.x * r.a1.y + f.y * r.a2.y },
     reference: { x: 0, y: 0 },
-    paint: null,
+    origin: "table",
   };
 }
 
-let orbState: OrbState = tableState(
-  (() => {
-    try {
-      return localStorage.getItem(ORB_KEY) ?? "442";
-    } catch {
-      return "442";
-    }
-  })(),
-);
+// --- transfers between the modes (become mosaic operations) ---------------------------------
 
-function setOrbState(s: OrbState): void {
-  orbState = s;
-  try {
-    if (s.table) localStorage.setItem(ORB_KEY, s.table.group);
-  } catch {
-    /* ignore */
-  }
-}
-
-// --- transfers between the modes ------------------------------------------------------------
-
-/** Analysis → orbifold: the drawn group, p and the image (cut out by the group). */
-function analysisToOrbifold(): OrbState | null {
+/** Analysis → mosaic: the drawn group and the image cut out around its fundamental domain. */
+function analysisToMosaic(): AppMosaic | null {
   const a = analysis();
   const c = a.auxiliary ? null : a.construction;
   const r = c && realizationFromConstruction(c);
   const img = image;
   if (!r || !img || !scene.base || !a.inventory) return null;
   const inv = a.inventory;
-  return {
-    version: ++orbVersion,
-    realization: r,
+  const group: MosaicGroup = {
     label: `${inv.symbol}${inv.name ? ` (${inv.name})` : ""}`,
-    origin: "analyse",
+    symbol: inv.symbol,
+    realization: r,
     base: scene.base,
     reference: scene.elements[0]?.points[0] ?? scene.base,
-    paint: (ctx) => ctx.drawImage(img, 0, 0),
+    origin: "analyse",
   };
+  const rect = contentRect(group);
+  return rect ? withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0), rect)) : null;
 }
 
-/** Generation → orbifold: its group, p and the motif. */
-function generationToOrbifold(): OrbState | null {
+/** Generation → mosaic: its group and the motif around the fundamental domain. */
+function generationToMosaic(): AppMosaic | null {
   const g = gen.exportForOrbifold();
   if (!g) return null;
-  return { version: ++orbVersion, ...g, origin: "generate", reference: { x: 0, y: 0 } };
+  const group: MosaicGroup = {
+    label: g.label,
+    symbol: g.label.split(" ")[0],
+    realization: g.realization,
+    table: g.table,
+    base: g.base,
+    reference: { x: 0, y: 0 },
+    origin: "generate",
+  };
+  const rect = contentRect(group);
+  const paint = g.paint;
+  return withGroup(group, paint && rect ? pictureOf(paint, rect) : null);
 }
 
-/** Orbifold → generation: the group, p and the (painted) orbifold as motif. */
-function orbifoldToGeneration(): boolean {
-  const shot = snapshot(orbState, orb?.currentStrokes() ?? []);
-  if (!shot) return false;
-  gen.importFromOrbifold({ realization: orbState.realization, label: orbState.label, table: orbState.table, base: orbState.base, ...shot });
+/** Mosaic → generation: the group and the (painted) orbifold as motif. */
+function mosaicToGeneration(): boolean {
+  const m = mosaic.current;
+  const shot = snapshot(m);
+  if (!shot || !m.group) return false;
+  gen.importFromOrbifold({ realization: m.group.realization, label: m.group.label, table: m.group.table, base: m.group.base, ...shot });
   return true;
 }
 
 function transfer(kind: "analyse-orbifold" | "orbifold-generate" | "generate-orbifold"): void {
   if (kind === "analyse-orbifold") {
-    const s = analysisToOrbifold();
-    if (!s) return;
-    setOrbState(s);
+    const m = analysisToMosaic();
+    if (!m) return;
+    mosaic.apply(m);
     setMode("orbifold");
   } else if (kind === "generate-orbifold") {
-    const s = generationToOrbifold();
-    if (!s) return;
-    setOrbState(s);
+    const m = generationToMosaic();
+    if (!m) return;
+    mosaic.apply(m);
     setMode("orbifold");
   } else {
-    if (!orbifoldToGeneration()) return;
+    if (!mosaicToGeneration()) return;
     setMode("generate");
     fitView();
   }
@@ -604,20 +609,28 @@ function bodyText(kind: string | null, symbol: string, hasDomain: boolean): stri
 }
 
 function renderOrbifold(): void {
-  const source = sourceFor(orbState);
+  const m = mosaic.current;
+  const source = sourceFor(m);
   const select = $<HTMLSelectElement>("#orb-group");
-  select.value = orbState.table ? orbState.table.group : "";
-  $("#orb-origin").textContent =
-    orbState.origin === "analyse"
-      ? "Aus der Analyse übernommen: Gruppe, p und der Bildinhalt."
-      : orbState.origin === "generate"
-        ? "Aus der Generierung übernommen: Gruppe, p und das Motiv."
-        : "Leerer Orbifold zum Bemalen.";
+  select.value = m.group?.table?.group ?? "";
+  const origin = m.group?.origin;
+  $("#orb-origin").textContent = !m.group
+    ? "Noch keine Symmetriegruppe – wähle eine oder bestimme sie in der Analyse."
+    : origin === "analyse"
+      ? "Aus der Analyse übernommen: Gruppe und Bildinhalt."
+      : origin === "generate"
+        ? "Aus der Generierung übernommen: Gruppe und Motiv."
+        : origin === "file"
+          ? "Aus einer Datei geöffnet."
+          : m.content
+            ? "Gruppe gewählt, mit Inhalt."
+            : "Leerer Orbifold zum Bemalen.";
+  $<HTMLButtonElement>("#orb-undo").disabled = !mosaic.canUndo;
   if (!orb) {
     $("#orb-info").textContent = "3D-Ansicht wird geladen …";
     return;
   }
-  const info = orb.update(source, torus);
+  const info = orb.update(source, torus, m.strokes);
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#orb-view button")) {
     btn.classList.toggle("active", btn.dataset.view === torus.view);
   }
@@ -626,7 +639,7 @@ function renderOrbifold(): void {
   $("#orb-body-controls").hidden = torusShown;
   $("#orb-shift-value").textContent = `${Math.round(torus.shift * 360)}°`;
   $("#orb-width-value").textContent = `${$<HTMLInputElement>("#orb-width").value} px`;
-  const n = orb.strokeCount();
+  const n = m.strokes.length;
   $("#orb-strokes").textContent = n ? `${n} Strich${n === 1 ? "" : "e"}` : "";
   $("#orb-inflate-value").textContent = `${Math.round(torus.inflate * 100)} %`;
   if (!source || !info) return;
@@ -1032,8 +1045,10 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Alt") altDown = true;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
-    if (mode === "orbifold") orb?.undoStroke();
-    else undo();
+    // Analysis: its own history (drawn elements). Elsewhere: the mosaic's.
+    if (mode === "analyse") undo();
+    else if (e.shiftKey) mosaic.redo();
+    else mosaic.undo();
     requestRender();
     return;
   }
@@ -1262,7 +1277,7 @@ gen.setupPanel(requestRender);
     }),
   );
   select.addEventListener("change", () => {
-    setOrbState(tableState(select.value));
+    mosaic.apply(withGroup(tableGroup(select.value)));
     orb?.resetCamera();
     requestRender();
   });
@@ -1286,13 +1301,27 @@ const brushFromPanel = () => {
   requestRender();
 };
 for (const id of ["#orb-color", "#orb-width"]) $(id).addEventListener("input", brushFromPanel);
+$("#mosaic-save").addEventListener("click", () => saveMosaicFile(mosaic.current));
+$<HTMLInputElement>("#mosaic-file").addEventListener("change", async (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = ""; // the same file can be opened again
+  if (!file) return;
+  const error = $("#mosaic-error");
+  try {
+    mosaic.apply(await openMosaicFile(file));
+    error.hidden = true;
+    orb?.resetCamera();
+  } catch (err) {
+    error.textContent = `${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert.`;
+    error.hidden = false;
+  }
+});
 $("#orb-undo").addEventListener("click", () => {
-  orb?.undoStroke();
-  requestRender();
+  mosaic.undo();
 });
 $("#orb-clear").addEventListener("click", () => {
-  orb?.clearStrokes();
-  requestRender();
+  mosaic.apply(withoutStrokes(mosaic.current));
 });
 $<HTMLInputElement>("#orb-marks").addEventListener("change", (e) => {
   torus.marks = (e.target as HTMLInputElement).checked;

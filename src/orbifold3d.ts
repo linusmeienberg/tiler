@@ -8,10 +8,12 @@
  * (R + r)/R and the inside compressed by (R − r)/R. Which strip of the cell lies
  * outside is an arbitrary choice – a slider shifts it around the tube.
  *
- * Painting: Shift + drag on the body (or torus) paints; plain drag rotates. The hit's
- * texture coordinate leads back to a point of the pattern; strokes are kept in
- * pattern coordinates and drawn under every group element, so they continue
- * across mirrors and glued seams. They are cleared when the group changes.
+ * Painting: Shift + drag on the body (or torus) paints; plain drag rotates. The
+ * hit's texture coordinate leads back to a point of the pattern. Strokes belong
+ * to the mosaic: this view draws a new stroke provisionally into the texture and
+ * hands the finished pieces to `onStrokes`; the mosaic's strokes come back in
+ * through `update` and are drawn under every group element, so they continue
+ * across mirrors and glued seams.
  */
 import * as THREE from "three";
 import { ArcballControls } from "three/examples/jsm/controls/ArcballControls.js";
@@ -88,7 +90,7 @@ let camera: THREE.PerspectiveCamera;
 let controls: ArcballControls;
 let mesh: THREE.Mesh | null = null;
 let texture: THREE.CanvasTexture | null = null;
-let shown = { key: "", swap: false, marks: false, strokes: -1 };
+let shown = { key: "", swap: false, marks: false };
 let body: THREE.Group | null = null;
 let bodyKey = "";
 let bodyTexture: { key: string; texture: THREE.CanvasTexture } | null = null;
@@ -96,39 +98,54 @@ let running = false;
 let container: HTMLElement;
 
 // --- painting state ---
-let strokes: Stroke[] = [];
-let strokesVersion = 0;
-let groupKey = "";
+/** The mosaic's strokes, as last passed to `update`. */
+let strokes: readonly Stroke[] = [];
 let currentSource: PatternSource | null = null;
 let brush = { color: "#b91c1c", width: 6 };
-/** What a ray can hit, and how its texture maps back to the pattern. */
-let paintTarget: { mesh: THREE.Mesh; texture: THREE.CanvasTexture; a: Point; b: Point; origin: Point } | null = null;
-let onPainted: () => void = () => {};
+/** A stroke is being painted: textures are not rebuilt meanwhile. */
+let painting = false;
+let onStrokes: (pieces: Stroke[]) => void = () => {};
 
-export function init(host: HTMLElement, painted: () => void = () => {}): void {
+/**
+ * Which strokes a texture shows: `strokes` as rendered, plus `extra` pieces
+ * painted into it since (not yet part of the mosaic, or just added to it).
+ */
+interface Painted {
+  strokes: readonly Stroke[];
+  extra: Stroke[];
+}
+const torusPainted: Painted = { strokes: [], extra: [] };
+const bodyPainted: Painted = { strokes: [], extra: [] };
+
+/** True if the texture already shows exactly `list` (then its bookkeeping is updated). */
+function showsStrokes(p: Painted, list: readonly Stroke[]): boolean {
+  if (painting || p.strokes === list) return true;
+  const n = p.strokes.length;
+  if (list.length !== n + p.extra.length) return false;
+  for (let i = 0; i < n; i++) if (list[i] !== p.strokes[i]) return false;
+  for (let j = 0; j < p.extra.length; j++) if (list[n + j] !== p.extra[j]) return false;
+  p.strokes = list;
+  p.extra = [];
+  return true;
+}
+
+/** What a ray can hit, and how its texture maps back to the pattern. */
+let paintTarget: {
+  mesh: THREE.Mesh;
+  texture: THREE.CanvasTexture;
+  a: Point;
+  b: Point;
+  origin: Point;
+  painted: Painted;
+} | null = null;
+
+export function init(host: HTMLElement, strokesDone: (pieces: Stroke[]) => void = () => {}): void {
   container = host;
-  onPainted = painted;
+  onStrokes = strokesDone;
 }
 
 export function setBrush(b: Partial<typeof brush>): void {
   brush = { ...brush, ...b };
-}
-
-export function strokeCount(): number {
-  return strokes.length;
-}
-
-export function currentStrokes(): Stroke[] {
-  return strokes;
-}
-
-export function undoStroke(): void {
-  if (strokes.pop()) strokesVersion++;
-}
-
-export function clearStrokes(): void {
-  if (strokes.length) strokesVersion++;
-  strokes = [];
 }
 
 function ensureRenderer(): void {
@@ -189,9 +206,10 @@ function startPainting(e: PointerEvent): void {
   if (!p) return; // off the body: the controls rotate as usual
   e.stopImmediatePropagation();
   controls.enabled = false;
+  painting = true;
   let current: Stroke = { points: [p], color: brush.color, width: brush.width };
-  strokes.push(current);
-  paintIncrement(current, [p]);
+  const pieces: Stroke[] = [current];
+  paintIncrement(current, [p], true);
   const move = (ev: PointerEvent) => {
     const q = patternPointAt(ev);
     if (!q) return;
@@ -202,26 +220,28 @@ function startPainting(e: PointerEvent): void {
     // continue in a new piece rather than drawing a line across the pattern.
     if (step > brush.width * 12) {
       current = { points: [q], color: brush.color, width: brush.width };
-      strokes.push(current);
-      paintIncrement(current, [q]);
+      pieces.push(current);
+      paintIncrement(current, [q], true);
       return;
     }
     current.points.push(q);
-    paintIncrement(current, [last, q]);
+    paintIncrement(current, [last, q], false);
   };
   const up = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     controls.enabled = true;
-    onPainted();
+    painting = false;
+    onStrokes(pieces);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
 }
 
 /** Draw a new piece of a stroke into the texture currently shown, without re-rendering it. */
-function paintIncrement(stroke: Stroke, points: Point[]): void {
+function paintIncrement(stroke: Stroke, points: Point[], isNewPiece: boolean): void {
   if (!paintTarget || !currentSource) return;
+  if (isNewPiece) paintTarget.painted.extra.push(stroke);
   const canvas = paintTarget.texture.image as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   const { a, b, origin } = paintTarget;
@@ -261,19 +281,15 @@ export function setActive(on: boolean): void {
   if (!on) running = false;
 }
 
-/** Show the torus or the orbifold body of `source` (null: nothing). */
-export function update(source: PatternSource | null, settings: TorusSettings): ViewInfo | null {
+/** Show the torus or the orbifold body of `source` (null: nothing) with the mosaic's strokes. */
+export function update(source: PatternSource | null, settings: TorusSettings, mosaicStrokes: readonly Stroke[] = []): ViewInfo | null {
+  strokes = mosaicStrokes;
   ensureRenderer();
   if (mesh) mesh.visible = false;
   if (body) body.visible = false;
   paintTarget = null;
   currentSource = source;
   if (!source) return null;
-  // A different symmetry group: the painting no longer fits, start over.
-  if (source.groupKey !== groupKey) {
-    groupKey = source.groupKey;
-    clearStrokes();
-  }
   // The orbifold of o is the torus itself.
   if (settings.view === "orbifold" && source.symbol !== "o") {
     const m = showBody(source, settings);
@@ -302,13 +318,15 @@ function showTorus(source: PatternSource, settings: TorusSettings): TorusInfo {
     shown.key !== source.key ||
     shown.swap !== settings.swap ||
     shown.marks !== settings.marks ||
-    shown.strokes !== strokesVersion ||
+    !showsStrokes(torusPainted, strokes) ||
     !mesh
   ) {
     texture?.dispose();
     texture = new THREE.CanvasTexture(
-      source.render(a, b, { origin, marks: settings.marks ? { inset: false, centers: true } : null, strokes }),
+      source.render(a, b, { origin, marks: settings.marks ? { inset: false, centers: true } : null, strokes: [...strokes] }),
     );
+    torusPainted.strokes = strokes;
+    torusPainted.extra = [];
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
@@ -324,11 +342,11 @@ function showTorus(source: PatternSource, settings: TorusSettings): TorusInfo {
     }
     mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85, side: THREE.DoubleSide }));
     scene.add(mesh);
-    shown = { key: source.key, swap: settings.swap, marks: settings.marks, strokes: strokesVersion };
+    shown = { key: source.key, swap: settings.swap, marks: settings.marks };
   }
   mesh.visible = true;
   texture!.offset.set(0, settings.shift);
-  paintTarget = { mesh, texture: texture!, a, b, origin };
+  paintTarget = { mesh, texture: texture!, a, b, origin, painted: torusPainted };
   const angle = (Math.acos(Math.abs(a.x * b.x + a.y * b.y) / (la * lb)) * 180) / Math.PI;
   return { bigCircle: la, tube: lb, stretch: (R + r) / R, squeeze: (R - r) / R, tubeFactor, angle };
 }
@@ -366,22 +384,24 @@ function showBody(source: PatternSource, settings: TorusSettings): BodyMesh | nu
   if (bodyMesh?.shiftable && bodyTexture) bodyTexture.texture.offset.set(settings.slide, 0);
   body!.visible = true;
   const r = bodyMesh!.region;
-  paintTarget = { mesh: surface, texture: tex, a: r.a, b: r.b, origin: r.origin };
+  paintTarget = { mesh: surface, texture: tex, a: r.a, b: r.b, origin: r.origin, painted: bodyPainted };
   return bodyMesh;
 }
 
 /** The texture is the world rectangle `region` around D; reused while only the inflation changes. */
 function textureFor(source: PatternSource, m: BodyMesh, marks: boolean): THREE.CanvasTexture {
   const r = m.region;
-  const key = JSON.stringify([source.key, r, marks, strokesVersion]);
-  if (bodyTexture?.key !== key) {
+  const key = JSON.stringify([source.key, r, marks]);
+  if (bodyTexture?.key !== key || !showsStrokes(bodyPainted, strokes)) {
     bodyTexture?.texture.dispose();
     // Bodies made from D itself have D's edges as their edges: draw the marks just inside.
     const inset = ["flat", "cylinder", "cone", "pillow"].includes(m.kind);
     // On bodies the coloured balls mark cone points and corners; no symbols in the texture.
     const t = new THREE.CanvasTexture(
-      source.render(r.a, r.b, { origin: r.origin, marks: marks ? { inset, centers: false } : null, strokes }),
+      source.render(r.a, r.b, { origin: r.origin, marks: marks ? { inset, centers: false } : null, strokes: [...strokes] }),
     );
+    bodyPainted.strokes = strokes;
+    bodyPainted.extra = [];
     t.colorSpace = THREE.SRGBColorSpace;
     if (m.shiftable) t.wrapS = THREE.RepeatWrapping;
     t.anisotropy = renderer!.capabilities.getMaxAnisotropy();

@@ -751,6 +751,21 @@ Weitere)*
 
 *Löst 1.5, 1.6, 3.1, 3.2, 3.4.*
 
+> **Stand: umgesetzt (1. Dezember 2026).**
+> - **Datenmodell und Verlauf:** `src/mosaic.ts`, unveränderliche Zustände mit
+>   History, Dateiformat `.tiler.json` mit eingebettetem PNG. Dazu
+>   `src/mosaicio.ts` (Datei, automatisches Sichern im Browser) und
+>   `src/orbsource.ts` (Mosaik → 3D-Ansicht).
+> - **Orbifold-Modus:** arbeitet auf dem Mosaik. Malen, Gruppenwahl und
+>   Übergaben sind Mosaik-Operationen. ⌘Z / ⇧⌘Z wirken im Orbifold-Modus und
+>   in der Generierung auf das Mosaik, in der Analyse weiter auf die
+>   eingezeichneten Elemente.
+> - **Speichern und Öffnen:** vorläufig über Knöpfe in der Orbifold-Seitenleiste;
+>   das Menü kommt in Phase 1.
+> - **Noch nicht in Phase 0:** Die Generierung hat weiter ihren eigenen Zustand
+>   (Phase 1). Es gibt noch keine Rückfrage bei ungespeicherten Änderungen; sie
+>   braucht das Menü aus Phase 1.
+
 **Phase 1 · Neue Oberfläche aus Bausteinen** *(L2, L5, L7, L9)*
 - **Layout-Schicht (L9)** mit den Bausteinen Menüleiste, Ansichtswahl,
   Werkzeugliste, Arbeitsfläche, Mosaik-Anzeige.

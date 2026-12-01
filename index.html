@@ -32,6 +32,11 @@
           <h2>Symmetriegruppe</h2>
           <select id="orb-group" title="Eine Gruppe wählen: ein leerer Orbifold zum Bemalen"></select>
           <p id="orb-origin" class="info"></p>
+          <div class="row">
+            <button id="mosaic-save" title="Das Mosaik (Gruppe, Inhalt, Malerei) als Datei speichern">Mosaik speichern</button>
+            <label class="button" title="Ein gespeichertes Mosaik öffnen">Mosaik öffnen …<input type="file" id="mosaic-file" accept=".json,application/json" hidden /></label>
+          </div>
+          <p id="mosaic-error" class="message-error" hidden></p>
           <div id="orb-torus">
             <p id="orb-label" class="orb-label"></p>
             <div class="segmented" id="orb-view">
