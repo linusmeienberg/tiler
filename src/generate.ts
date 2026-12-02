@@ -448,7 +448,6 @@ export function renderPanel(): void {
   $("#gen-row-size").hidden = !!custom;
   $("#gen-row-ratio").hidden = !!custom || !["oblique", "rect", "centered"].includes(group.lattice);
   $("#gen-row-angle").hidden = !!custom || group.lattice !== "oblique";
-  $("#export").textContent = motifSvg ? "Ausschnitt als SVG speichern" : "Ausschnitt als PNG speichern";
   syncSliders();
   $("#gen-size-value").textContent = `${Math.round(settings.params.size)} px`;
   $("#gen-ratio-value").textContent = settings.params.ratio.toFixed(2);
@@ -461,7 +460,6 @@ export function renderPanel(): void {
   $("#gen-domain-legend").hidden = settings.domainMode !== "orbifold";
   $("#gen-domain-error").textContent = t?.orbifoldError ? `${t.orbifoldError} Gezeigt wird der Voronoi-Bereich.` : "";
   $("#gen-motif").hidden = !motifImage;
-  $("#export").hidden = !motifImage;
   $("#gen-no-motif").hidden = !!motifImage;
   if (t && custom) {
     $("#gen-info").textContent = `D hat ${t.domain.length} Ecken · ${t.realization.cosets.length} Kopien von D pro primitiver Zelle`;

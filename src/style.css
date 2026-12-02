@@ -13,19 +13,105 @@ body {
 }
 
 body {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
   font: 14px system-ui, sans-serif;
   color: #1c1917;
   background: #fafaf9;
 }
 
-.toolbar {
+#topbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 8px 12px;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 12px;
   border-bottom: 1px solid #d6d3d1;
+}
+
+/* Menu bar (src/menu.ts) */
+.menubar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+}
+
+.menu-title {
+  border: none;
+  background: none;
+  padding: 5px 10px;
+}
+
+.menu-title.open,
+.menu-title:hover {
+  background: #e7e5e4;
+}
+
+.menu-popup {
+  position: absolute;
+  top: 100%;
+  z-index: 20;
+  min-width: 220px;
+  padding: 4px;
+  background: white;
+  border: 1px solid #d6d3d1;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.menu-item {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 6px 10px;
+}
+
+.menu-item:hover:not(:disabled) {
+  background: #f5f5f4;
+}
+
+.menu-item:disabled {
+  color: #a8a29e;
+  cursor: default;
+}
+
+.menu-shortcut {
+  color: #78716c;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: #e7e5e4;
+}
+
+.menu-submenu {
+  display: none;
+  top: -5px;
+  left: 100%;
+}
+
+.menu-item.has-submenu:hover > .menu-submenu {
+  display: block;
+}
+
+/* Tool list (vertical) */
+#tools-area {
+  border-right: 1px solid #d6d3d1;
+  padding: 8px 6px;
+  overflow-y: auto;
+}
+
+#tools-area .toolbar-mode,
+#tools-area .group {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+#tools-area .group + .group {
+  margin-top: 12px;
 }
 
 .group {
@@ -99,12 +185,6 @@ kbd {
   font-size: 11px;
   opacity: 0.6;
   margin-left: 4px;
-}
-
-main {
-  display: grid;
-  grid-template-columns: 1fr 240px;
-  min-height: 0;
 }
 
 #stage {
@@ -385,16 +465,4 @@ footer {
   border-top: 1px solid #d6d3d1;
   color: #57534e;
   font-size: 13px;
-}
-
-@media (max-width: 700px) {
-  main {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto;
-  }
-  aside {
-    border-left: none;
-    border-top: 1px solid #d6d3d1;
-    max-height: 30vh;
-  }
 }

@@ -1,0 +1,60 @@
+/*
+ * Layout layer (design doc L9): where the components sit. Only this file knows
+ * the arrangement; the components (menu bar, view tabs, tool list, stage,
+ * panel, status line) are styled in style.css and do not depend on it.
+ */
+body {
+  display: grid;
+  grid-template-areas:
+    "top   top   top"
+    "tools stage panel"
+    "status status status";
+  grid-template-columns: auto 1fr 260px;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+}
+
+#topbar {
+  grid-area: top;
+}
+
+#tools-area {
+  grid-area: tools;
+}
+
+#stage {
+  grid-area: stage;
+  min-width: 0;
+  min-height: 0;
+}
+
+#panel {
+  grid-area: panel;
+  min-height: 0;
+}
+
+#status {
+  grid-area: status;
+}
+
+@media (max-width: 700px) {
+  body {
+    grid-template-areas:
+      "top"
+      "tools"
+      "stage"
+      "panel"
+      "status";
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr auto auto;
+  }
+  #panel {
+    max-height: 30vh;
+    border-left: none;
+    border-top: 1px solid #d6d3d1;
+  }
+  #tools-area {
+    border-right: none;
+    border-bottom: 1px solid #d6d3d1;
+  }
+}
