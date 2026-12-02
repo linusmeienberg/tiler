@@ -2,6 +2,7 @@
 import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
+import { createToolList, ICONS, type ToolList } from "./toollist";
 import { construct, nearestOrbitIndex, type Construction } from "./construction";
 import { CLASS_COLORS, COLORS, draw, type CoverState, type ImageMode, type Preview } from "./draw";
 import { inventory, type Inventory } from "./inventory";
@@ -51,16 +52,8 @@ function loadOrb(): Promise<Orb> {
 type Mode = "analyse" | "orbifold" | "generate";
 const MODE_KEY = "tiler.mode";
 
+/** "select": no tool active – dragging moves handles or the view (L7). */
 type Tool = "select" | "lattice" | "rotation" | "mirror" | "glide" | "base";
-
-const TOOLS: { tool: Tool; key: string; label: string }[] = [
-  { tool: "select", key: "V", label: "Auswahl" },
-  { tool: "lattice", key: "T", label: "Gitter" },
-  { tool: "rotation", key: "D", label: "Drehzentrum" },
-  { tool: "mirror", key: "S", label: "Spiegelachse" },
-  { tool: "glide", key: "G", label: "Gleitachse" },
-  { tool: "base", key: "P", label: "Startpunkt" },
-];
 
 const SNAP_PX = 12;
 const HIT_PX = 8;
@@ -668,7 +661,9 @@ function renderOrbifold(): void {
       bodyText(info.kind, info.symbol, source.orbifold !== null) +
       (info.stretch ? ` Die Textur ist meist zwischen ${f(info.stretch[0])} und ${f(info.stretch[1])} gedehnt.` : "");
   }
-  status.textContent = "Ziehen dreht · Shift + Ziehen auf dem Körper malt · ⌘Z nimmt einen Strich zurück · Scrollen zoomt · rechte Maustaste verschiebt · F: Ansicht zurücksetzen";
+  status.textContent = brushOn
+    ? "Pinsel: auf dem Körper ziehen malt, daneben ziehen dreht · B oder Esc beendet den Pinsel · ⌘Z nimmt zurück"
+    : "Ziehen dreht · Pinsel (B, oder Shift halten) zum Malen · Scrollen zoomt · rechte Maustaste verschiebt · ⌘Z nimmt zurück";
 }
 
 // --- rendering ------------------------------------------------------------------
@@ -685,6 +680,7 @@ function requestRender(): void {
 
 function render(): void {
   renderTransfers();
+  renderToolbar();
   if (mode === "orbifold") {
     renderOrbifold();
     return;
@@ -811,13 +807,13 @@ function renderList(): void {
   $("#no-elements").hidden = scene.elements.length > 0;
 }
 
+let analysisTools: ToolList | null = null;
+let orbifoldTools: ToolList | null = null;
+let brushOn = false;
+
 function renderToolbar(): void {
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#tools button")) {
-    btn.classList.toggle("active", btn.dataset.tool === tool);
-  }
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#orders button")) {
-    btn.classList.toggle("active", Number(btn.dataset.order) === order);
-  }
+  analysisTools?.render();
+  orbifoldTools?.render();
   canvas.style.cursor = mode === "generate" ? "move" : tool === "select" ? "default" : "crosshair";
 }
 
@@ -1068,7 +1064,13 @@ window.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey) return;
 
   if (mode === "orbifold") {
+    if (orbifoldTools?.handleKey(e)) return;
     if (e.key === "f" || e.key === "F") fitView();
+    if (e.key === "Escape" && brushOn) {
+      brushOn = false;
+      orb?.setPaintMode(false);
+      requestRender();
+    }
     return;
   }
   if (mode === "generate") {
@@ -1083,13 +1085,14 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
-  if (t) setTool(t.tool);
-  else if (ROTATION_ORDERS.includes(Number(e.key) as RotationOrder)) setOrder(Number(e.key) as RotationOrder);
+  if (analysisTools?.handleKey(e)) {
+    // a tool key (toggles, or activates while held)
+  } else if (ROTATION_ORDERS.includes(Number(e.key) as RotationOrder)) setOrder(Number(e.key) as RotationOrder);
   else if ((e.key === "Delete" || e.key === "Backspace") && selectedId !== null) deleteElement(selectedId);
   else if (e.key === "Escape") {
     drag = null;
     selectedId = null;
+    setTool("select");
     renderList();
   } else if (e.key === "f" || e.key === "F") fitView();
   else if (e.key === "[" || e.key === "]") {
@@ -1108,6 +1111,10 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("keyup", (e) => {
   if (e.key === "Alt") altDown = false;
+  if (!(e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type))) {
+    if (mode === "analyse") analysisTools?.handleKey(e);
+    else if (mode === "orbifold") orbifoldTools?.handleKey(e);
+  }
   if (e.key === " ") {
     spaceDown = false;
     renderToolbar();
@@ -1259,25 +1266,60 @@ $("#clear").addEventListener("click", () => {
   changed();
 });
 
-// Toolbar buttons.
-$("#tools").append(
-  ...TOOLS.map(({ tool: t, key, label }) => {
-    const btn = document.createElement("button");
-    btn.dataset.tool = t;
-    btn.innerHTML = `${label}<kbd>${key}</kbd>`;
-    btn.addEventListener("click", () => setTool(t));
-    return btn;
-  }),
+// Tool lists (L2, L7).
+const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
+analysisTools = createToolList(
+  $("#tools-analyse"),
+  [
+    { id: "lattice", label: "Gitter", icon: ICONS.lattice, key: "T", hint: "vom Gitterursprung aus zwei Translationen ziehen", unavailable: NEEDS_PHOTO },
+    {
+      id: "rotation",
+      label: "Drehzentrum",
+      icon: ICONS.rotation,
+      key: "D",
+      hint: "auf einen Punkt klicken, um den sich das Muster drehen lässt",
+      unavailable: NEEDS_PHOTO,
+      options: (panel) => {
+        panel.append(Object.assign(document.createElement("span"), { className: "caption", textContent: "Ordnung" }));
+        for (const n of ROTATION_ORDERS) {
+          const b = document.createElement("button");
+          b.dataset.order = String(n);
+          b.textContent = String(n);
+          b.title = `${n}-zählig: das Muster wiederholt sich ${n}-mal bei einer vollen Umdrehung (Taste ${n})`;
+          b.addEventListener("click", () => setOrder(n));
+          panel.append(b);
+        }
+      },
+      refreshOptions: (panel) => {
+        for (const b of panel.querySelectorAll<HTMLButtonElement>("button")) b.classList.toggle("active", Number(b.dataset.order) === order);
+      },
+    },
+    { id: "mirror", label: "Spiegelachse", icon: ICONS.mirror, key: "S", hint: "entlang einer Linie ziehen, an der das Muster gespiegelt ist", unavailable: NEEDS_PHOTO },
+    { id: "glide", label: "Gleitachse", icon: ICONS.glide, key: "G", hint: "entlang der Achse ziehen; die Länge ist die Verschiebung", unavailable: NEEDS_PHOTO },
+    { id: "base", label: "Startpunkt", icon: ICONS.point, key: "P", hint: "einen Punkt p setzen (entfällt bald)", unavailable: NEEDS_PHOTO },
+  ],
+  () => (tool === "select" ? null : tool),
+  (id) => setTool((id ?? "select") as Tool),
 );
-$("#orders").append(
-  ...ROTATION_ORDERS.map((n) => {
-    const btn = document.createElement("button");
-    btn.dataset.order = String(n);
-    btn.textContent = String(n);
-    btn.title = `${n}-zähliges Drehzentrum`;
-    btn.addEventListener("click", () => setOrder(n));
-    return btn;
-  }),
+orbifoldTools = createToolList(
+  $("#tools-orbifold"),
+  [
+    {
+      id: "brush",
+      label: "Pinsel",
+      icon: ICONS.brush,
+      key: "B",
+      hint: "auf dem Körper malen; jeder Strich erscheint in allen Kopien (Shift hält den Pinsel kurz)",
+      unavailable: () => (mosaic.current.group ? null : "Das Mosaik hat noch keine Symmetriegruppe."),
+      options: (panel) => panel.append($("#brush-options")),
+    },
+  ],
+  () => (brushOn ? "brush" : null),
+  (id) => {
+    brushOn = id === "brush";
+    orb?.setPaintMode(brushOn);
+    renderToolbar();
+  },
 );
 
 // Canvas size follows its container, at device resolution.
@@ -1314,8 +1356,9 @@ function setMode(m: Mode): void {
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
-  $("#toolbar-analyse").hidden = m !== "analyse";
-  $("#tools-area").hidden = m !== "analyse"; // until every view has its tool list (Phase 1b)
+  $("#tools-area").hidden = m === "generate"; // the generation has no tools (pure output, L6)
+  $("#tools-analyse").hidden = m !== "analyse";
+  $("#tools-orbifold").hidden = m !== "orbifold";
   $("#side-analyse").hidden = m !== "analyse";
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
@@ -1324,6 +1367,7 @@ function setMode(m: Mode): void {
   if (m === "orbifold" && !orb) {
     void loadOrb().then((o) => {
       o.setActive(mode === "orbifold");
+      o.setPaintMode(brushOn);
       brushFromPanel();
       requestRender();
     });

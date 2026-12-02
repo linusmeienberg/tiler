@@ -1,0 +1,112 @@
+/**
+ * Tool list component (design doc L2, L7).
+ *
+ * - Every tool has an icon, a name, a key and a tooltip saying what it is for.
+ * - A tool that is not applicable right now is greyed out and says why.
+ * - A tool's settings (e.g. the order of a rotation center) sit in a small
+ *   submenu next to it, shown while the tool is active.
+ * - Click toggles a tool. Its key toggles it when tapped, and activates it only
+ *   while held when pressed longer (spring-loaded). With no tool active, plain
+ *   dragging navigates.
+ * - The active tool is highlighted.
+ */
+
+export interface ToolDef {
+  id: string;
+  label: string;
+  /** Inline SVG (20 × 20, drawn with currentColor). */
+  icon: string;
+  key?: string;
+  /** What the tool is for. */
+  hint: string;
+  /** null if applicable, otherwise why not. */
+  unavailable?: () => string | null;
+  /** Builds the content of the tool's submenu (settings). */
+  options?: (panel: HTMLElement) => void;
+  /** Updates the submenu when the list is re-rendered. */
+  refreshOptions?: (panel: HTMLElement) => void;
+}
+
+export interface ToolList {
+  /** Update highlight, availability and submenus. */
+  render(): void;
+  /** Handle a key event; true if it was a tool key. */
+  handleKey(e: KeyboardEvent): boolean;
+}
+
+const HOLD_MS = 300;
+
+export function createToolList(
+  host: HTMLElement,
+  tools: ToolDef[],
+  active: () => string | null,
+  setActive: (id: string | null) => void,
+): ToolList {
+  host.classList.add("toollist");
+  const rows = tools.map((t) => {
+    const row = document.createElement("div");
+    row.className = "tool";
+    const button = document.createElement("button");
+    button.className = "tool-button";
+    button.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${t.icon}</svg><span>${t.label}</span>${t.key ? `<kbd>${t.key}</kbd>` : ""}`;
+    button.addEventListener("click", () => setActive(active() === t.id ? null : t.id));
+    row.append(button);
+    let panel: HTMLElement | null = null;
+    if (t.options) {
+      panel = document.createElement("div");
+      panel.className = "tool-options";
+      t.options(panel);
+      row.append(panel);
+    }
+    host.append(row);
+    return { t, button, panel };
+  });
+
+  const render = () => {
+    const current = active();
+    for (const { t, button, panel } of rows) {
+      const reason = t.unavailable?.() ?? null;
+      button.disabled = reason !== null;
+      button.title = reason ? `${t.label}: ${reason}` : `${t.label}${t.key ? ` (${t.key})` : ""} – ${t.hint}`;
+      const on = current === t.id && reason === null;
+      button.classList.toggle("active", on);
+      if (panel) {
+        panel.hidden = !on;
+        if (on) t.refreshOptions?.(panel);
+      }
+    }
+  };
+
+  // Tap toggles; hold activates only while held.
+  let press: { id: string; time: number; before: string | null } | null = null;
+  const handleKey = (e: KeyboardEvent): boolean => {
+    const t = tools.find((x) => x.key && x.key.toLowerCase() === e.key.toLowerCase());
+    if (!t) return false;
+    if (e.type === "keydown") {
+      if (e.repeat || press) return true;
+      if (t.unavailable?.()) return true;
+      press = { id: t.id, time: performance.now(), before: active() };
+      setActive(t.id);
+    } else if (press?.id === t.id) {
+      const held = performance.now() - press.time > HOLD_MS;
+      if (held) setActive(press.before);
+      else if (press.before === t.id) setActive(null); // tapped an active tool: off
+      press = null;
+    }
+    return true;
+  };
+  window.addEventListener("blur", () => (press = null));
+
+  render();
+  return { render, handleKey };
+}
+
+/** Icons for the tools, drawn with currentColor. */
+export const ICONS = {
+  lattice: `<path d="M3 7h14M3 13h14M7 3v14M13 3v14" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
+  rotation: `<path d="M10 2.5l7.5 7.5-7.5 7.5-7.5-7.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/>`,
+  mirror: `<path d="M10 2v16" stroke="currentColor" stroke-width="2"/><path d="M3 10h4M5 8l-2 2 2 2M17 10h-4M15 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  glide: `<path d="M10 2v16" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><path d="M4 6h3M5.5 4.5l1.5 1.5-1.5 1.5M16 14h-3M14.5 12.5l-1.5 1.5 1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
+  point: `<circle cx="10" cy="10" r="3" fill="currentColor"/><path d="M10 2v4M10 14v4M2 10h4M14 10h4" stroke="currentColor" stroke-width="1.4"/>`,
+  brush: `<path d="M13.5 3.5l3 3-7 7-3-3z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 10.5c-2 0-3 1.5-3 3.5 0 1-1 2-1.5 2.5 3 .5 6-1 6-3.5" fill="currentColor"/>`,
+};

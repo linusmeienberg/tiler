@@ -19,10 +19,20 @@
       </div>
     </header>
     <div id="tools-area">
-      <div class="toolbar-mode" id="toolbar-analyse">
-        <div class="group" id="tools"></div>
-        <div class="group" id="orders" title="Ordnung des Drehzentrums (Tasten 2, 3, 4, 6)"><span class="caption">Ordnung</span></div>
+      <div id="tools-analyse"></div>
+      <div id="tools-orbifold"></div>
+      <!-- Settings moved into tool submenus (built by src/toollist.ts). -->
+      <div id="brush-options">
+        <div class="row">
+          <input type="color" id="orb-color" value="#b91c1c" title="Farbe" />
+          <label class="slider grow">Breite <span id="orb-width-value"></span><input type="range" id="orb-width" min="1" max="40" step="1" value="6" /></label>
+        </div>
+        <div class="row">
+          <button id="orb-undo" title="Letzte Änderung am Mosaik zurücknehmen (⌘Z)">Rückgängig</button><button id="orb-clear" title="Die ganze Malerei löschen (lässt sich rückgängig machen)">Malerei löschen</button>
+        </div>
+        <p id="orb-strokes" class="info"></p>
       </div>
+    </div>
     </div>
     <!-- File inputs opened from the menu. -->
     <input type="file" id="file" accept="image/*" hidden />
@@ -55,19 +65,6 @@
             <p id="orb-info" class="info"></p>
             <label class="row"><input type="checkbox" id="orb-marks" checked /> Markierungen des Orbifolds</label>
 
-            <h2>Malen</h2>
-            <div class="row">
-              <input type="color" id="orb-color" value="#b91c1c" title="Farbe" />
-              <label class="slider grow">Pinsel <span id="orb-width-value"></span><input type="range" id="orb-width" min="1" max="40" step="1" value="6" /></label>
-            </div>
-            <div class="row">
-              <button id="orb-undo" title="⌘Z">Rückgängig</button><button id="orb-clear">Alles löschen</button>
-              <span id="orb-strokes" class="info"></span>
-            </div>
-            <p class="info">
-              <b>Shift + Ziehen</b> auf dem Körper malt, Ziehen ohne Shift dreht. Jeder Strich erscheint in allen Kopien
-              und läuft über Spiegel und Klebekanten weiter. Ändert sich die Symmetriegruppe, wird die Malerei gelöscht.
-            </p>
             <p class="info legend">
               Wie im Muster: Spiegelkanten <b class="c-mirror">blau</b>, gleich markierte Kanten werden verklebt –
               durch eine <b>Drehung</b>, eine <b class="c-translation">Translation</b> oder eine
