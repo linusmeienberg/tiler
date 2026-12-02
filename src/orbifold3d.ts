@@ -104,6 +104,9 @@ let currentSource: PatternSource | null = null;
 let brush = { color: "#b91c1c", width: 6 };
 /** A stroke is being painted: textures are not rebuilt meanwhile. */
 let painting = false;
+/** The brush tool is active (Shift also paints while held). */
+let paintMode = false;
+let shiftHeld = false;
 let onStrokes: (pieces: Stroke[]) => void = () => {};
 
 /**
@@ -148,6 +151,16 @@ export function setBrush(b: Partial<typeof brush>): void {
   brush = { ...brush, ...b };
 }
 
+/** With the brush tool active, dragging on the body paints; otherwise it rotates. */
+export function setPaintMode(on: boolean): void {
+  paintMode = on;
+  updateCursor();
+}
+
+function updateCursor(): void {
+  if (renderer) renderer.domElement.style.cursor = paintMode || shiftHeld ? "crosshair" : "";
+}
+
 function ensureRenderer(): void {
   if (renderer) return;
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -173,12 +186,18 @@ function ensureRenderer(): void {
   // Capture phase: decide before the controls whether this drag paints or rotates.
   renderer.domElement.addEventListener("pointerdown", startPainting, { capture: true });
   // While Shift is held the cursor shows that dragging paints.
-  const cursor = (e: KeyboardEvent) => {
-    if (e.key === "Shift" && renderer) renderer.domElement.style.cursor = e.type === "keydown" ? "crosshair" : "";
+  const shift = (e: KeyboardEvent) => {
+    if (e.key !== "Shift") return;
+    shiftHeld = e.type === "keydown";
+    updateCursor();
   };
-  window.addEventListener("keydown", cursor);
-  window.addEventListener("keyup", cursor);
-  window.addEventListener("blur", () => renderer && (renderer.domElement.style.cursor = ""));
+  window.addEventListener("keydown", shift);
+  window.addEventListener("keyup", shift);
+  window.addEventListener("blur", () => {
+    shiftHeld = false;
+    updateCursor();
+  });
+  updateCursor();
 }
 
 // --- painting ------------------------------------------------------------------------------
@@ -201,7 +220,7 @@ function patternPointAt(e: PointerEvent): Point | null {
 }
 
 function startPainting(e: PointerEvent): void {
-  if (!e.shiftKey || e.button !== 0 || !paintTarget || !currentSource) return;
+  if (!(paintMode || e.shiftKey) || e.button !== 0 || !paintTarget || !currentSource) return;
   const p = patternPointAt(e);
   if (!p) return; // off the body: the controls rotate as usual
   e.stopImmediatePropagation();
