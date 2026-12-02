@@ -12,7 +12,7 @@ import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
 import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
 import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
-import { History, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
+import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import {
   addElement,
@@ -460,20 +460,6 @@ void restore().then((m) => {
 });
 
 /** A table group on the default lattice. */
-function tableGroup(conway: string): MosaicGroup {
-  const group = findGroup(conway);
-  const r = realize(group, DEFAULT_PARAMS);
-  const f = { x: 0.2137, y: 0.1312 }; // generic, in lattice coordinates
-  return {
-    label: `${group.conway} (${group.iuc})`,
-    symbol: group.conway,
-    realization: r,
-    table: { group: group.conway, params: { ...DEFAULT_PARAMS } },
-    base: { x: f.x * r.a1.x + f.y * r.a2.x, y: f.x * r.a1.y + f.y * r.a2.y },
-    reference: { x: 0, y: 0 },
-    origin: "table",
-  };
-}
 
 // --- the mosaic from the analysis, and for the generation ------------------------------------
 
@@ -948,7 +934,7 @@ window.addEventListener("keydown", (e) => {
   // Menu shortcuts.
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
-    if (mosaic.current.group) saveMosaicFile(mosaic.current);
+    if (mosaic.current.group) void saveMosaic();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
@@ -1045,9 +1031,47 @@ stage.addEventListener("drop", (e) => {
   e.preventDefault();
   stage.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
-  if (file?.type.startsWith("image/")) loadImage(URL.createObjectURL(file));
+  if (!file) return;
+  if (isMosaicFile(file)) void openMosaic(file);
+  else if (file.type.startsWith("image/")) {
+    if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
+    loadImage(URL.createObjectURL(file));
+  }
 });
 // --- menu bar (L5) ------------------------------------------------------------------
+
+/** A problem with a mosaic file, shown in the mosaic panel (null clears it). */
+function mosaicError(message: string | null): void {
+  const error = $("#mosaic-error");
+  error.textContent = message ?? "";
+  error.hidden = message === null;
+}
+
+/** Open a saved mosaic (".tiling.png", or an older ".tiler.json") and show it on its body. */
+async function openMosaic(file: File): Promise<void> {
+  try {
+    mosaic.apply(await openMosaicFile(file));
+    mosaicError(null);
+    if (mode !== "orbifold") setMode("orbifold");
+    orb?.resetCamera();
+  } catch (err) {
+    mosaicError(`${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert.`);
+  }
+}
+
+async function saveMosaic(): Promise<void> {
+  try {
+    await saveMosaicFile(mosaic.current);
+    mosaicError(null);
+  } catch (err) {
+    mosaicError(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** Saved mosaics are pictures too; their name tells them apart from photos. */
+function isMosaicFile(file: File): boolean {
+  return /\.tiling\.png$|\.tiler\.json$/i.test(file.name);
+}
 
 /** Photos are only loaded into the analysis (L6). */
 function openPhoto(): void {
@@ -1083,13 +1107,13 @@ createMenubar($("#menubar"), [
     label: "Datei",
     items: [
       { label: "Foto öffnen …", shortcut: "⌘O", hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
-      { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen", action: () => $<HTMLInputElement>("#mosaic-file").click() },
+      { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
         label: "Mosaik speichern",
         shortcut: "⌘S",
-        hint: "Symmetriegruppe, Inhalt und Malerei als Datei speichern",
+        hint: "Als Bild »name.symbol.tiling.png« speichern: eine nahtlose Kachel mit der Malerei, die Symmetriegruppe steckt in der Datei",
         unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
-        action: () => saveMosaicFile(mosaic.current),
+        action: () => void saveMosaic(),
       },
       SEPARATOR,
       {
@@ -1302,22 +1326,11 @@ const brushFromPanel = () => {
   requestRender();
 };
 for (const id of ["#orb-color", "#orb-width"]) $(id).addEventListener("input", brushFromPanel);
-$<HTMLInputElement>("#mosaic-file").addEventListener("change", async (e) => {
+$<HTMLInputElement>("#mosaic-file").addEventListener("change", (e) => {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = ""; // the same file can be opened again
-  if (!file) return;
-  const error = $("#mosaic-error");
-  // The mosaic is shown (and a problem reported) in the orbifold view.
-  if (mode !== "orbifold") setMode("orbifold");
-  try {
-    mosaic.apply(await openMosaicFile(file));
-    error.hidden = true;
-    orb?.resetCamera();
-  } catch (err) {
-    error.textContent = `${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert.`;
-    error.hidden = false;
-  }
+  if (file) void openMosaic(file);
 });
 $("#orb-undo").addEventListener("click", () => {
   mosaic.undo();

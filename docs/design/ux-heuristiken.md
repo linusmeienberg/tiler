@@ -701,7 +701,13 @@ ruhigen leeren Zustand.
   - **Fehlt der Block** (z. B. nach Bearbeitung in einem Bildprogramm): Gruppe
     aus dem Dateinamen, Gitter aus den Bildmaßen (nicht bei schiefen Gittern).
 
-  *Entscheidung offen.*
+  *Entschieden (2. Dezember 2026): PNG wie vorgeschlagen.* Umgesetzt in
+  `src/pngtext.ts` (iTXt-Chunk, UTF-8) und `src/mosaicio.ts`. Die Kachel ist
+  ein achsenparalleles Rechteck aus Gittervektoren, das am Gitterursprung
+  beginnt; wo es keins gibt (schiefe oder gedrehte Gitter aus Fotos), wird der
+  Inhaltsbereich gespeichert, dann ohne Nahtlosigkeit. Die Malerei geht beim
+  Speichern ins Bild über, ist nach dem Öffnen also nicht mehr strichweise
+  rückgängig zu machen. Alte `.tiler.json`-Dateien lassen sich weiter öffnen.
 
 ## Übersicht der Befunde
 
