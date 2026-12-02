@@ -11,7 +11,7 @@ import { canonicalDomain, copyContaining, type CanonicalResult, type OrbifoldDom
 import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
 import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
-import { contentRect, pictureOf, snapshot, sourceFor, type AppMosaic } from "./orbsource";
+import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import {
@@ -603,23 +603,34 @@ function bodyText(kind: string | null, symbol: string, hasDomain: boolean): stri
   }
 }
 
+/** The mosaic panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the mosaic changes. */
+let shownMosaic: AppMosaic | null = null;
+function renderMosaicPanel(): void {
+  const m = mosaic.current;
+  if (m === shownMosaic) return;
+  shownMosaic = m;
+  const select = $<HTMLSelectElement>("#mosaic-group");
+  select.value = m.group ? (m.group.table?.group ?? "taken") : "none";
+  const thumb = $("#mosaic-thumb");
+  const canvas = m.group ? thumbnail(m, 236, 150) : null;
+  if (canvas) thumb.replaceChildren(canvas);
+  else thumb.textContent = m.group ? "" : "leer – noch keine Symmetriegruppe";
+  const origin = m.group?.origin;
+  const content = m.content || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
+  $("#mosaic-state").textContent = !m.group
+    ? "Wähle eine Gruppe oder bestimme sie in der Analyse."
+    : origin === "analyse"
+      ? `${m.group.label} · aus der Analyse · ${content}`
+      : origin === "generate"
+        ? `${m.group.label} · aus der Generierung · ${content}`
+        : origin === "file"
+          ? `${m.group.label} · aus einer Datei · ${content}`
+          : `${m.group.label} · gewählt · ${content}`;
+}
+
 function renderOrbifold(): void {
   const m = mosaic.current;
   const source = sourceFor(m);
-  const select = $<HTMLSelectElement>("#orb-group");
-  select.value = m.group?.table?.group ?? "";
-  const origin = m.group?.origin;
-  $("#orb-origin").textContent = !m.group
-    ? "Noch keine Symmetriegruppe – wähle eine oder bestimme sie in der Analyse."
-    : origin === "analyse"
-      ? "Aus der Analyse übernommen: Gruppe und Bildinhalt."
-      : origin === "generate"
-        ? "Aus der Generierung übernommen: Gruppe und Motiv."
-        : origin === "file"
-          ? "Aus einer Datei geöffnet."
-          : m.content
-            ? "Gruppe gewählt, mit Inhalt."
-            : "Leerer Orbifold zum Bemalen.";
   $<HTMLButtonElement>("#orb-undo").disabled = !mosaic.canUndo;
   if (!orb) {
     $("#orb-info").textContent = "3D-Ansicht wird geladen …";
@@ -681,6 +692,7 @@ function requestRender(): void {
 function render(): void {
   renderTransfers();
   renderToolbar();
+  renderMosaicPanel();
   if (mode === "orbifold") {
     renderOrbifold();
     return;
@@ -1384,12 +1396,11 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[dat
 gen.setupPanel(requestRender);
 {
   // Group choice in the orbifold mode: a fresh, white orbifold.
-  const select = $<HTMLSelectElement>("#orb-group");
-  const taken = document.createElement("option");
-  taken.value = "";
-  taken.textContent = "übernommen";
-  taken.disabled = true;
+  const select = $<HTMLSelectElement>("#mosaic-group");
+  const none = Object.assign(document.createElement("option"), { value: "none", textContent: "– keine Gruppe –", disabled: true });
+  const taken = Object.assign(document.createElement("option"), { value: "taken", textContent: "übernommen (siehe unten)", disabled: true });
   select.replaceChildren(
+    none,
     taken,
     ...GROUPS.map((g) => {
       const o = document.createElement("option");

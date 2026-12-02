@@ -149,3 +149,48 @@ function keyOf(o: object | null): string {
   }
   return String(id);
 }
+
+/**
+ * The flat orbifold for the mosaic panel (L1, 6.4): the content of the
+ * fundamental domain with its painting and marks, cut to its shape. Fits
+ * `width` × `height` CSS pixels; null while the mosaic has no group.
+ */
+export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanvasElement | null {
+  const source = sourceFor(m);
+  const d = m.group && groupData(m.group);
+  const D = d?.orbifold?.polygon;
+  if (!source || !D) return null;
+  const xs = D.map((v) => v.x);
+  const ys = D.map((v) => v.y);
+  const pad = 0.04 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const rect = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + 2 * pad };
+  const raw = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, {
+    origin: { x: rect.x, y: rect.y },
+    marks: { inset: true, centers: true },
+    strokes: [...m.strokes],
+  });
+  const k = Math.min(width / rect.w, height / rect.h);
+  const dpr = window.devicePixelRatio || 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(rect.w * k * dpr);
+  canvas.height = Math.round(rect.h * k * dpr);
+  canvas.style.width = `${Math.round(rect.w * k)}px`;
+  canvas.style.height = `${Math.round(rect.h * k)}px`;
+  const ctx = canvas.getContext("2d")!;
+  const s = k * dpr;
+  const path = () => {
+    ctx.beginPath();
+    D.forEach((v, i) => (i === 0 ? ctx.moveTo((v.x - rect.x) * s, (v.y - rect.y) * s) : ctx.lineTo((v.x - rect.x) * s, (v.y - rect.y) * s)));
+    ctx.closePath();
+  };
+  ctx.save();
+  path();
+  ctx.clip();
+  ctx.drawImage(raw, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  path();
+  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  return canvas;
+}

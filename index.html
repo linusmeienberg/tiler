@@ -33,17 +33,20 @@
         <p id="orb-strokes" class="info"></p>
       </div>
     </div>
-    </div>
     <!-- File inputs opened from the menu. -->
     <input type="file" id="file" accept="image/*" hidden />
     <input type="file" id="mosaic-file" accept=".json,application/json" hidden />
     <main id="stage"><canvas id="canvas"></canvas></main>
+    <!-- The mosaic (L1): always visible, in every view. -->
+    <section id="mosaic-panel" aria-label="Mosaik">
+      <h2>Mosaik</h2>
+      <div id="mosaic-thumb" class="mosaic-thumb"></div>
+      <select id="mosaic-group" title="Eine Symmetriegruppe wählen: ein neues, leeres Mosaik"></select>
+      <p id="mosaic-state" class="info"></p>
+      <p id="mosaic-error" class="message-error" hidden></p>
+    </section>
       <aside id="panel">
         <div id="side-orbifold">
-          <h2>Symmetriegruppe</h2>
-          <select id="orb-group" title="Eine Gruppe wählen: ein leerer Orbifold zum Bemalen"></select>
-          <p id="orb-origin" class="info"></p>
-          <p id="mosaic-error" class="message-error" hidden></p>
           <div id="orb-torus">
             <p id="orb-label" class="orb-label"></p>
             <div class="segmented" id="orb-view">
