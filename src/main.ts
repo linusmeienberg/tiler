@@ -1,5 +1,7 @@
 /** UI wiring: tools, pointer/keyboard input, image loading, element list. */
 import "./style.css";
+import "./layout.css";
+import { createMenubar, SEPARATOR } from "./menu";
 import { construct, nearestOrbitIndex, type Construction } from "./construction";
 import { CLASS_COLORS, COLORS, draw, type CoverState, type ImageMode, type Preview } from "./draw";
 import { inventory, type Inventory } from "./inventory";
@@ -1043,6 +1045,17 @@ window.addEventListener("keydown", (e) => {
   // Shortcuts work everywhere except in text fields (checkboxes and sliders keep focus after a click).
   if (e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type)) return;
   if (e.key === "Alt") altDown = true;
+  // Menu shortcuts.
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    if (mosaic.current.group) saveMosaicFile(mosaic.current);
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
+    e.preventDefault();
+    openPhoto();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     // Analysis: its own history (drawn elements). Elsewhere: the mosaic's.
@@ -1126,13 +1139,21 @@ stage.addEventListener("drop", (e) => {
 function isSvg(file: File): boolean {
   return file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
 }
-$("#example").addEventListener("click", () =>
-  loadImage(import.meta.env.BASE_URL + (mode === "generate" ? "motiv.svg" : "beispiel.svg"), true),
-);
-$("#transfer-analyse-orbifold").addEventListener("click", () => transfer("analyse-orbifold"));
-$("#transfer-orbifold-generate").addEventListener("click", () => transfer("orbifold-generate"));
-$("#transfer-generate-orbifold").addEventListener("click", () => transfer("generate-orbifold"));
-$("#export").addEventListener("click", async () => {
+// --- menu bar (L5) ------------------------------------------------------------------
+
+/** Photos are only loaded into the analysis (L6). */
+function openPhoto(): void {
+  if (mode !== "analyse") setMode("analyse");
+  $<HTMLInputElement>("#file").click();
+}
+
+function loadExample(kind: "photo" | "motif"): void {
+  const target: Mode = kind === "photo" ? "analyse" : "generate";
+  if (mode !== target) setMode(target);
+  loadImage(import.meta.env.BASE_URL + (kind === "photo" ? "beispiel.svg" : "motiv.svg"), true);
+}
+
+async function exportTiling(): Promise<void> {
   const out = await gen.exportView(view, size.width, size.height);
   if (!out) {
     status.textContent = "Export nicht möglich (zu weit herausgezoomt?)";
@@ -1143,8 +1164,66 @@ $("#export").addEventListener("click", async () => {
   a.download = out.filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-});
-$("#fit").addEventListener("click", fitView);
+}
+
+const README = "https://github.com/linusmeienberg/tiler#readme";
+
+createMenubar($("#menubar"), [
+  {
+    label: "Datei",
+    items: [
+      { label: "Foto öffnen …", shortcut: "⌘O", hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
+      { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen", action: () => $<HTMLInputElement>("#mosaic-file").click() },
+      {
+        label: "Mosaik speichern",
+        shortcut: "⌘S",
+        hint: "Symmetriegruppe, Inhalt und Malerei als Datei speichern",
+        unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
+        action: () => saveMosaicFile(mosaic.current),
+      },
+      SEPARATOR,
+      {
+        label: "Exportieren …",
+        hint: "Den sichtbaren Ausschnitt der Pflasterung speichern (SVG bei SVG-Motiv, sonst PNG)",
+        unavailable: () =>
+          mode !== "generate"
+            ? "Exportiert wird die Pflasterung in der Ansicht »Generierung«."
+            : !gen.hasMotif()
+              ? "Die Generierung hat noch kein Motiv."
+              : null,
+        action: () => void exportTiling(),
+      },
+    ],
+  },
+  {
+    label: "Beispiele",
+    items: [
+      { label: "Fliesenmuster zum Analysieren", hint: "Ein Testmuster mit der Symmetrie *442 in die Analyse laden", action: () => loadExample("photo") },
+      { label: "Motiv für die Generierung", hint: "Ein unsymmetrisches Motiv in die Generierung laden", action: () => loadExample("motif") },
+    ],
+  },
+  {
+    label: "Ansicht",
+    items: [
+      {
+        label: "Einpassen",
+        shortcut: "F",
+        hint: "Bild bzw. Körper ganz in die Ansicht holen",
+        action: () => {
+          fitView();
+          requestRender();
+        },
+      },
+    ],
+  },
+  {
+    label: "Hilfe",
+    items: [{ label: "Anleitung (öffnet GitHub)", hint: "Anwendungsbeispiele und Hintergrund im README", action: () => window.open(README, "_blank", "noopener") }],
+  },
+]);
+$("#transfer-analyse-orbifold").addEventListener("click", () => transfer("analyse-orbifold"));
+$("#transfer-orbifold-generate").addEventListener("click", () => transfer("orbifold-generate"));
+$("#transfer-generate-orbifold").addEventListener("click", () => transfer("generate-orbifold"));
 $<HTMLInputElement>("#length").addEventListener("input", (e) => {
   stopPlay();
   const c = currentConstruction();
@@ -1236,11 +1315,10 @@ function setMode(m: Mode): void {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
   $("#toolbar-analyse").hidden = m !== "analyse";
+  $("#tools-area").hidden = m !== "analyse"; // until every view has its tool list (Phase 1b)
   $("#side-analyse").hidden = m !== "analyse";
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
-  $("#file-button").hidden = m === "orbifold";
-  $("#example").hidden = m === "orbifold";
   canvas.hidden = m === "orbifold";
   orb?.setActive(m === "orbifold");
   if (m === "orbifold" && !orb) {
@@ -1301,13 +1379,14 @@ const brushFromPanel = () => {
   requestRender();
 };
 for (const id of ["#orb-color", "#orb-width"]) $(id).addEventListener("input", brushFromPanel);
-$("#mosaic-save").addEventListener("click", () => saveMosaicFile(mosaic.current));
 $<HTMLInputElement>("#mosaic-file").addEventListener("change", async (e) => {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = ""; // the same file can be opened again
   if (!file) return;
   const error = $("#mosaic-error");
+  // The mosaic is shown (and a problem reported) in the orbifold view.
+  if (mode !== "orbifold") setMode("orbifold");
   try {
     mosaic.apply(await openMosaicFile(file));
     error.hidden = true;

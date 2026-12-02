@@ -681,6 +681,28 @@ ruhigen leeren Zustand.
   übernehmen«), sobald das möglich ist? Automatisch würde ein schon bemaltes
   Mosaik überschreiben.
 
+- **O5 · Speicherformat: zugänglich statt JSON.** Wunsch (Linus): Die Daten
+  sollen ohne Mühe zugänglich sein, am liebsten als reine PNG-Datei
+  `<name>.<orbifold-symbol>.tiling`, sonst als Ordner mit PNG und JSON.
+  Einwände:
+  - Ein reines PNG mit Symbol im Namen legt die Gruppe nicht immer fest. Bei
+    schiefen Gittern (o, 2222) fehlt der Winkel. Gruppen aus Fotos liegen
+    gedreht und müssten in eine Normallage gebracht werden.
+  - `*` ist in Windows-Dateinamen verboten.
+  - Browser können Ordner nicht portabel herunter- oder hochladen (nur Chrome);
+    übrig bliebe ein ZIP.
+
+  *Vorschlag (Claude):* eine PNG-Datei `<name>.<symbol>.tiling.png`, `*` als
+  `★` geschrieben.
+  - **Bild:** eine nahtlose Kachel des Musters, für jeden Bildbetrachter.
+  - **Genaue Gruppendaten:** zusätzlich als Textblock in der PNG-Datei
+    (tEXt-Chunk), verlustfrei für tiler.
+  - **Malerei:** ins Bild eingebrannt.
+  - **Fehlt der Block** (z. B. nach Bearbeitung in einem Bildprogramm): Gruppe
+    aus dem Dateinamen, Gitter aus den Bildmaßen (nicht bei schiefen Gittern).
+
+  *Entscheidung offen.*
+
 ## Übersicht der Befunde
 
 Alle Befunde nach dem Abgleich. **Von:** C = Claude, L = Linus.
