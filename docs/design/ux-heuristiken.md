@@ -844,6 +844,26 @@ Weitere)*
 
 *Löst 2.2, 5.4 (teilweise), 9.1, 9.2.*
 
+> **Stand (2. Dezember 2026): Gruppenwahl und »noch möglich« umgesetzt.**
+> Entscheidungen (Linus): die 17 Gruppen als Gitter von Icons mit dem
+> Orbifold-Symbol in der Mosaik-Anzeige, Spalten nach höchster Drehordnung,
+> Zeilen ohne Spiegelung / nur Gleitspiegelung / mit Spiegeln. Die erzeugte
+> Gruppe ist hervorgehoben. Ein Klick setzt ihre Elemente ins Bild. Die Gruppe
+> zu ermitteln bleibt beim Nutzer: keine automatische Prüfung der Kandidaten.
+> - **Ausschließen** (`src/possible.ts`): nur notwendige Bedingungen, damit
+>   nie eine mögliche Gruppe wegfällt. Drehordnungen müssen die höchste
+>   Ordnung teilen; ein Spiegel verlangt Spiegel, eine Gleitspiegelung
+>   Spiegelungen; ein n-Zentrum auf einem Spiegel verlangt eine Spiegelecke
+>   mit Vielfachem von n. Ausgeschlossene Gruppen sind blass, aber anklickbar
+>   (nichts wird blockiert, L8); der Tooltip nennt den Grund.
+> - **Vorlagen** (`src/template.ts`): aus den Elementen der Gruppe gierig
+>   gewählt, bis sie genau die Gruppe erzeugen. Ergebnis jeweils Gitter plus
+>   höchstens ein Drehzentrum und ein Spiegel bzw. eine Gleitachse. Sie
+>   ersetzen die eingezeichneten Elemente (rückgängig mit ⌘Z). Außerhalb der
+>   Analyse beginnt ein Klick ein neues, leeres Mosaik.
+> - **Noch offen in Phase 2:** abgeleitete Elemente farblich abheben,
+>   Rückmeldungen nach den drei Arten aus 9.
+
 **Phase 3 · Skizze: Beziehungen und Freiheitsgrade** *(L8)*
 - **Beziehungssymbole** im Bild an den Elementen: Punkt auf Linie, Winkel
   zwischen Achsen, Parallelität, Abstand zum Gitter.
