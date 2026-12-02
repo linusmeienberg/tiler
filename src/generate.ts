@@ -1,65 +1,35 @@
 /**
- * Generation mode: choose a wallpaper group, load a motif, place it in the
- * fundamental domain D and see the plane tiled with its copies.
+ * Generation mode: pure output (design doc L6). It shows the mosaic – its group
+ * and the (painted) content of the fundamental domain – tiling the plane, and
+ * exports the visible part. The only settings are those of the export.
  *
- * State and drawing live here; main.ts routes input and owns the shared canvas,
- * view and image loading.
+ * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
-import { CLASS_COLORS, drawOrbifold, haloStroke, label } from "./draw";
-import { DEFAULT_PARAMS, findGroup, GROUPS, realize, type LatticeParams, type Realization } from "./groups";
-import { apply, inverse, type Isometry, type Point } from "./isometry";
-import { buildTiling, copyAt, toFractional, visibleCopies, type DomainMode, type Tiling } from "./tiling";
+import { drawOrbifold, haloStroke } from "./draw";
+import type { Realization } from "./groups";
+import { apply, type Point } from "./isometry";
+import { buildTiling, toFractional, visibleCopies, type Tiling } from "./tiling";
 import { toScreen, toWorld, type View } from "./view";
 
-const STORAGE_KEY = "tiler.generate";
-const MAX_MOTIF_SIDE = 2048;
+const STORAGE_KEY = "tiler.export";
 
-interface Motif {
-  x: number; // where the image center goes (world)
-  y: number;
-  scale: number;
-  rotationDeg: number;
+interface ExportSettings {
+  /** Output pixels per screen pixel. */
+  resolution: number;
+  /** Show the outline of the fundamental domain on screen (never exported). */
+  showDomain: boolean;
 }
 
-/** A group taken over from the analysis: fixed lattice and cosets. */
-interface CustomGroup {
-  realization: Realization;
-  label: string; // e.g. "*442 (p4m)"
-}
+const DEFAULTS: ExportSettings = { resolution: 2, showDomain: true };
+let settings: ExportSettings = load();
 
-interface Settings {
-  group: string;
-  params: LatticeParams;
-  custom: CustomGroup | null; // overrides group/params while set
-  base: Point; // fractional coordinates of p
-  motif: Motif | null; // null: fit into D when an image arrives
-  showEdges: boolean;
-  domainMode: DomainMode;
-}
+/** What is shown: the mosaic's tiling and its content as a picture of `rect` (pattern coordinates). */
+let shown: { tiling: Tiling; label: string; symbol: string; canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null = null;
 
-const DEFAULTS: Settings = {
-  group: "*442",
-  params: DEFAULT_PARAMS,
-  custom: null,
-  base: { x: 0.2137, y: 0.1312 },
-  motif: null,
-  showEdges: false,
-  domainMode: "voronoi",
-};
-
-let settings: Settings = load();
-let motifImage: HTMLCanvasElement | null = null; // pre-rasterized (SVGs are slow to redraw hundreds of times)
-/** The motif's SVG source, if it is one: then the export is an SVG too. */
-let motifSvg: { text: string; width: number; height: number } | null = null;
-let cache: { key: string; tiling: Tiling | null } = { key: "", tiling: null };
-
-type Drag = { type: "motif"; start: Point; startMotif: Motif; inv: { a: number; b: number; c: number; d: number } } | { type: "base" };
-let drag: Drag | null = null;
-
-function load(): Settings {
+function load(): ExportSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<ExportSettings>) };
   } catch {
     /* ignore */
   }
@@ -74,118 +44,37 @@ function save(): void {
   }
 }
 
-function realization(): Realization {
-  return settings.custom?.realization ?? realize(findGroup(settings.group), settings.params);
-}
-
-export function tiling(): Tiling | null {
-  const key = JSON.stringify([settings.group, settings.params, settings.custom?.label ?? null, settings.base, settings.domainMode]);
-  if (key !== cache.key) {
-    const r = realization();
-    let t = buildTiling(r, settings.base, settings.domainMode);
-    // p on a symmetry element (e.g. after changing the group): fall back to the default.
-    if (!t) t = buildTiling(r, DEFAULTS.base, settings.domainMode);
-    cache = { key, tiling: t };
-  }
-  return cache.tiling;
-}
-
-// --- motif ---------------------------------------------------------------------------
-
-export function setMotifImage(img: HTMLImageElement, svgText: string | null = null, fit = true): void {
-  motifSvg = svgText ? { text: svgText, width: img.naturalWidth, height: img.naturalHeight } : null;
-  const k = Math.min(1, MAX_MOTIF_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(img.naturalWidth * k));
-  c.height = Math.max(1, Math.round(img.naturalHeight * k));
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  motifImage = c;
-  if (fit) fitMotif();
-}
-
 /**
- * Take over a (painted) orbifold: its group – the table entry with its lattice,
- * or a fixed group – its p, and its content as a picture of the region `rect`
- * (pattern coordinates), placed exactly there.
+ * Show a mosaic: its group (realization, base) and its content including the
+ * painting, as a picture of the region `rect`. null: the mosaic is empty.
  */
-export function importFromOrbifold(o: {
-  realization: Realization;
-  label: string;
-  table?: { group: string; params: LatticeParams };
-  base: Point;
-  canvas: HTMLCanvasElement;
-  rect: { x: number; y: number; w: number; h: number };
-}): void {
-  if (o.table) {
-    settings.group = o.table.group;
-    settings.params = { ...o.table.params };
-    settings.custom = null;
-  } else {
-    settings.custom = { realization: o.realization, label: o.label };
+export function show(
+  m: {
+    realization: Realization;
+    label: string;
+    symbol: string;
+    base: Point;
+    canvas: HTMLCanvasElement;
+    rect: { x: number; y: number; w: number; h: number };
+  } | null,
+): void {
+  if (!m) {
+    shown = null;
+    return;
   }
-  settings.base = toFractional(o.realization, o.base);
-  motifSvg = null;
-  motifImage = o.canvas;
-  settings.motif = { x: o.rect.x + o.rect.w / 2, y: o.rect.y + o.rect.h / 2, scale: o.rect.w / o.canvas.width, rotationDeg: 0 };
-  save();
+  const tiling = buildTiling(m.realization, toFractional(m.realization, m.base), "orbifold");
+  shown = tiling ? { tiling, label: m.label, symbol: m.symbol, canvas: m.canvas, rect: m.rect } : null;
 }
 
-/** The current group, p and motif – for taking them over into the orbifold mode. */
-export function exportForOrbifold(): {
-  realization: Realization;
-  label: string;
-  table?: { group: string; params: LatticeParams };
-  base: Point;
-  paint: ((ctx: CanvasRenderingContext2D) => void) | null;
-} | null {
-  const t = tiling();
-  if (!t) return null;
-  const group = findGroup(settings.group);
-  const m = settings.motif ? { ...settings.motif } : null;
-  const img = motifImage;
-  return {
-    realization: realization(),
-    label: settings.custom?.label ?? `${group.conway} (${group.iuc})`,
-    table: settings.custom ? undefined : { group: group.conway, params: { ...settings.params } },
-    base: t.base,
-    paint:
-      m && img
-        ? (ctx) => {
-            ctx.translate(m.x, m.y);
-            ctx.rotate((m.rotationDeg * Math.PI) / 180);
-            ctx.scale(m.scale, m.scale);
-            ctx.drawImage(img, -img.width / 2, -img.height / 2);
-          }
-        : null,
-  };
-}
-
-export function hasMotif(): boolean {
-  return motifImage !== null;
-}
-
-/**
- * Center the motif on D, large enough to cover D in any rotation (its shorter
- * side spans the circle around D) plus some margin, so dragging it a little does
- * not open gaps.
- */
-export function fitMotif(): void {
-  const t = tiling();
-  if (!t || !motifImage) return;
-  settings.motif = {
-    x: t.centroid.x,
-    y: t.centroid.y,
-    scale: (2.4 * t.reach) / Math.min(motifImage.width, motifImage.height),
-    rotationDeg: settings.motif?.rotationDeg ?? 0,
-  };
-  save();
+export function hasContent(): boolean {
+  return shown !== null;
 }
 
 // --- view --------------------------------------------------------------------------
 
 /** About two lattice cells around D. */
 export function fitView(width: number, height: number): View {
-  const t = tiling();
+  const t = shown?.tiling;
   if (!t) return { scale: 1, ox: width / 2, oy: height / 2 };
   const { a1, a2 } = t.realization;
   const extent = 2.2 * (Math.hypot(a1.x, a1.y) + Math.hypot(a2.x, a2.y));
@@ -193,53 +82,9 @@ export function fitView(width: number, height: number): View {
   return { scale, ox: width / 2 - t.centroid.x * scale, oy: height / 2 - t.centroid.y * scale };
 }
 
-// --- input -------------------------------------------------------------------------
-
-/** Returns false if the press should pan instead. */
-export function pointerDown(view: View, s: Point): boolean {
-  const t = tiling();
-  if (!t) return false;
-  const b = toScreen(view, t.base);
-  if (Math.hypot(b.x - s.x, b.y - s.y) < 10) {
-    drag = { type: "base" };
-    return true;
-  }
-  if (!settings.motif || !motifImage) return false;
-  // Drag in any copy g(D): the motif under the cursor follows it, so the
-  // world motion is mapped back through g's linear part.
-  const g = inverse(copyAt(t, toWorld(view, s)));
-  drag = { type: "motif", start: toWorld(view, s), startMotif: { ...settings.motif }, inv: { a: g.a, b: g.b, c: g.c, d: g.d } };
-  return true;
-}
-
-export function pointerMove(view: View, s: Point): void {
-  const w = toWorld(view, s);
-  if (drag?.type === "motif") {
-    const dx = w.x - drag.start.x;
-    const dy = w.y - drag.start.y;
-    const { a, b, c, d } = drag.inv;
-    settings.motif = { ...drag.startMotif, x: drag.startMotif.x + a * dx + b * dy, y: drag.startMotif.y + c * dx + d * dy };
-  } else if (drag?.type === "base") {
-    const t = tiling();
-    if (!t) return;
-    const frac = toFractional(t.realization, w);
-    // Keep p only where it gives a proper domain (not on a mirror or center).
-    if (buildTiling(realization(), frac)) settings.base = frac;
-  }
-}
-
-export function pointerUp(): void {
-  if (drag) save();
-  drag = null;
-}
-
-export function isDragging(): boolean {
-  return drag !== null;
-}
-
 // --- drawing -----------------------------------------------------------------------
 
-/** `decorations`: D's outline, p, copy borders and drag preview (off for export). */
+/** `decorations`: background and D's outline (off for export). */
 export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number, decorations = true): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (decorations) {
@@ -248,18 +93,24 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
   } else {
     ctx.clearRect(0, 0, width, height);
   }
-  const t = tiling();
-  if (!t) return;
+  const message = (text: string) => {
+    ctx.fillStyle = "#78716c";
+    ctx.font = "15px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(text, width / 2, height / 2);
+    ctx.textAlign = "start";
+  };
+  if (!shown) {
+    if (decorations) message("Das Mosaik ist leer – wähle eine Symmetriegruppe oder bestimme sie in der Analyse.");
+    return;
+  }
+  const { tiling: t, canvas: picture, rect } = shown;
 
   const tl = toWorld(view, { x: 0, y: 0 });
   const br = toWorld(view, { x: width, y: height });
   const copies = visibleCopies(t, { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y });
   if (!copies) {
-    ctx.fillStyle = "#78716c";
-    ctx.font = "15px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Zu weit herausgezoomt – hineinzoomen oder »Einpassen«", width / 2, height / 2);
-    ctx.textAlign = "start";
+    message("Zu weit herausgezoomt – hineinzoomen oder »Einpassen«");
     return;
   }
 
@@ -277,201 +128,74 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
     });
     ctx.closePath();
   };
-  const motifTransform = (m: Motif) => {
-    ctx.translate(m.x, m.y);
-    ctx.rotate((m.rotationDeg * Math.PI) / 180);
-    ctx.scale(m.scale, m.scale);
-  };
-  const motif = motifImage && settings.motif;
 
   // Copies: D's content mapped by g, clipped to g(D) (grown by half a screen pixel against seams).
   const grow = 0.5 / view.scale;
   ctx.save();
   ctx.imageSmoothingQuality = "high";
-  copies.forEach((g) => {
+  for (const g of copies) {
     ctx.save();
     world();
     ctx.transform(g.a, g.c, g.b, g.d, g.tx, g.ty);
     domainPath(grow);
-    if (motif) {
-      ctx.clip();
-      motifTransform(motif);
-      ctx.drawImage(motifImage!, -motifImage!.width / 2, -motifImage!.height / 2);
-    } else {
-      // No motif yet: color the copies by coset (orientation-reversing ones lighter).
-      const k = t.realization.cosets.findIndex((c) => Math.abs(c.a - g.a) + Math.abs(c.b - g.b) + Math.abs(c.c - g.c) + Math.abs(c.d - g.d) < 1e-9);
-      ctx.fillStyle = CLASS_COLORS[Math.max(0, k) % CLASS_COLORS.length];
-      ctx.globalAlpha = g.a * g.d - g.b * g.c > 0 ? 0.45 : 0.22;
-      ctx.fill();
-    }
-    ctx.restore();
-  });
-  ctx.restore();
-  if (!decorations) return;
-
-  // While dragging the motif: show all of it faintly, also outside D.
-  if (motif && drag?.type === "motif") {
-    ctx.save();
-    world();
-    motifTransform(motif);
-    ctx.globalAlpha = 0.35;
-    ctx.drawImage(motifImage!, -motifImage!.width / 2, -motifImage!.height / 2);
+    ctx.clip();
+    ctx.drawImage(picture, rect.x, rect.y, rect.w, rect.h);
     ctx.restore();
   }
+  ctx.restore();
+  if (!decorations || !settings.showDomain) return;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const screenPolygon = (g: { a: number; b: number; c: number; d: number; tx: number; ty: number }) => {
-    ctx.beginPath();
-    t.domain.forEach((v, k) => {
-      const s = toScreen(view, apply(g, v));
-      if (k === 0) ctx.moveTo(s.x, s.y);
-      else ctx.lineTo(s.x, s.y);
-    });
-    ctx.closePath();
-  };
-  if (settings.showEdges || !motif) {
-    ctx.save();
-    ctx.strokeStyle = "rgba(255,255,255,0.8)";
-    ctx.lineWidth = 1;
-    for (const g of copies) {
-      screenPolygon(g);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
   if (t.orbifold) drawOrbifold(ctx, (w) => toScreen(view, w), t.orbifold);
-  else haloStroke(ctx, () => screenPolygon({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }), "#111", 2.5);
-
-  const b = toScreen(view, t.base);
-  ctx.beginPath();
-  ctx.arc(b.x, b.y, 5, 0, 2 * Math.PI);
-  ctx.fillStyle = "#111";
-  ctx.fill();
-  ctx.strokeStyle = "white";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  label(ctx, "p", b, "#111");
+  else
+    haloStroke(
+      ctx,
+      () => {
+        ctx.beginPath();
+        t.domain.forEach((v, k) => {
+          const s = toScreen(view, apply({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, v));
+          if (k === 0) ctx.moveTo(s.x, s.y);
+          else ctx.lineTo(s.x, s.y);
+        });
+        ctx.closePath();
+      },
+      "#111",
+      2.5,
+    );
 }
 
-// --- side panel ------------------------------------------------------------------------
+// --- side panel: export settings only ------------------------------------------------
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-/** Wire the panel controls; `changed` re-renders. */
-export function setupPanel(changed: () => void): void {
-  const select = $<HTMLSelectElement>("#gen-group");
-  const fromAnalysis = document.createElement("option");
-  fromAnalysis.value = "";
-  fromAnalysis.textContent = "aus der Analyse";
-  fromAnalysis.disabled = true;
-  select.replaceChildren(
-    fromAnalysis,
-    ...GROUPS.map((g) => {
-      const o = document.createElement("option");
-      o.value = g.conway;
-      o.textContent = `${g.conway}  (${g.iuc})`;
-      return o;
-    }),
-  );
-  select.addEventListener("change", () => {
-    settings.group = select.value;
-    settings.custom = null;
-    fitMotif(); // the new D is elsewhere and shaped differently
+/** Wire the panel controls; `changed` re-renders, `exportNow` exports. */
+export function setupPanel(changed: () => void, exportNow: () => void): void {
+  const resolution = $<HTMLSelectElement>("#gen-resolution");
+  resolution.value = String(settings.resolution);
+  resolution.addEventListener("change", () => {
+    settings.resolution = Number(resolution.value);
     save();
     changed();
   });
-
-  const slider = (id: string, read: () => number, write: (x: number) => void) => {
-    const el = $<HTMLInputElement>(id);
-    el.addEventListener("input", () => {
-      write(Number(el.value));
-      changed();
-    });
-    el.addEventListener("change", save);
-    return () => (el.value = String(read()));
-  };
-  const sync = [
-    slider("#gen-size", () => settings.params.size, (x) => {
-      // The lattice grows from the origin; the motif grows along with it.
-      const k = x / settings.params.size;
-      settings.params = { ...settings.params, size: x };
-      if (settings.motif) settings.motif = { ...settings.motif, x: settings.motif.x * k, y: settings.motif.y * k, scale: settings.motif.scale * k };
-    }),
-    slider("#gen-ratio", () => settings.params.ratio, (x) => (settings.params = { ...settings.params, ratio: x })),
-    slider("#gen-angle", () => settings.params.angleDeg, (x) => (settings.params = { ...settings.params, angleDeg: x })),
-    slider(
-      "#gen-scale",
-      () => Math.log2(settings.motif?.scale ?? 1),
-      (x) => settings.motif && (settings.motif = { ...settings.motif, scale: 2 ** x }),
-    ),
-    slider(
-      "#gen-rotation",
-      () => settings.motif?.rotationDeg ?? 0,
-      (x) => settings.motif && (settings.motif = { ...settings.motif, rotationDeg: x }),
-    ),
-  ];
-  syncSliders = () => sync.forEach((f) => f());
-
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#gen-domain-mode button")) {
-    btn.addEventListener("click", () => {
-      settings.domainMode = btn.dataset.domain as DomainMode;
-      save();
-      changed();
-    });
-  }
-
-  $("#gen-fit-motif").addEventListener("click", () => {
-    fitMotif();
-    changed();
-  });
-  const edges = $<HTMLInputElement>("#gen-edges");
-  edges.checked = settings.showEdges;
-  edges.addEventListener("change", () => {
-    settings.showEdges = edges.checked;
+  const domain = $<HTMLInputElement>("#gen-show-domain");
+  domain.checked = settings.showDomain;
+  domain.addEventListener("change", () => {
+    settings.showDomain = domain.checked;
     save();
     changed();
   });
+  $("#gen-export").addEventListener("click", exportNow);
 }
 
-let syncSliders = () => {};
-
-export function renderPanel(): void {
-  const t = tiling();
-  const group = findGroup(settings.group);
-  const custom = settings.custom;
-  const select = $<HTMLSelectElement>("#gen-group");
-  select.value = custom ? "" : group.conway;
-  $("#gen-custom").hidden = !custom;
-  $("#gen-custom").textContent = custom
-    ? `Aus der Analyse übernommen: ${custom.label}, Gitter und Lage wie eingezeichnet. Eine Gruppe wählen, um frei weiterzumachen.`
-    : "";
-  $("#gen-row-size").hidden = !!custom;
-  $("#gen-row-ratio").hidden = !!custom || !["oblique", "rect", "centered"].includes(group.lattice);
-  $("#gen-row-angle").hidden = !!custom || group.lattice !== "oblique";
-  syncSliders();
-  $("#gen-size-value").textContent = `${Math.round(settings.params.size)} px`;
-  $("#gen-ratio-value").textContent = settings.params.ratio.toFixed(2);
-  $("#gen-angle-value").textContent = `${Math.round(settings.params.angleDeg)}°`;
-  $("#gen-scale-value").textContent = settings.motif ? `${(settings.motif.scale * 100).toFixed(0)} %` : "";
-  $("#gen-rotation-value").textContent = settings.motif ? `${Math.round(settings.motif.rotationDeg)}°` : "";
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#gen-domain-mode button")) {
-    btn.classList.toggle("active", btn.dataset.domain === settings.domainMode);
-  }
-  $("#gen-domain-legend").hidden = settings.domainMode !== "orbifold";
-  $("#gen-domain-error").textContent = t?.orbifoldError ? `${t.orbifoldError} Gezeigt wird der Voronoi-Bereich.` : "";
-  $("#gen-motif").hidden = !motifImage;
-  $("#gen-no-motif").hidden = !!motifImage;
-  if (t && custom) {
-    $("#gen-info").textContent = `D hat ${t.domain.length} Ecken · ${t.realization.cosets.length} Kopien von D pro primitiver Zelle`;
-  } else if (t) {
-    const lattice = { oblique: "schiefwinklig", rect: "rechtwinklig", centered: "rechtwinklig zentriert", square: "quadratisch", hex: "hexagonal" }[group.lattice];
-    const perCell = t.realization.cosets.length / (group.lattice === "centered" ? 2 : 1);
-    $("#gen-info").textContent = `Gitter ${lattice} · D hat ${t.domain.length} Ecken · ${perCell} Kopien von D pro primitiver Zelle`;
-  }
+export function renderPanel(width: number, height: number): void {
+  const k = settings.resolution;
+  $("#gen-size-info").textContent = shown
+    ? `Ausgabe: ${Math.round(width * k)} × ${Math.round(height * k)} px (PNG) – der sichtbare Ausschnitt`
+    : "Das Mosaik ist leer: nichts zu exportieren.";
+  $<HTMLButtonElement>("#gen-export").disabled = !shown;
 }
 
-export const STATUS =
-  "Ziehen verschiebt das Motiv (in jeder Kopie) · p ziehen ändert die Form von D · Leertaste/rechte Maustaste + Ziehen verschiebt die Ansicht · Scrollen verschiebt, ⌘+Scrollen zoomt";
+export const STATUS = "Ziehen verschiebt die Ansicht · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
 
 // --- export --------------------------------------------------------------------------
 
@@ -480,80 +204,16 @@ export interface Export {
   filename: string;
 }
 
-/** The visible part of the tiling: SVG if the motif is an SVG, else PNG (at twice the screen resolution). */
+/** The visible part of the tiling as PNG, at the chosen resolution. */
 export async function exportView(view: View, width: number, height: number): Promise<Export | null> {
-  const t = tiling();
-  if (!t || !motifImage || !settings.motif) return null;
-  // Crystallographic name (p4m), as the Conway symbol has * in it.
-  const iuc = settings.custom ? (/\((\w+)\)/.exec(settings.custom.label)?.[1] ?? "gruppe") : findGroup(settings.group).iuc;
-  const name = `tiler-${iuc}`;
-  if (motifSvg) {
-    const svg = tilingSvg(t, view, width, height);
-    return svg ? { blob: new Blob([svg], { type: "image/svg+xml" }), filename: `${name}.svg` } : null;
-  }
+  if (!shown) return null;
+  const k = settings.resolution;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width * 2);
-  canvas.height = Math.round(height * 2);
-  draw(canvas.getContext("2d")!, view, width, height, 2, false);
+  canvas.width = Math.round(width * k);
+  canvas.height = Math.round(height * k);
+  draw(canvas.getContext("2d")!, view, width, height, k, false);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return blob ? { blob, filename: `${name}.png` } : null;
+  // Crystallographic name (p4m) in the file name, as the Conway symbol has * in it.
+  const iuc = /\((\w+)\)/.exec(shown.label)?.[1] ?? shown.symbol.replace(/\*/g, "stern").replace(/[^\w-]/g, "");
+  return blob ? { blob, filename: `tiler-${iuc}.png` } : null;
 }
-
-const num = (x: number) => String(Math.round(x * 1e4) / 1e4);
-
-/**
- * Vector output: the motif's SVG once in <defs>, and per copy a <use> under the
- * copy's transform, clipped to D. Stays vector and small.
- */
-export function tilingSvg(t: Tiling, view: View, width: number, height: number): string | null {
-  const m = settings.motif;
-  if (!m || !motifSvg || !motifImage) return null;
-  const tl = toWorld(view, { x: 0, y: 0 });
-  const br = toWorld(view, { x: width, y: height });
-  const copies = visibleCopies(t, { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y }, 20000);
-  if (!copies) return null;
-
-  const doc = new DOMParser().parseFromString(motifSvg.text, "image/svg+xml");
-  const root = doc.documentElement;
-  if (root.nodeName !== "svg") return null;
-  root.setAttribute("width", String(motifSvg.width));
-  root.setAttribute("height", String(motifSvg.height));
-  root.removeAttribute("x");
-  root.removeAttribute("y");
-  const inner = new XMLSerializer().serializeToString(root);
-
-  // World units per SVG unit: the canvas draws the rasterized motif (motifImage) at m.scale.
-  const k = (m.scale * motifImage.width) / motifSvg.width;
-  const motifTransform =
-    `translate(${num(m.x)} ${num(m.y)}) rotate(${num(m.rotationDeg)}) ` +
-    `scale(${num(k)}) translate(${num(-motifSvg.width / 2)} ${num(-motifSvg.height / 2)})`;
-  // D grown by half an output pixel against hairline seams (neighbours agree there anyway).
-  const grow = 0.5 / view.scale;
-  const d =
-    t.domain
-      .map((v, i) => {
-        const dx = v.x - t.centroid.x;
-        const dy = v.y - t.centroid.y;
-        const len = Math.hypot(dx, dy) || 1;
-        return `${i === 0 ? "M" : "L"}${num(v.x + (dx / len) * grow)} ${num(v.y + (dy / len) * grow)}`;
-      })
-      .join(" ") + " Z";
-  const matrix = (g: Isometry) => `matrix(${[g.a, g.c, g.b, g.d, g.tx, g.ty].map(num).join(" ")})`;
-  const uses = copies.map((g) => `<use href="#tiler-motif" xlink:href="#tiler-motif" transform="${matrix(g)}" clip-path="url(#tiler-D)"/>`);
-  // clip-path on a transformed <use>: the clip is in the use's own user space,
-  // i.e. before its transform – so D is given in source coordinates.
-
-  return [
-    `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
-      `width="${Math.round(width)}" height="${Math.round(height)}" ` +
-      `viewBox="${num(tl.x)} ${num(tl.y)} ${num(br.x - tl.x)} ${num(br.y - tl.y)}">`,
-    `<defs>`,
-    `<clipPath id="tiler-D" clipPathUnits="userSpaceOnUse"><path d="${d}"/></clipPath>`,
-    `<g id="tiler-motif" transform="${motifTransform}">${inner}</g>`,
-    `</defs>`,
-    ...uses,
-    `</svg>`,
-  ].join("\n");
-}
-

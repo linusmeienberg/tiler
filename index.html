@@ -11,11 +11,8 @@
       <nav id="menubar" aria-label="Menü"></nav>
       <div class="segmented mode" id="mode">
         <button data-mode="analyse" title="Bild laden, Symmetrieelemente einzeichnen, Gruppe prüfen">Analyse</button>
-        <button class="transfer" id="transfer-analyse-orbifold" title="Analyse → Orbifold: Gruppe, p und den ausgeschnittenen Bildinhalt übernehmen">→</button>
-        <button data-mode="orbifold" title="Den Orbifold in 3D ansehen und bemalen">Orbifold</button>
-        <button class="transfer" id="transfer-orbifold-generate" title="Orbifold → Generierung: Gruppe und den (bemalten) Orbifold als Motiv übernehmen">→</button>
-        <button class="transfer" id="transfer-generate-orbifold" title="Generierung → Orbifold: Gruppe, p und das Motiv übernehmen">←</button>
-        <button data-mode="generate" title="Gruppe wählen, Motiv in den Fundamentalbereich legen, Ebene pflastern">Generierung</button>
+        <button data-mode="orbifold" title="Den Orbifold des Mosaiks in 3D ansehen und bemalen">Orbifold</button>
+        <button data-mode="generate" title="Das Mosaik als Pflasterung der Ebene ansehen und exportieren">Generierung</button>
       </div>
     </header>
     <div id="tools-area">
@@ -36,7 +33,15 @@
     <!-- File inputs opened from the menu. -->
     <input type="file" id="file" accept="image/*" hidden />
     <input type="file" id="mosaic-file" accept=".json,application/json" hidden />
-    <main id="stage"><canvas id="canvas"></canvas></main>
+    <main id="stage">
+      <canvas id="canvas"></canvas>
+      <!-- Empty state of the analysis (8.1): only the two ways in. -->
+      <div id="empty-start" class="empty-start" hidden>
+        <button id="start-photo" class="primary">Foto öffnen …</button>
+        <button id="start-example">Beispiel laden</button>
+        <p>oder ein Foto hierher ziehen</p>
+      </div>
+    </main>
     <!-- The mosaic (L1): always visible, in every view. -->
     <section id="mosaic-panel" aria-label="Mosaik">
       <h2>Mosaik</h2>
@@ -47,65 +52,26 @@
     </section>
       <aside id="panel">
         <div id="side-orbifold">
-          <div id="orb-torus">
-            <p id="orb-label" class="orb-label"></p>
-            <div class="segmented" id="orb-view">
-              <button data-view="orbifold">Orbifold</button><button data-view="torus">Torus (Gitter)</button>
-            </div>
-            <div id="orb-torus-controls">
-              <p class="info">
-                Der Torus ist die Ebene, in der Punkte gleich gelten, die sich um eine Gitterverschiebung unterscheiden:
-                eine Gitterzelle, rechts hinaus = links herein, oben hinaus = unten herein. Flach ist er im Raum nicht
-                baubar – der Donut dehnt die Textur außen und staucht sie innen.
-              </p>
-              <label class="slider">Verschiebung entlang der Röhre <span id="orb-shift-value"></span><input type="range" id="orb-shift" min="0" max="1" step="0.002" value="0" /></label>
-              <label class="row"><input type="checkbox" id="orb-swap" /> t₁ und t₂ tauschen (welche Richtung um die Röhre läuft)</label>
-            </div>
-            <div id="orb-body-controls">
-              <label class="slider" id="orb-slide-row">Verschiebung entlang der Spiegel bzw. Gleitachsen <span id="orb-slide-value"></span><input type="range" id="orb-slide" min="0" max="1" step="0.002" value="0" /></label>
-              <label class="slider" id="orb-inflate-row">Aufblähen <span id="orb-inflate-value"></span><input type="range" id="orb-inflate" min="0" max="1" step="0.01" value="0.35" /></label>
-            </div>
-            <p id="orb-info" class="info"></p>
-            <label class="row"><input type="checkbox" id="orb-marks" checked /> Markierungen des Orbifolds</label>
-
-            <p class="info legend">
-              Wie im Muster: Spiegelkanten <b class="c-mirror">blau</b>, gleich markierte Kanten werden verklebt –
-              durch eine <b>Drehung</b>, eine <b class="c-translation">Translation</b> oder eine
-              <b class="c-glide">Gleitspiegelung</b> (gestrichelt), der Pfeil zeigt die Richtung. Kreise und Kugeln:
-              Drehzentren und Spiegelecken mit ihrer Zähligkeit, in der Farbe ihrer Klasse.
-            </p>
+          <h2>Darstellung</h2>
+          <p id="orb-info" class="info"></p>
+          <div id="orb-body-controls">
+            <label class="slider" id="orb-slide-row" title="Die Lage des Musters ist entlang der Spiegel bzw. Gleitachsen frei">Verschiebung <span id="orb-slide-value"></span><input type="range" id="orb-slide" min="0" max="1" step="0.002" value="0" /></label>
+            <label class="slider" id="orb-inflate-row" title="Flach ist der Körper exakt; aufgebläht wird die Textur leicht gedehnt">Aufblähen <span id="orb-inflate-value"></span><input type="range" id="orb-inflate" min="0" max="1" step="0.01" value="0.35" /></label>
           </div>
+          <label class="row" title="Spiegelkanten, verklebte Kanten mit Pfeilen, Drehzentren und Spiegelecken"><input type="checkbox" id="orb-marks" checked /> Markierungen</label>
+        </div>
         </div>
 
         <div id="side-generate">
-          <h2>Gruppe</h2>
-          <select id="gen-group"></select>
-          <p id="gen-custom" class="info"></p>
-          <label class="slider" id="gen-row-size">Zellgröße <span id="gen-size-value"></span><input type="range" id="gen-size" min="40" max="600" step="1" /></label>
-          <label class="slider" id="gen-row-ratio">Seitenverhältnis b/a <span id="gen-ratio-value"></span><input type="range" id="gen-ratio" min="0.4" max="2.5" step="0.01" /></label>
-          <label class="slider" id="gen-row-angle">Winkel zwischen a und b <span id="gen-angle-value"></span><input type="range" id="gen-angle" min="45" max="90" step="1" /></label>
-          <p id="gen-info" class="info"></p>
-
-          <h2>Fundamentalbereich</h2>
-          <div class="segmented" id="gen-domain-mode">
-            <button data-domain="voronoi">Voronoi-Bereich von p</button><button data-domain="orbifold">Orbifold</button>
-          </div>
-          <p id="gen-domain-legend" class="info legend">
-            Spiegel bilden den Rand (<b class="c-mirror">blau</b>), Drehzentren und Spiegelecken die Ecken.
-            Gleich markierte Kanten werden verklebt: durch eine <b>Drehung</b>, eine
-            <b class="c-translation">Translation</b> oder eine <b class="c-glide">Gleitspiegelung</b> (gestrichelt).
-          </p>
-          <p id="gen-domain-error" class="info"></p>
-
-          <h2>Motiv</h2>
-          <p id="gen-no-motif" class="empty">»Bild laden« oder »Beispiel«: das Bild wird in den Fundamentalbereich D gelegt.</p>
-          <div id="gen-motif">
-            <label class="slider">Größe <span id="gen-scale-value"></span><input type="range" id="gen-scale" min="-7" max="4" step="0.01" /></label>
-            <label class="slider">Drehung <span id="gen-rotation-value"></span><input type="range" id="gen-rotation" min="-180" max="180" step="1" /></label>
-            <button id="gen-fit-motif">In D einpassen</button>
-          </div>
-          <label class="row"><input type="checkbox" id="gen-edges" /> Grenzen der Kopien</label>
-          <p class="info">Ziehen verschiebt das Motiv – in jeder Kopie folgt es dem Zeiger. Den Punkt p ziehen ändert die Form von D (Voronoi) bzw. wählt die Kopie (Orbifold).</p>
+          <h2>Export</h2>
+          <label class="row">Auflösung
+            <select id="gen-resolution" title="Ausgabepixel pro Bildschirmpixel">
+              <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
+            </select>
+          </label>
+          <p id="gen-size-info" class="info"></p>
+          <button id="gen-export" title="Den sichtbaren Ausschnitt als PNG speichern">Exportieren …</button>
+          <label class="row" title="Nur auf dem Bildschirm, nie im Export"><input type="checkbox" id="gen-show-domain" /> Fundamentalbereich zeigen</label>
         </div>
 
         <div id="side-analyse">
