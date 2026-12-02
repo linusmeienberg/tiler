@@ -103,9 +103,15 @@ Körper](#der-orbifold-als-körper)).
 3. Im Reiter **Generierung** erscheint die Malerei als Muster.
 
 Das **Mosaik**, also Symmetriegruppe, Inhalt und Malerei, bleibt beim
-Neuladen erhalten. Mit »Mosaik speichern« wird es zur Datei, mit »Mosaik
-öffnen …« lässt es sich wieder laden. Jede Änderung daran, auch ein
-Gruppenwechsel, lässt sich mit ⌘Z rückgängig machen.
+Neuladen erhalten. »Mosaik speichern« (⌘S) legt es als Bild ab, z. B.
+`fliesen.★442.tiling.png` (`*` wird als `★` geschrieben): eine nahtlose
+Kachel des Musters mit der Malerei, die jeder Bildbetrachter zeigt und die
+sich als Hintergrund aneinanderreihen lässt. Die genaue Symmetriegruppe steckt
+zusätzlich als Text in der Datei. Geht der verloren, etwa nach dem Bearbeiten
+in einem Bildprogramm, liest tiler die Gruppe aus dem Dateinamen (nicht bei
+schiefen Gittern). »Mosaik öffnen …« oder Hineinziehen lädt es wieder. Jede
+Änderung am Mosaik, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig
+machen.
 
 ### 5. Das Muster exportieren
 

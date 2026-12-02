@@ -48,6 +48,8 @@ export interface RenderOptions {
   /** Orbifold edge roles and gluing marks (and, if `centers`, the center symbols). */
   marks?: MarkOptions | null;
   strokes?: Stroke[];
+  /** Pixel size of the result (default: at most 1024 on the longer side). */
+  size?: { width: number; height: number };
 }
 
 export interface MarkOptions {

@@ -9,7 +9,7 @@ import { cellSize, renderCell } from "./cell";
 import { construct } from "./construction";
 import { inventory } from "./inventory";
 import type { Isometry, Point } from "./isometry";
-import type { Mosaic, MosaicContent, MosaicGroup, Rect } from "./mosaic";
+import { rectangularPeriod, type Mosaic, type MosaicContent, type MosaicGroup, type Rect } from "./mosaic";
 import type { PatternSource } from "./orbifold3d";
 
 /** Pictures in the browser are canvases. */
@@ -77,12 +77,12 @@ export function sourceFor(m: AppMosaic): PatternSource | null {
     base: m.group.base,
     groupKey: keyOf(m.group),
     copies: () => d.elements,
-    render: (a, b, { origin, marks, strokes }) =>
+    render: (a, b, { origin, marks, strokes, size }) =>
       renderCell({
         a,
         b,
         origin,
-        ...cellSize(a, b),
+        ...(size ?? cellSize(a, b)),
         domain: d.domain,
         copies: d.elements,
         paint,
@@ -113,9 +113,9 @@ export function contentRect(g: MosaicGroup): Rect | null {
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
 
-/** Draw `paint` (pattern coordinates) into a picture of `rect`: content for the mosaic. */
-export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: Rect): MosaicContent<Picture> {
-  const k = Math.min(1, MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
+/** Draw `paint` (pattern coordinates) into a picture of `rect` at `density` pixels per unit: content for the mosaic. */
+export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: Rect, density = 1): MosaicContent<Picture> {
+  const k = Math.min(density, MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(rect.w * k));
   canvas.height = Math.max(1, Math.round(rect.h * k));
@@ -193,4 +193,47 @@ export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanv
   ctx.lineWidth = 1;
   ctx.stroke();
   return canvas;
+}
+
+/**
+ * The mosaic as a picture for saving (design doc O5): one rectangular period
+ * of the pattern where the lattice has one (a seamless tile), otherwise the
+ * content region. Painting baked in, no marks. Resolution: that of the
+ * content, at least 2 pixels per unit, at most MAX_PICTURE_SIDE.
+ */
+export function tileOf(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect; seamless: boolean } | null {
+  const source = sourceFor(m);
+  const g = m.group;
+  const region = g && contentRect(g);
+  if (!source || !g || !region) return null;
+  const period = rectangularPeriod(g.realization.a1, g.realization.a2);
+  // A tile starts at the lattice origin: then the file name alone says where it lies (fallback when the data is lost).
+  const rect = period ? { x: 0, y: 0, w: period.w, h: period.h } : region;
+  const density = m.content ? m.content.image.width / m.content.rect.w : 0;
+  const k = Math.min(Math.max(density, 4), MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
+  const size = { width: Math.max(1, Math.round(rect.w * k)), height: Math.max(1, Math.round(rect.h * k)) };
+  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes: [...m.strokes], size });
+  return { canvas, rect, seamless: period !== null };
+}
+
+/** Content for a group from a saved picture of `rect` (repeated side by side if it is a seamless tile). */
+export function contentFromPicture(g: MosaicGroup, picture: Picture, rect: Rect, seamless: boolean): MosaicContent<Picture> | null {
+  const region = contentRect(g);
+  if (!region) return null;
+  return pictureOf((ctx) => {
+    if (!seamless) {
+      ctx.drawImage(picture, rect.x, rect.y, rect.w, rect.h);
+      return;
+    }
+    const overlapX = rect.w / picture.width;
+    const overlapY = rect.h / picture.height;
+    const i0 = Math.floor((region.x - rect.x) / rect.w);
+    const i1 = Math.ceil((region.x + region.w - rect.x) / rect.w);
+    const j0 = Math.floor((region.y - rect.y) / rect.h);
+    const j1 = Math.ceil((region.y + region.h - rect.y) / rect.h);
+    for (let i = i0; i < i1; i++) {
+      // One picture pixel of overlap against hairline seams between the tiles.
+      for (let j = j0; j < j1; j++) ctx.drawImage(picture, rect.x + i * rect.w, rect.y + j * rect.h, rect.w + overlapX, rect.h + overlapY);
+    }
+  }, region, picture.width / rect.w);
 }

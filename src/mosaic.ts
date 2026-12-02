@@ -12,7 +12,7 @@
  * data URLs and back is left to the caller (see mosaicio.ts).
  */
 import type { Stroke } from "./cell";
-import type { LatticeParams, Realization } from "./groups";
+import { DEFAULT_PARAMS, findGroup, GROUPS, realize, type LatticeParams, type Realization } from "./groups";
 import { translation, type Isometry, type Point } from "./isometry";
 
 export interface Rect {
@@ -49,6 +49,22 @@ export interface Mosaic<Img = unknown> {
 }
 
 export const EMPTY_MOSAIC: Mosaic = { group: null, content: null, strokes: [] };
+
+/** A group from the table of the 17, with the given (default) lattice. */
+export function tableGroup(conway: string, params: LatticeParams = DEFAULT_PARAMS): MosaicGroup {
+  const group = findGroup(conway);
+  const r = realize(group, params);
+  const f = { x: 0.2137, y: 0.1312 }; // generic, in lattice coordinates
+  return {
+    label: `${group.conway} (${group.iuc})`,
+    symbol: group.conway,
+    realization: r,
+    table: { group: group.conway, params: { ...params } },
+    base: { x: f.x * r.a1.x + f.y * r.a2.x, y: f.x * r.a1.y + f.y * r.a2.y },
+    reference: { x: 0, y: 0 },
+    origin: "table",
+  };
+}
 
 // --- operations ---------------------------------------------------------------------
 
@@ -146,20 +162,54 @@ export const FILE_VERSION = 1;
 export interface MosaicFile {
   format: typeof FILE_FORMAT;
   version: number;
-  group: {
-    label: string;
-    symbol: string;
-    a1: Point;
-    a2: Point;
-    /** One element per coset of the lattice, identity first. */
-    cosets: Isometry[];
-    table?: { group: string; params: LatticeParams };
-    base: Point;
-    reference: Point;
-    origin?: MosaicGroup["origin"];
-  } | null;
+  group: GroupData | null;
   content: { image: string; rect: Rect } | null; // image as data URL
   strokes: Stroke[];
+}
+
+/** A group as stored in files. */
+export interface GroupData {
+  label: string;
+  symbol: string;
+  a1: Point;
+  a2: Point;
+  /** One element per coset of the lattice, identity first. */
+  cosets: Isometry[];
+  table?: { group: string; params: LatticeParams };
+  base: Point;
+  reference: Point;
+  origin?: MosaicGroup["origin"];
+}
+
+export function groupToData(g: MosaicGroup): GroupData {
+  return {
+    label: g.label,
+    symbol: g.symbol,
+    a1: g.realization.a1,
+    a2: g.realization.a2,
+    cosets: g.realization.cosets,
+    table: g.table,
+    base: g.base,
+    reference: g.reference,
+    origin: g.origin,
+  };
+}
+
+/** Throws an Error with a message for the user if the data is incomplete. */
+export function groupFromData(data: unknown): MosaicGroup {
+  const g = data as Partial<GroupData> | null;
+  if (!g || !isPoint(g.a1) || !isPoint(g.a2) || !Array.isArray(g.cosets) || !g.cosets.every(isIsometry) || !isPoint(g.base) || !isPoint(g.reference)) {
+    throw new Error("Die Symmetriegruppe in der Datei ist unvollständig.");
+  }
+  return {
+    label: String(g.label ?? g.symbol ?? ""),
+    symbol: String(g.symbol ?? ""),
+    realization: realizationFromCosets(g.a1, g.a2, g.cosets),
+    table: g.table,
+    base: g.base,
+    reference: g.reference,
+    origin: (["table", "analyse", "generate", "file"] as const).find((o) => o === g.origin) ?? "file",
+  };
 }
 
 /** The mosaic as a JSON-able object; `encode` turns a picture into a data URL. */
@@ -168,17 +218,7 @@ export function toFile<Img>(m: Mosaic<Img>, encode: (img: Img) => string): Mosai
   return {
     format: FILE_FORMAT,
     version: FILE_VERSION,
-    group: g && {
-      label: g.label,
-      symbol: g.symbol,
-      a1: g.realization.a1,
-      a2: g.realization.a2,
-      cosets: g.realization.cosets,
-      table: g.table,
-      base: g.base,
-      reference: g.reference,
-      origin: g.origin,
-    },
+    group: g && groupToData(g),
     content: m.content && { image: encode(m.content.image), rect: m.content.rect },
     strokes: m.strokes.map((s) => ({ points: s.points, color: s.color, width: s.width })),
   };
@@ -195,22 +235,7 @@ export async function fromFile<Img>(data: unknown, decode: (url: string) => Prom
   if (typeof f.version !== "number" || f.version > FILE_VERSION) {
     throw new Error("Die Datei stammt aus einer neueren tiler-Version.");
   }
-  let group: MosaicGroup | null = null;
-  if (f.group) {
-    const g = f.group;
-    if (!isPoint(g.a1) || !isPoint(g.a2) || !Array.isArray(g.cosets) || !g.cosets.every(isIsometry) || !isPoint(g.base) || !isPoint(g.reference)) {
-      throw new Error("Die Symmetriegruppe in der Datei ist unvollständig.");
-    }
-    group = {
-      label: String(g.label ?? g.symbol ?? ""),
-      symbol: String(g.symbol ?? ""),
-      realization: realizationFromCosets(g.a1, g.a2, g.cosets),
-      table: g.table,
-      base: g.base,
-      reference: g.reference,
-      origin: (["table", "analyse", "generate", "file"] as const).find((o) => o === g.origin) ?? "file",
-    };
-  }
+  const group = f.group ? groupFromData(f.group) : null;
   let content: MosaicContent<Img> | null = null;
   if (f.content) {
     if (typeof f.content.image !== "string" || !isRect(f.content.rect)) throw new Error("Der Inhalt in der Datei ist unvollständig.");
@@ -244,3 +269,81 @@ const isRect = (r: unknown): r is Rect =>
   !!r && isNum((r as Rect).x) && isNum((r as Rect).y) && isNum((r as Rect).w) && isNum((r as Rect).h);
 const isIsometry = (g: unknown): g is Isometry =>
   !!g && (["a", "b", "c", "d", "tx", "ty"] as const).every((k) => isNum((g as Isometry)[k]));
+
+// --- picture files: <name>.<symbol>.tiling.png ------------------------------------------
+
+/**
+ * A mosaic saved as a picture (design doc O5): the PNG shows the pattern – a
+ * seamless tile where the lattice allows one – with the painting baked in.
+ * The exact group and where the picture lies in the pattern are kept as text
+ * inside the PNG (key PNG_KEY). The file name repeats the group for people.
+ */
+export const PNG_KEY = "tiler-mosaic";
+
+export interface PictureMeta {
+  format: typeof FILE_FORMAT;
+  version: number;
+  group: GroupData;
+  /** Where the picture lies in pattern coordinates. */
+  rect: Rect;
+  /** The picture is one period of the pattern: it tiles the plane side by side. */
+  seamless: boolean;
+}
+
+export function pictureMeta(g: MosaicGroup, rect: Rect, seamless: boolean): PictureMeta {
+  return { format: FILE_FORMAT, version: FILE_VERSION, group: groupToData(g), rect, seamless };
+}
+
+/** Throws an Error with a message for the user. */
+export function readPictureMeta(text: string): { group: MosaicGroup; rect: Rect; seamless: boolean } {
+  let m: Partial<PictureMeta>;
+  try {
+    m = JSON.parse(text) as Partial<PictureMeta>;
+  } catch {
+    throw new Error("Die tiler-Daten im Bild sind beschädigt.");
+  }
+  if (m.format !== FILE_FORMAT) throw new Error("Die Datei ist kein tiler-Mosaik.");
+  if (typeof m.version !== "number" || m.version > FILE_VERSION) throw new Error("Die Datei stammt aus einer neueren tiler-Version.");
+  if (!isRect(m.rect)) throw new Error("Die tiler-Daten im Bild sind unvollständig.");
+  return { group: groupFromData(m.group), rect: m.rect, seamless: m.seamless === true };
+}
+
+/**
+ * The shortest horizontal and vertical lattice vectors, if the lattice has both
+ * (then an axis-parallel rectangle of that size is a period of the pattern).
+ */
+export function rectangularPeriod(a1: Point, a2: Point, maxCoefficient = 4): { w: number; h: number } | null {
+  let w = Infinity;
+  let h = Infinity;
+  const scale = Math.max(Math.hypot(a1.x, a1.y), Math.hypot(a2.x, a2.y));
+  const eps = 1e-6 * scale;
+  for (let m = -maxCoefficient; m <= maxCoefficient; m++) {
+    for (let n = -maxCoefficient; n <= maxCoefficient; n++) {
+      if (m === 0 && n === 0) continue;
+      const x = m * a1.x + n * a2.x;
+      const y = m * a1.y + n * a2.y;
+      if (Math.abs(y) < eps) w = Math.min(w, Math.abs(x));
+      if (Math.abs(x) < eps) h = Math.min(h, Math.abs(y));
+    }
+  }
+  return Number.isFinite(w) && Number.isFinite(h) ? { w, h } : null;
+}
+
+/** Conway symbols use *, which file systems dislike: written as ★ in file names. */
+export function pictureFileName(name: string, symbol: string): string {
+  const safeName = name.replace(/[\\/:*?"<>|]/g, "").trim() || "mosaik";
+  return `${safeName}.${symbol.replace(/\*/g, "★")}.tiling.png`;
+}
+
+/** Name and Conway symbol from "<name>.<symbol>.tiling.png" (null if it is not such a name). */
+export function parsePictureFileName(file: string): { name: string; symbol: string } | null {
+  const m = /^(.*)\.([^.]+)\.tiling\.png$/i.exec(file);
+  if (!m) return null;
+  const symbol = m[2].replace(/★/g, "*");
+  return GROUPS.some((g) => g.conway === symbol) ? { name: m[1], symbol } : null;
+}
+
+/** Without the data inside the file: the base name to offer when saving again. */
+export function baseName(file: string): string {
+  return parsePictureFileName(file)?.name ?? file.replace(/\.tiler\.json$|\.json$|\.png$/i, "");
+}
