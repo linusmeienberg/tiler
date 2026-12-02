@@ -119,17 +119,6 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     ctx.stroke();
   }
 
-  if (st.cover) {
-    const b = toScreen(view, st.cover.base);
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 5, 0, 2 * Math.PI);
-    ctx.fillStyle = "#111";
-    ctx.fill();
-    ctx.strokeStyle = "white";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    label(ctx, "p", b, "#111");
-  }
 }
 
 // Viridis-like sequential ramp: word length 0 (dark) → max (light).

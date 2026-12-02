@@ -116,24 +116,14 @@
         <button id="clear">Alle löschen</button>
 
         <h2>Aufbau</h2>
-        <div id="cover-empty" class="empty">Werkzeug »Startpunkt« (P) wählen und einen Punkt p ins Bild setzen.</div>
+        <div id="cover-empty" class="empty">Erscheint, sobald die eingezeichneten Elemente eine Symmetriegruppe ergeben.</div>
         <div id="cover">
-          <div class="segmented" id="domain-mode" title="Welcher Fundamentalbereich gezeigt und verwendet wird">
-            <button data-domain="voronoi">Voronoi-Bereich von p</button><button data-domain="orbifold">Orbifold</button>
-          </div>
-          <p id="domain-legend" class="info legend">
-            Spiegel bilden den Rand (<b class="c-mirror">blau</b>), Drehzentren und Spiegelecken die Ecken.
-            Gleich markierte Kanten werden verklebt: durch eine <b>Drehung</b>, eine
-            <b class="c-translation">Translation</b> oder eine <b class="c-glide">Gleitspiegelung</b> (gestrichelt);
-            der Pfeil zeigt die Richtung. p wählt, welche Kopie gezeigt wird.
-          </p>
           <label class="row">
             Wortlänge ≤ <b id="length-value">0</b>
             <button id="play" title="Schrittweise aufbauen">▶</button>
           </label>
           <input type="range" id="length" min="0" max="0" value="0" />
           <label class="row"><input type="checkbox" id="show-copies" checked /> Kopien des Bereichs</label>
-          <label class="row"><input type="checkbox" id="show-orbit" checked /> Bahn von p</label>
           <p id="cover-info"></p>
           <p id="cover-hover"></p>
           <ul id="cover-warnings" class="warnings"></ul>
@@ -150,7 +140,7 @@
         </div>
 
         <h2>Prüfung am Bild</h2>
-        <div id="check-empty" class="empty">Braucht ein Bild, den Startpunkt p und eine Ornamentgruppe.</div>
+        <div id="check-empty" class="empty">Braucht ein Foto und eine vollständig bestimmte Symmetriegruppe.</div>
         <div id="check">
           <div class="segmented" id="image-mode">
             <button data-mode="original">Original</button><button data-mode="reconstruction">Aus D</button><button data-mode="difference">Differenz</button>
