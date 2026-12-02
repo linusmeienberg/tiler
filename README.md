@@ -25,10 +25,12 @@ Dafür gibt es drei Modi, umschaltbar oben links:
 |---|---|
 | **Analyse** | ein Foto laden, Spiegel und Drehpunkte einzeichnen, die Symmetrie bestimmen und prüfen |
 | **Orbifold** | den Orbifold in 3D drehen, ansehen und bemalen |
-| **Generierung** | eine Symmetrie wählen, ein Motiv hineinlegen, das Muster exportieren |
+| **Generierung** | das Mosaik als Muster sehen und exportieren |
 
-Die kleinen blauen Pfeile zwischen den Reitern übergeben, woran man gerade
-arbeitet, an den nächsten Modus.
+Alle drei arbeiten am selben **Mosaik**: einer Symmetriegruppe und dem Inhalt
+ihres Fundamentalbereichs. Rechts oben ist es immer zu sehen, als kleiner
+flacher Orbifold mit seiner Gruppe. Dort lässt sich auch eine Gruppe wählen,
+um mit einem leeren Mosaik zu beginnen.
 
 Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 
@@ -38,8 +40,8 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 
 ![Analyse: drei Spiegel ergeben *442](docs/analyse.jpg)
 
-1. Im Modus **Analyse** ein Foto laden (»Bild laden« oder Datei
-   hineinziehen). »Beispiel« lädt ein Testmuster.
+1. Im Modus **Analyse** ein Foto laden (»Foto öffnen …« oder Datei
+   hineinziehen). »Beispiel laden« lädt ein Testmuster.
 2. Symmetrieelemente einzeichnen, die man im Bild sieht. Meist genügen zwei
    oder drei:
    - **Spiegelachse** (Taste S): entlang einer Linie ziehen, an der das Muster
@@ -54,9 +56,10 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
    (p4m)**. Haken bei »Alle Symmetrieelemente der Gruppe« zeigt alle Spiegel
    und Drehpunkte, die daraus folgen. Passen die Elemente nicht zusammen, warnt
    tiler sofort.
-4. Mit dem **Startpunkt** (Taste P) einen Punkt ins Bild setzen. Dann sieht
-   man den Fundamentalbereich, also das Stück, aus dem das Muster entsteht, und
-   seine Kopien. Der Regler »Wortlänge« baut sie Schritt für Schritt auf.
+4. Sobald die Gruppe feststeht, zeigt tiler den Fundamentalbereich, also das
+   Stück, aus dem das Muster entsteht, und seine Kopien. Der Regler
+   »Wortlänge« baut sie Schritt für Schritt auf. Gruppe und Bildausschnitt
+   gehen dabei automatisch ins Mosaik über.
 
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
@@ -76,8 +79,8 @@ genau das zeigt die Differenz.
 
 ![Orbifold: das Foto als Kissen](docs/orbifold.jpg)
 
-1. In der Analyse die Gruppe einzeichnen und p setzen, wie in Beispiel 1.
-2. Auf den Pfeil **→** zwischen »Analyse« und »Orbifold« klicken.
+1. In der Analyse die Gruppe einzeichnen, wie in Beispiel 1.
+2. Zum Reiter **Orbifold** wechseln.
 
 Der ausgeschnittene Bildinhalt wird zum Körper gefaltet oder gerollt, hier
 zu einem Kissen. Jede Gruppe hat ihren eigenen Körper: Kegel, Zylinder,
@@ -87,53 +90,41 @@ Körper](#der-orbifold-als-körper)).
 - Linksziehen dreht, rechts ziehen verschiebt, Scrollen zoomt.
 - **Markierungen** zeigen, welche Kanten zusammengeklebt sind (gleiche
   Striche) und wo die Drehpunkte liegen (farbige Kugeln).
-- **Torus (Gitter)** zeigt statt des Orbifolds die ganze Gitterzelle als
-  Donut.
 
 ### 4. Einen Orbifold bemalen und daraus ein Muster machen
 
 ![Malen auf dem Kegel 4*2](docs/malen.jpg)
 
-1. Im Modus **Orbifold** eine Symmetriegruppe im Dropdown wählen. Es erscheint
+1. In der Mosaik-Anzeige rechts oben eine Symmetriegruppe wählen. Es erscheint
    ein leerer, weißer Orbifold.
-2. Mit **Shift + Ziehen** auf den Körper malen, Farbe und Pinselbreite in der
-   Seitenleiste. Jeder Strich setzt sich über die Klebekanten fort, ⌘Z nimmt
-   ihn zurück.
-3. **Torus (Gitter)** zeigt, wie die Malerei sich in der Gitterzelle
-   wiederholt:
-
-   ![Dieselbe Malerei auf dem Torus](docs/torus.jpg)
-
-4. Der Pfeil **→** zwischen »Orbifold« und »Generierung« macht daraus ein
-   Muster (Bild ganz oben). Dort lässt es sich als PNG speichern.
+2. Den **Pinsel** wählen (Taste B, oder Shift gedrückt halten) und auf den
+   Körper malen; Farbe und Breite stehen unter dem Pinsel. Jeder Strich setzt
+   sich über die Klebekanten fort, ⌘Z nimmt ihn zurück.
+3. Im Reiter **Generierung** erscheint die Malerei als Muster.
 
 Das **Mosaik**, also Symmetriegruppe, Inhalt und Malerei, bleibt beim
 Neuladen erhalten. Mit »Mosaik speichern« wird es zur Datei, mit »Mosaik
 öffnen …« lässt es sich wieder laden. Jede Änderung daran, auch ein
 Gruppenwechsel, lässt sich mit ⌘Z rückgängig machen.
 
-### 5. Ein Ornament aus einem eigenen Bild erzeugen
+### 5. Das Muster exportieren
 
-![Generierung: Motiv unter der Gruppe 632](docs/generierung.jpg)
+![Generierung: eine Malerei unter der Gruppe 632](docs/generierung.jpg)
 
-1. Im Modus **Generierung** eine Gruppe wählen und Zellgröße usw. einstellen.
-2. »Bild laden« oder »Beispiel«: Das Bild wird in den Fundamentalbereich
-   gelegt, und die Ebene füllt sich.
-3. Das Motiv mit der Maus verschieben, Größe und Drehung mit den Reglern
-   anpassen.
-4. »Ausschnitt speichern« exportiert den sichtbaren Ausschnitt. Ist das Motiv
-   ein SVG, ist auch das Ergebnis ein SVG, sonst ein PNG.
-
-Der Pfeil **←** bringt das Muster als Orbifold zurück in die 3D-Ansicht.
+Die **Generierung** zeigt das Mosaik als Muster, das die Ebene füllt. Sie
+ändert nichts daran; man wählt nur den Ausschnitt (Ziehen, Scrollen) und die
+Auflösung. »Exportieren …« (auch im Menü »Datei«) speichert den sichtbaren
+Ausschnitt als PNG.
 
 ## Bedienung auf einen Blick
 
 | | Maus und Tasten |
 |---|---|
 | alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
-| Analyse | V Auswahl, T Gitter, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, P Startpunkt, Entf löscht, ⌘Z rückgängig, Alt ohne Einrasten, [ ] Wortlänge |
-| Orbifold | Ziehen dreht, Shift + Ziehen malt, rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
-| Generierung | Ziehen verschiebt das Motiv, den Punkt p ziehen ändert den Bereich, Leertaste + Ziehen verschiebt die Ansicht |
+| Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
+| Analyse | T Gitter, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, Esc beendet das Werkzeug, Entf löscht, ⌘Z rückgängig, Alt ohne Einrasten, [ ] Wortlänge |
+| Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
+| Generierung | Ziehen verschiebt die Ansicht |
 
 ## Hintergrund
 
@@ -167,16 +158,13 @@ Two-Dimensional Groups* (2002).
 ### Fundamentalbereich: Voronoi oder Orbifold
 
 Der **Fundamentalbereich** D ist ein Stück der Ebene, dessen Kopien unter
-allen Symmetrien die Ebene genau einmal bedecken. tiler bietet zwei Wahlen:
-
-- **Voronoi-Bereich von p:** alle Punkte, die näher an p liegen als an jeder
-  Kopie von p. Seine Form hängt von p ab.
-- **Orbifold (kanonisch):** Spiegel bilden den Rand, Drehzentren und
-  Spiegelecken die Ecken, und die übrigen Kanten sind paarweise verklebt. Seine
-  Form ist durch die Gruppe festgelegt; p wählt nur, welche Kopie gezeigt
-  wird. Wo die Gruppe eine Wahl offen lässt (z. B. welche Klasse von
-  Drehzentren bei 333 auf die Faltkante kommt), entscheidet ein fester
-  Bezugspunkt: das zuerst eingezeichnete Element bzw. der Nullpunkt.
+allen Symmetrien die Ebene genau einmal bedecken. tiler verwendet einen
+standardisierten Fundamentalbereich, den **Orbifold**: Spiegel bilden den
+Rand, Drehzentren und Spiegelecken die Ecken, und die übrigen Kanten sind
+paarweise verklebt. Seine Form ist durch die Gruppe festgelegt. Wo die Gruppe
+eine Wahl offen lässt (z. B. welche Klasse von Drehzentren bei 333 auf die
+Faltkante kommt), entscheidet ein fester Bezugspunkt: das zuerst
+eingezeichnete Element bzw. der Nullpunkt.
 
 ### Der Orbifold als Körper
 
@@ -201,12 +189,9 @@ Für die anderen gibt es im Raum keine unverzerrte Form, beim Torus etwa wäre
 außen zu wenig und innen zu viel Fläche. tiler zeigt sie trotzdem und nennt
 den Dehnungsbereich der Textur.
 
-**Torus:** Jedes Muster hat ein Gitter, und die Ebene, in der man um
-Gitterverschiebungen versetzte Punkte als gleich ansieht, ist ein Torus (wie
-eine Spielwelt, in der man rechts hinaus- und links wieder hineinläuft). Er
-trägt eine ganze Gitterzelle, also so viele Kopien des Orbifolds, wie die
-Flächenprobe Bereiche pro Zelle nennt. Ein Regler verschiebt, welcher Streifen
-außen liegt.
+**Torus:** Bei der Gruppe o (nur Verschiebungen) ist der Orbifold eine
+Gitterzelle, deren gegenüberliegende Seiten verklebt sind – ein Torus, wie
+eine Spielwelt, in der man rechts hinaus- und links wieder hineinläuft.
 
 **Freiheitsgrade:** Stetig verschieben lässt sich die Textur nur, wo eine
 Richtung von allen Symmetrien respektiert wird. Das ist bei o, \*\*, \*x und xx
@@ -283,7 +268,8 @@ Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 | `src/scene.ts`, `src/view.ts`, `src/draw.ts`, `src/main.ts` | Analyse: Elemente, Ansicht, Zeichnen, Bedienung |
 | `src/mosaic.ts`, `src/mosaicio.ts` | das Mosaik: Zustand, Verlauf, Dateiformat, Speichern |
 | `src/bodies.ts`, `src/cell.ts`, `src/orbifold3d.ts`, `src/orbsource.ts` | Orbifold-Modus: Körper, Texturen, 3D-Ansicht, Malen |
-| `src/generate.ts` | Generierung und Export |
+| `src/generate.ts` | Generierung (reine Ausgabe) und Export |
+| `src/menu.ts`, `src/toollist.ts`, `src/layout.css` | Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `tests/` | Tests (Vitest) |
 
 ## Lizenz

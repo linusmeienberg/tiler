@@ -475,7 +475,7 @@ function tableGroup(conway: string): MosaicGroup {
   };
 }
 
-// --- transfers between the modes (become mosaic operations) ---------------------------------
+// --- the mosaic from the analysis, and for the generation ------------------------------------
 
 /** Analysis → mosaic: the drawn group and the image cut out around its fundamental domain. */
 function analysisToMosaic(): AppMosaic | null {
@@ -497,92 +497,29 @@ function analysisToMosaic(): AppMosaic | null {
   return rect ? withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0), rect)) : null;
 }
 
-/** Generation → mosaic: its group and the motif around the fundamental domain. */
-function generationToMosaic(): AppMosaic | null {
-  const g = gen.exportForOrbifold();
-  if (!g) return null;
-  const group: MosaicGroup = {
-    label: g.label,
-    symbol: g.label.split(" ")[0],
-    realization: g.realization,
-    table: g.table,
-    base: g.base,
-    reference: { x: 0, y: 0 },
-    origin: "generate",
-  };
-  const rect = contentRect(group);
-  const paint = g.paint;
-  return withGroup(group, paint && rect ? pictureOf(paint, rect) : null);
-}
-
-/** Mosaic → generation: the group and the (painted) orbifold as motif. */
-function mosaicToGeneration(): boolean {
+/** The generation shows the current mosaic (pure output, L6); rebuilt when the mosaic changes. */
+let generated: AppMosaic | null = null;
+function syncGeneration(): void {
   const m = mosaic.current;
+  if (m === generated) return;
+  const fresh = generated === null || generated.group !== m.group;
+  generated = m;
   const shot = snapshot(m);
-  if (!shot || !m.group) return false;
-  gen.importFromOrbifold({ realization: m.group.realization, label: m.group.label, table: m.group.table, base: m.group.base, ...shot });
-  return true;
+  gen.show(shot && m.group ? { realization: m.group.realization, label: m.group.label, symbol: m.group.symbol, base: m.group.base, ...shot } : null);
+  if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
 }
 
-function transfer(kind: "analyse-orbifold" | "orbifold-generate" | "generate-orbifold"): void {
-  if (kind === "analyse-orbifold") {
-    const m = analysisToMosaic();
-    if (!m) return;
-    mosaic.apply(m);
-    setMode("orbifold");
-  } else if (kind === "generate-orbifold") {
-    const m = generationToMosaic();
-    if (!m) return;
-    mosaic.apply(m);
-    setMode("orbifold");
-  } else {
-    if (!mosaicToGeneration()) return;
-    setMode("generate");
-    fitView();
-  }
-  orb?.resetCamera();
-  requestRender();
-}
-
-function renderTransfers(): void {
-  const a = analysis();
-  const okAnalysis = !!a.construction?.translations && !!a.inventory && !!image;
-  $<HTMLButtonElement>("#transfer-analyse-orbifold").disabled = !okAnalysis;
-}
-
-/** What the body is, how it is made, whether it is distorted, and how free its placement is. */
-function bodyText(kind: string | null, symbol: string, hasDomain: boolean): string {
-  const rigid = " Lage: starr – bei Drehzentren oder Spiegeln in mehreren Richtungen lässt die Gruppe keinen Spielraum.";
-  if (!hasDomain) return "Für diese Gruppe ließ sich kein kanonischer Bereich bestimmen.";
-  switch (kind) {
-    case "flat":
-      return "Spiegelvieleck: der Orbifold ist der ausgeschnittene Bereich selbst, sein ganzer Rand ist Spiegel, die Ecken sind Spiegelecken. Unverzerrt." + rigid;
-    case "cylinder":
-      return "Zylinder: die beiden Translationskanten sind zusammengeklebt, die beiden Ränder (blau) sind Spiegel. Unverzerrt. Lage: entlang der Spiegel frei – auf dem Zylinder aber unsichtbar, eine Verschiebung dreht ihn nur.";
-    case "cone":
-      return `Kegel: der Bereich ist um seine Kegelspitze zu einer Tüte gerollt, die beiden Schnittkanten treffen sich; der Rand (blau) ist Spiegel. Unverzerrt.` + rigid;
-    case "pillow":
-      return (
-        (symbol === "22*"
-          ? "Tasche: der Bereich ist entlang der Linie durch die beiden Kegelspitzen gefaltet, oben und unten verklebt, offen entlang des Spiegels (blau)."
-          : "Kissen: der Bereich ist entlang der Linie zwischen den beiden Kegelspitzen gefaltet, die verklebten Kanten liegen aufeinander – ein doppelt belegtes Vieleck mit den Kegelspitzen als Ecken.") +
-        " Flach (Aufblähen 0) ist es exakt; aufgebläht wird die Textur zur Mitte hin leicht gedehnt." +
-        rigid
-      );
-    case "moebius":
-      return "Möbiusband: der Streifen zwischen zwei benachbarten Spiegeln, eine halbe Periode lang; die Gleitspiegelung an der Mittellinie klebt die Enden verdreht aneinander. Beide Spiegel bilden zusammen den einen Rand (blau). Im Raum nur verzerrt baubar. Lage: entlang der Spiegel frei – der Regler verschiebt die Textur.";
-    case "klein":
-      return "Kleinsche Flasche (Achterform): von einer Gleitachse bis zur übernächsten, eine halbe Periode lang; die Längsseiten sind gerade verklebt, die Enden gespiegelt. Im Raum nur mit Selbstdurchdringung und Verzerrung darstellbar. Lage: entlang der Gleitachsen frei – der Regler verschiebt die Textur.";
-    case "crosscap":
-      return "Kreuzhaube (projektive Ebene): ein Rechteck mit vier 2-Zentren als Ecken, jeder Randpunkt mit dem gegenüberliegenden verklebt; die Ecken werden paarweise zu den zwei Kegelspitzen. Im Raum nur mit Selbstdurchdringung (die Linie unten) und starker Verzerrung darstellbar." + rigid;
-    case "tetrahedron":
-      return "Tetraeder: ein Dreieck aus drei gleichwertigen 2-Zentren, entlang seines Mittendreiecks gefaltet. Seine vier Ecken sind die vier Klassen von 2-Zentren, jede mit Winkelsumme 180°. Unverzerrt." + rigid;
-    default: {
-      const name = symbol === "*x" ? "Möbiusband" : symbol === "xx" ? "Kleinsche Flasche" : symbol === "22x" ? "Kreuzhaube" : "Körper";
-      return `Für ${symbol || "diese Gruppe"} (${name}) folgt die Darstellung noch – bis dahin zeigt »Torus« das Gitter.`;
-    }
-  }
-}
+/** Short name of the body shown for a group (explanations belong in the help, L3). */
+const BODY_NAMES: Record<string, string> = {
+  flat: "Spiegelvieleck",
+  cylinder: "Zylinder",
+  cone: "Kegel",
+  pillow: "Kissen",
+  tetrahedron: "Tetraeder",
+  moebius: "Möbiusband",
+  klein: "Kleinsche Flasche",
+  crosscap: "Kreuzhaube",
+};
 
 /** The mosaic panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the mosaic changes. */
 let shownMosaic: AppMosaic | null = null;
@@ -618,40 +555,30 @@ function renderOrbifold(): void {
     return;
   }
   const info = orb.update(source, torus, m.strokes);
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#orb-view button")) {
-    btn.classList.toggle("active", btn.dataset.view === torus.view);
-  }
-  const torusShown = info?.view === "torus";
-  $("#orb-torus-controls").hidden = !torusShown;
-  $("#orb-body-controls").hidden = torusShown;
-  $("#orb-shift-value").textContent = `${Math.round(torus.shift * 360)}°`;
+  $("#orb-body-controls").hidden = info?.view === "torus";
   $("#orb-width-value").textContent = `${$<HTMLInputElement>("#orb-width").value} px`;
   const n = m.strokes.length;
   $("#orb-strokes").textContent = n ? `${n} Strich${n === 1 ? "" : "e"}` : "";
   $("#orb-inflate-value").textContent = `${Math.round(torus.inflate * 100)} %`;
-  if (!source || !info) return;
-  $("#orb-label").textContent = source.label;
+  if (!source || !info) {
+    $("#orb-info").textContent = m.group ? "Für diese Gruppe ließ sich kein Körper bauen." : "";
+    return;
+  }
+  // One factual line: which body, and whether the texture is distorted.
   const f = (x: number) => `×${x.toFixed(2).replace(".", ",")}`;
   if (info.view === "torus") {
-    const px = (x: number) => `${Math.round(x)} px`;
-    $("#orb-info").textContent =
-      (torus.view === "orbifold" ? "Der Orbifold von o ist der Torus selbst. " : "") +
-      `Um den großen Kreis läuft ${torus.swap ? "t₂" : "t₁"} (${px(info.bigCircle)}), um die Röhre ${torus.swap ? "t₁" : "t₂"} (${px(info.tube)}). ` +
-      `Verzerrung: Rund um das Loch ist die Textur außen ${f(info.stretch)} gedehnt, innen auf ${f(info.squeeze)} gestaucht, ` +
-      `in der Mitte der Röhre maßstabsgetreu.` +
-      (info.tubeFactor < 0.999
-        ? ` Entlang der Röhre ist sie auf ${f(info.tubeFactor)} gestaucht – mit ihrer wahren Länge wäre die Röhre so dick, dass der Torus kein Loch mehr hätte.`
-        : " Entlang der Röhre ist sie maßstabsgetreu.") +
-      (Math.abs(info.angle - 90) > 0.5
-        ? ` Außerdem ist sie geschert: t₁ und t₂ stehen im Muster im Winkel ${Math.round(info.angle)}° zueinander, auf dem Torus rechtwinklig.`
-        : "");
+    $("#orb-info").textContent = `Torus · Textur außen ${f(info.stretch)}, innen ${f(info.squeeze)}`;
   } else {
     $("#orb-inflate-row").hidden = info.kind !== "pillow";
     $("#orb-slide-row").hidden = !info.shiftable;
     $("#orb-slide-value").textContent = `${Math.round(torus.slide * 100)} %`;
-    $("#orb-info").textContent =
-      bodyText(info.kind, info.symbol, source.orbifold !== null) +
-      (info.stretch ? ` Die Textur ist meist zwischen ${f(info.stretch[0])} und ${f(info.stretch[1])} gedehnt.` : "");
+    const name = info.kind ? BODY_NAMES[info.kind] : "kein Körper";
+    const distortion = info.stretch
+      ? `Textur meist ${f(info.stretch[0])}–${f(info.stretch[1])}`
+      : info.kind === "pillow" && torus.inflate > 0
+        ? "aufgebläht leicht gedehnt"
+        : "unverzerrt";
+    $("#orb-info").textContent = `${name} · ${distortion}`;
   }
   status.textContent = brushOn
     ? "Pinsel: auf dem Körper ziehen malt, daneben ziehen dreht · B oder Esc beendet den Pinsel · ⌘Z nimmt zurück"
@@ -671,16 +598,20 @@ function requestRender(): void {
 }
 
 function render(): void {
-  renderTransfers();
   renderToolbar();
   renderMosaicPanel();
+  // Empty analysis (8.1): only the two ways in; the sidebar has nothing to show yet.
+  const empty = mode === "analyse" && !image;
+  $("#empty-start").hidden = !empty;
+  $("#side-analyse").hidden = mode !== "analyse" || empty;
   if (mode === "orbifold") {
     renderOrbifold();
     return;
   }
   if (mode === "generate") {
+    syncGeneration();
     gen.draw(ctx, view, size.width, size.height, size.dpr);
-    gen.renderPanel();
+    gen.renderPanel(size.width, size.height);
     status.textContent = gen.STATUS;
     return;
   }
@@ -804,7 +735,7 @@ let brushOn = false;
 function renderToolbar(): void {
   analysisTools?.render();
   orbifoldTools?.render();
-  canvas.style.cursor = mode === "generate" ? "move" : tool === "select" ? "default" : "crosshair";
+  canvas.style.cursor = mode === "generate" ? "grab" : tool === "select" ? "default" : "crosshair";
 }
 
 // --- actions --------------------------------------------------------------------
@@ -897,17 +828,10 @@ function fitView(): void {
   requestRender();
 }
 
-/** `svg`: the file is an SVG – its source is kept, so the generation export can stay vector. */
-function loadImage(url: string, svg: boolean): void {
+/** Load a photo into the analysis. */
+function loadImage(url: string): void {
   const img = new Image();
-  const text = svg ? fetch(url).then((r) => r.text()).catch(() => null) : Promise.resolve(null);
-  img.onload = async () => {
-    const svgText = await text;
-    if (mode === "generate") {
-      gen.setMotifImage(img, svgText);
-      requestRender();
-      return;
-    }
+  img.onload = () => {
     image = img;
     fitView();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
@@ -931,7 +855,7 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (e.button !== 0) return;
   if (mode === "generate") {
-    if (!gen.pointerDown(view, s)) drag = { type: "pan", start: s, startView: view };
+    drag = { type: "pan", start: s, startView: view }; // pure output: dragging only navigates
     requestRender();
     return;
   }
@@ -971,8 +895,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (drag?.type === "pan") {
     view = { ...drag.startView, ox: drag.startView.ox + s.x - drag.start.x, oy: drag.startView.oy + s.y - drag.start.y };
   } else if (mode === "generate") {
-    if (!gen.isDragging()) return;
-    gen.pointerMove(view, s);
+    return;
   } else if (drag?.type === "handle") {
     drag.last = snapped(s, drag.ref).point;
     const ref = drag.ref;
@@ -988,7 +911,6 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 canvas.addEventListener("pointerup", () => {
-  gen.pointerUp();
   if (drag?.type === "create") finishCreate(drag);
   if (drag?.type === "handle") changed();
   drag = null;
@@ -1112,7 +1034,7 @@ window.addEventListener("blur", () => {
 // Image: file picker, drag & drop, example.
 $<HTMLInputElement>("#file").addEventListener("change", (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];
-  if (file) loadImage(URL.createObjectURL(file), isSvg(file));
+  if (file) loadImage(URL.createObjectURL(file));
 });
 stage.addEventListener("dragover", (e) => {
   e.preventDefault();
@@ -1123,11 +1045,8 @@ stage.addEventListener("drop", (e) => {
   e.preventDefault();
   stage.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
-  if (file?.type.startsWith("image/")) loadImage(URL.createObjectURL(file), isSvg(file));
+  if (file?.type.startsWith("image/")) loadImage(URL.createObjectURL(file));
 });
-function isSvg(file: File): boolean {
-  return file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
-}
 // --- menu bar (L5) ------------------------------------------------------------------
 
 /** Photos are only loaded into the analysis (L6). */
@@ -1136,10 +1055,9 @@ function openPhoto(): void {
   $<HTMLInputElement>("#file").click();
 }
 
-function loadExample(kind: "photo" | "motif"): void {
-  const target: Mode = kind === "photo" ? "analyse" : "generate";
-  if (mode !== target) setMode(target);
-  loadImage(import.meta.env.BASE_URL + (kind === "photo" ? "beispiel.svg" : "motiv.svg"), true);
+function loadExample(): void {
+  if (mode !== "analyse") setMode("analyse");
+  loadImage(import.meta.env.BASE_URL + "beispiel.svg");
 }
 
 async function exportTiling(): Promise<void> {
@@ -1157,6 +1075,9 @@ async function exportTiling(): Promise<void> {
 
 const README = "https://github.com/linusmeienberg/tiler#readme";
 
+$("#start-photo").addEventListener("click", openPhoto);
+$("#start-example").addEventListener("click", loadExample);
+
 createMenubar($("#menubar"), [
   {
     label: "Datei",
@@ -1173,12 +1094,12 @@ createMenubar($("#menubar"), [
       SEPARATOR,
       {
         label: "Exportieren …",
-        hint: "Den sichtbaren Ausschnitt der Pflasterung speichern (SVG bei SVG-Motiv, sonst PNG)",
+        hint: "Den sichtbaren Ausschnitt der Pflasterung als PNG speichern",
         unavailable: () =>
           mode !== "generate"
             ? "Exportiert wird die Pflasterung in der Ansicht »Generierung«."
-            : !gen.hasMotif()
-              ? "Die Generierung hat noch kein Motiv."
+            : !mosaic.current.group
+              ? "Das Mosaik ist leer: erst eine Symmetriegruppe wählen oder bestimmen."
               : null,
         action: () => void exportTiling(),
       },
@@ -1187,8 +1108,7 @@ createMenubar($("#menubar"), [
   {
     label: "Beispiele",
     items: [
-      { label: "Fliesenmuster zum Analysieren", hint: "Ein Testmuster mit der Symmetrie *442 in die Analyse laden", action: () => loadExample("photo") },
-      { label: "Motiv für die Generierung", hint: "Ein unsymmetrisches Motiv in die Generierung laden", action: () => loadExample("motif") },
+      { label: "Fliesenmuster zum Analysieren", hint: "Ein Testmuster mit der Symmetrie *442 in die Analyse laden", action: loadExample },
     ],
   },
   {
@@ -1210,9 +1130,6 @@ createMenubar($("#menubar"), [
     items: [{ label: "Anleitung (öffnet GitHub)", hint: "Anwendungsbeispiele und Hintergrund im README", action: () => window.open(README, "_blank", "noopener") }],
   },
 ]);
-$("#transfer-analyse-orbifold").addEventListener("click", () => transfer("analyse-orbifold"));
-$("#transfer-orbifold-generate").addEventListener("click", () => transfer("orbifold-generate"));
-$("#transfer-generate-orbifold").addEventListener("click", () => transfer("generate-orbifold"));
 $<HTMLInputElement>("#length").addEventListener("input", (e) => {
   stopPlay();
   const c = currentConstruction();
@@ -1333,7 +1250,6 @@ function setMode(m: Mode): void {
   $("#tools-area").hidden = m === "generate"; // the generation has no tools (pure output, L6)
   $("#tools-analyse").hidden = m !== "analyse";
   $("#tools-orbifold").hidden = m !== "orbifold";
-  $("#side-analyse").hidden = m !== "analyse";
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
   canvas.hidden = m === "orbifold";
@@ -1346,7 +1262,7 @@ function setMode(m: Mode): void {
       requestRender();
     });
   }
-  canvas.style.cursor = m === "generate" ? "move" : tool === "select" ? "default" : "crosshair";
+  canvas.style.cursor = m === "generate" ? "grab" : tool === "select" ? "default" : "crosshair";
   const saved = views[m];
   if (saved) view = saved;
   else if (size.width > 0) fitView();
@@ -1355,7 +1271,7 @@ function setMode(m: Mode): void {
 for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[data-mode]")) {
   btn.addEventListener("click", () => setMode(btn.dataset.mode as Mode));
 }
-gen.setupPanel(requestRender);
+gen.setupPanel(requestRender, () => void exportTiling());
 {
   // Group choice in the orbifold mode: a fresh, white orbifold.
   const select = $<HTMLSelectElement>("#mosaic-group");
@@ -1374,16 +1290,6 @@ gen.setupPanel(requestRender);
   select.addEventListener("change", () => {
     mosaic.apply(withGroup(tableGroup(select.value)));
     orb?.resetCamera();
-    requestRender();
-  });
-}
-$<HTMLInputElement>("#orb-shift").addEventListener("input", (e) => {
-  torus.shift = Number((e.target as HTMLInputElement).value);
-  requestRender();
-});
-for (const btn of document.querySelectorAll<HTMLButtonElement>("#orb-view button")) {
-  btn.addEventListener("click", () => {
-    torus.view = btn.dataset.view as "torus" | "orbifold";
     requestRender();
   });
 }
@@ -1429,10 +1335,6 @@ $<HTMLInputElement>("#orb-slide").addEventListener("input", (e) => {
 });
 $<HTMLInputElement>("#orb-inflate").addEventListener("input", (e) => {
   torus.inflate = Number((e.target as HTMLInputElement).value);
-  requestRender();
-});
-$<HTMLInputElement>("#orb-swap").addEventListener("change", (e) => {
-  torus.swap = (e.target as HTMLInputElement).checked;
   requestRender();
 });
 

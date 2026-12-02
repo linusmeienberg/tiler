@@ -805,6 +805,28 @@ Weitere)*
 
 *Löst die meisten Befunde mit Grad 1–2 und 1.1, 4.6, 6.1, 8.1.*
 
+> **Stand: umgesetzt (2. Dezember 2026).**
+> - **Bausteine:** `src/layout.css` (Bereiche per CSS-Grid), `src/menu.ts`
+>   (Menüleiste), `src/toollist.ts` (Werkzeuglisten mit Tooltip, Begründung
+>   beim Ausgrauen, Untermenü, Tippen/Halten). Die Mosaik-Anzeige steht in
+>   allen Ansichten rechts oben.
+> - **Analyse:** kein Startpunkt und kein Voronoi-Bereich mehr; der Orbifold
+>   wird in der Kopie nahe der Bildmitte gezeigt. Jede Operation, die einen
+>   Orbifold ergibt, übernimmt Gruppe und Bildausschnitt ins Mosaik
+>   (rückgängig über den Mosaik-Verlauf). Ohne Foto zeigt die Arbeitsfläche
+>   nur »Foto öffnen …« und »Beispiel laden«.
+> - **Orbifold:** keine Torus-Ansicht mehr (bei o ist der Orbifold der Torus);
+>   statt der Körperbeschreibung eine Zeile »Körper · Verzerrung«. Der Pinsel
+>   ist ein Werkzeug (B), Shift bleibt als Haltetaste.
+> - **Generierung:** zeigt das Mosaik, einstellbar sind nur Ausschnitt,
+>   Auflösung und ob der Fundamentalbereich eingeblendet ist. Übergabepfeile
+>   entfallen.
+> - **Weggefallen, bewusst:** das Motiv-Beispiel und der SVG-Export (er hing am
+>   SVG-Motiv der alten Generierung). Ein Motiv kommt künftig über die Analyse
+>   oder die Malerei ins Mosaik.
+> - **Noch offen:** Das Mosaik startet mit 442 statt leer; die Erklärtexte der
+>   Analyse-Seitenleiste (Prüfung, Aufbau) warten auf die Hilfe aus Phase 5.
+
 **Phase 2 · Analyse: Gruppe wählen und Übergang ins Mosaik** *(L6, L8)*
 - **Gruppe wählen:** Die Gruppenwahl setzt alle nötigen Symmetrieelemente ins
   Bild, man zieht sie nur noch zurecht.

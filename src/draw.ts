@@ -83,12 +83,6 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
       ctx.drawImage(st.image, 0, 0);
     }
     ctx.restore();
-  } else {
-    ctx.fillStyle = "#78716c";
-    ctx.font = "15px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Bild laden oder hierher ziehen – oder »Beispiel« wählen", width / 2, height / 2);
-    ctx.textAlign = "start";
   }
 
   if (st.cover) drawCover(ctx, st, st.cover);
