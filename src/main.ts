@@ -14,6 +14,8 @@ import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
 import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
+import { drawnTraits, exclusion, TRAITS, type DrawnTraits } from "./possible";
+import { templateFor } from "./template";
 import {
   addElement,
   describe,
@@ -507,14 +509,106 @@ const BODY_NAMES: Record<string, string> = {
   crosscap: "Kreuzhaube",
 };
 
+// --- the 17 groups in the mosaic panel (Phase 2) ---------------------------------------
+
+/** Grid position of each group: column = highest rotation order, row = kind of reflections. */
+const COLUMNS = [1, 2, 3, 4, 6];
+const groupButtons = new Map<string, HTMLButtonElement>();
+
+function buildGroupGrid(): void {
+  const grid = $("#mosaic-groups");
+  for (const [i, n] of COLUMNS.entries()) {
+    const head = Object.assign(document.createElement("div"), {
+      className: "col-head",
+      textContent: String(n),
+      title: n === 1 ? "ohne Drehungen" : `höchste Drehung: Ordnung ${n}`,
+    });
+    head.style.gridColumn = String(i + 1);
+    head.style.gridRow = "1";
+    grid.append(head);
+  }
+  // Rows: 2 no reflections, 3 glide reflections only, (separator) 5.. mirrors.
+  const separator = Object.assign(document.createElement("div"), { className: "row-gap" });
+  separator.style.gridRow = "4";
+  grid.append(separator);
+  const mirrorRow = new Map<number, number>();
+  for (const t of TRAITS) {
+    const col = COLUMNS.indexOf(t.maxOrder) + 1;
+    let row: number;
+    if (!t.reflections) row = 2;
+    else if (!t.mirrors) row = 3;
+    else {
+      row = 5 + (mirrorRow.get(col) ?? 0);
+      mirrorRow.set(col, row - 4);
+    }
+    const g = findGroup(t.conway);
+    const b = Object.assign(document.createElement("button"), { textContent: t.conway });
+    b.style.gridColumn = String(col);
+    b.style.gridRow = String(row);
+    b.dataset.label = `${t.conway} (${g.iuc})`;
+    b.addEventListener("click", () => chooseGroup(t.conway));
+    groupButtons.set(t.conway, b);
+    grid.append(b);
+  }
+}
+
+let traitsCache: { key: string; traits: DrawnTraits } | null = null;
+
+/** What the drawn elements show (cached per analysis). */
+function drawnGroupTraits(): DrawnTraits {
+  const a = analysis();
+  if (traitsCache?.key !== a.key) traitsCache = { key: a.key, traits: drawnTraits(a.construction?.elements.map((e) => e.g) ?? []) };
+  return traitsCache.traits;
+}
+
+/** Highlight the current group; in the analysis, fade the groups the drawn elements exclude. */
+function renderGroupGrid(): void {
+  const inAnalysis = mode === "analyse";
+  const current = inAnalysis ? (analysis().inventory?.symbol ?? null) : (mosaic.current.group?.symbol ?? null);
+  const traits = inAnalysis ? drawnGroupTraits() : null;
+  for (const t of TRAITS) {
+    const b = groupButtons.get(t.conway)!;
+    const reason = traits ? exclusion(t, traits) : null;
+    b.classList.toggle("current", t.conway === current);
+    b.classList.toggle("excluded", reason !== null);
+    b.disabled = inAnalysis && !image;
+    b.title = b.disabled
+      ? `${b.dataset.label}: erst ein Foto öffnen, dann setzt ein Klick die Elemente der Gruppe ins Bild`
+      : `${b.dataset.label}${t.conway === current ? " – die eingezeichnete Gruppe" : ""}${reason ? ` – ausgeschlossen: ${reason}` : ""}\n` +
+        (inAnalysis ? "Klick: ihre Elemente ins Bild setzen (ersetzt die eingezeichneten; ⌘Z nimmt es zurück)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
+  }
+}
+
+/**
+ * A click on a group: in the analysis its elements go into the image, around
+ * the middle of the view, to be dragged into place (they replace the drawn
+ * ones, undoable). Elsewhere it starts a new, empty mosaic.
+ */
+function chooseGroup(conway: string): void {
+  if (mode === "analyse") {
+    if (!image) return;
+    const middle = toWorld(view, { x: size.width / 2, y: size.height / 2 });
+    const extent = Math.min(size.width, size.height) / view.scale;
+    checkpoint();
+    scene.elements = [];
+    selectedId = null;
+    for (const e of templateFor(conway, middle, extent / 3.5)) addElement(scene, e);
+    setTool("select");
+    changed();
+    return;
+  }
+  mosaic.apply(withGroup(tableGroup(conway)));
+  orb?.resetCamera();
+  requestRender();
+}
+
 /** The mosaic panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the mosaic changes. */
 let shownMosaic: AppMosaic | null = null;
 function renderMosaicPanel(): void {
+  renderGroupGrid();
   const m = mosaic.current;
   if (m === shownMosaic) return;
   shownMosaic = m;
-  const select = $<HTMLSelectElement>("#mosaic-group");
-  select.value = m.group ? (m.group.table?.group ?? "taken") : "none";
   const thumb = $("#mosaic-thumb");
   const canvas = m.group ? thumbnail(m, 236, 150) : null;
   if (canvas) thumb.replaceChildren(canvas);
@@ -1296,27 +1390,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[dat
   btn.addEventListener("click", () => setMode(btn.dataset.mode as Mode));
 }
 gen.setupPanel(requestRender, () => void exportTiling());
-{
-  // Group choice in the orbifold mode: a fresh, white orbifold.
-  const select = $<HTMLSelectElement>("#mosaic-group");
-  const none = Object.assign(document.createElement("option"), { value: "none", textContent: "– keine Gruppe –", disabled: true });
-  const taken = Object.assign(document.createElement("option"), { value: "taken", textContent: "übernommen (siehe unten)", disabled: true });
-  select.replaceChildren(
-    none,
-    taken,
-    ...GROUPS.map((g) => {
-      const o = document.createElement("option");
-      o.value = g.conway;
-      o.textContent = `${g.conway}  (${g.iuc})`;
-      return o;
-    }),
-  );
-  select.addEventListener("change", () => {
-    mosaic.apply(withGroup(tableGroup(select.value)));
-    orb?.resetCamera();
-    requestRender();
-  });
-}
+buildGroupGrid();
 // Painting on the 3D body.
 const brushFromPanel = () => {
   orb?.setBrush({

@@ -29,8 +29,10 @@ Dafür gibt es drei Modi, umschaltbar oben links:
 
 Alle drei arbeiten am selben **Mosaik**: einer Symmetriegruppe und dem Inhalt
 ihres Fundamentalbereichs. Rechts oben ist es immer zu sehen, als kleiner
-flacher Orbifold mit seiner Gruppe. Dort lässt sich auch eine Gruppe wählen,
-um mit einem leeren Mosaik zu beginnen.
+flacher Orbifold mit seiner Gruppe. Darunter stehen alle 17 Gruppen als
+Tabelle: Spalten nach der höchsten Drehordnung (1, 2, 3, 4, 6), Zeilen ohne
+Spiegelung, nur mit Gleitspiegelung und mit Spiegeln. Die aktuelle Gruppe ist
+blau.
 
 Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 
@@ -52,6 +54,13 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
    - **Gleitachse** (G) und **Gitter** (T), falls nötig.
 
    Punkte rasten an passenden Stellen ein, Alt schaltet das ab.
+
+   Die Gruppentabelle in der Mosaik-Anzeige blasst dabei alle Gruppen aus, die
+   das Eingezeichnete ausschließt (der Tooltip sagt, warum). Ein Spiegel lässt
+   z. B. nur die zehn Gruppen mit Spiegeln übrig. Entscheiden muss man selbst.
+   Hat man eine Vermutung, setzt ein Klick auf die Gruppe ihre Elemente
+   (Gitter, Drehzentrum, Spiegel) mitten ins Bild, und man zieht sie auf das
+   Muster. Das ersetzt die eingezeichneten Elemente; ⌘Z holt sie zurück.
 3. Rechts unter **Inventur** erscheint die Symmetriegruppe, z. B. **\*442
    (p4m)**. Haken bei »Alle Symmetrieelemente der Gruppe« zeigt alle Spiegel
    und Drehpunkte, die daraus folgen. Passen die Elemente nicht zusammen, warnt
@@ -95,7 +104,7 @@ Körper](#der-orbifold-als-körper)).
 
 ![Malen auf dem Kegel 4*2](docs/malen.jpg)
 
-1. In der Mosaik-Anzeige rechts oben eine Symmetriegruppe wählen. Es erscheint
+1. Im Modus **Orbifold** in der Gruppentabelle rechts oben eine Gruppe anklicken. Es erscheint
    ein leerer, weißer Orbifold.
 2. Den **Pinsel** wählen (Taste B, oder Shift gedrückt halten) und auf den
    Körper malen; Farbe und Breite stehen unter dem Pinsel. Jeder Strich setzt
