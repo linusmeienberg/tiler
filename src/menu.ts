@@ -15,6 +15,8 @@ export interface MenuItem {
   /** What the item is for (tooltip). */
   hint?: string;
   submenu?: MenuItem[];
+  /** For options: called when the menu opens; true shows a check mark. */
+  checked?: () => boolean;
 }
 
 export const SEPARATOR: MenuItem = { label: "—" };
@@ -52,6 +54,12 @@ export function createMenubar(host: HTMLElement, menus: Menu[]): () => void {
       row.disabled = reason !== null;
       row.title = reason ?? item.hint ?? "";
       const label = Object.assign(document.createElement("span"), { textContent: item.label });
+      if (item.checked) {
+        const on = item.checked();
+        row.setAttribute("role", "menuitemradio");
+        row.setAttribute("aria-checked", String(on));
+        label.textContent = `${on ? "✓" : "\u2003"} ${item.label}`;
+      }
       const right = Object.assign(document.createElement("span"), {
         className: "menu-shortcut",
         textContent: item.submenu ? "▸" : (item.shortcut ?? ""),

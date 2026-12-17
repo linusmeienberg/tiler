@@ -1,16 +1,16 @@
-/** UI wiring: tools, pointer/keyboard input, image loading, element list. */
+/** UI wiring: tools, pointer/keyboard input, image loading, the orbifold fit. */
 import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
-import { construct, nearestOrbitIndex, type Construction } from "./construction";
-import { CLASS_COLORS, COLORS, draw, drawOrbifold, type CoverState, type ImageMode, type Preview } from "./draw";
+import { construct, type Construction } from "./construction";
+import { draw, drawOrbifold, type ImageMode, type Preview } from "./draw";
 import { inventory, type Inventory } from "./inventory";
 import type { Point } from "./isometry";
-import { canonicalDomain, copyContaining, type CanonicalResult, type OrbifoldDomain } from "./canonical";
+import { canonicalDomain, type CanonicalResult, type OrbifoldDomain } from "./canonical";
 import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
-import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
+import { findGroup } from "./groups";
 import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
@@ -31,18 +31,15 @@ import {
 import { assess, type AnalysisState } from "./feedback";
 import {
   addElement,
-  describe,
   dist,
   emptyScene,
   findLattice,
   hitElement,
   hitHandle,
   labels,
-  latticeBasis,
   removeElement,
   ROTATION_ORDERS,
   snap,
-  toGenerators,
   type HandleRef,
   type RotationOrder,
   type Scene,
@@ -82,7 +79,6 @@ const stage = $<HTMLDivElement>("#stage");
 const canvas = $<HTMLCanvasElement>("#canvas");
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
-const list = $<HTMLUListElement>("#elements");
 
 // --- state ----------------------------------------------------------------------
 
@@ -102,14 +98,6 @@ let pointer: Point | null = null; // screen coordinates
 let spaceDown = false;
 let altDown = false;
 
-// Construction display: copies/orbit up to word length `lengthLimit`.
-let lengthLimit = 0;
-let followMax = true; // keep lengthLimit at the maximum when the construction changes
-let showCopies = true;
-/** The orbit of the internal base point is no longer shown (no user-facing start point). */
-const showOrbit = false;
-let showDerived = true;
-let playTimer: number | null = null;
 let imageMode: ImageMode = "original";
 
 type Drag =
@@ -155,7 +143,6 @@ function undo(): void {
 function changed(): void {
   applyFit();
   saveScene();
-  renderList();
   syncMosaicFromAnalysis();
   requestRender();
 }
@@ -237,7 +224,6 @@ function analysis(): Analysis {
     construction = construct(generators, base, { radius });
     if (!construction.onElement) break;
   }
-  if (followMax || lengthLimit > construction!.maxLength) lengthLimit = construction!.maxLength;
   cached = { key, construction, inventory: inventory(construction!, base), base, radius };
   return cached;
 }
@@ -370,11 +356,6 @@ function featureName(f: Feature): string {
   }
 }
 
-/** The construction of the drawn group (null without elements). */
-function currentConstruction(): Construction | null {
-  return analysis().construction;
-}
-
 let stateCache: { key: string; state: AnalysisState } | null = null;
 
 /** State, contradiction or complete (design doc 9); cached per analysis. */
@@ -404,22 +385,25 @@ function currentOverlay(): OverlayResult | null {
 
 function setImageMode(mode: ImageMode): void {
   imageMode = mode;
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#image-mode button")) {
-    btn.classList.toggle("active", btn.dataset.mode === mode);
-  }
   requestRender();
 }
 
-function renderCheckPanel(available: boolean, result: OverlayResult | null): void {
-  $("#check").hidden = !available;
-  $("#check-empty").hidden = available;
-  if (!available) return;
+/** Why the check views are not available now, or null. */
+function checkUnavailable(): string | null {
+  if (mode !== "analyse") return "Die Prüfung am Bild gibt es in der Analyse.";
+  if (!image) return "Braucht ein Foto.";
+  if (!currentDomain()) return "Braucht einen eingepassten Orbifold.";
+  return null;
+}
+
+/** The result of the check, on the stage (only while a check view is chosen). */
+function renderCheckInfo(available: boolean, result: OverlayResult | null): void {
+  const box = $("#check-info");
+  box.hidden = !available || imageMode === "original";
+  if (box.hidden) return;
   let text = "";
   if (!result) {
-    text =
-      imageMode === "original"
-        ? "»Aus D« baut das Bild nur aus dem Inhalt des Fundamentalbereichs auf (D in jede Kopie g(D) gelegt); »Differenz« zeigt, wo es vom Original abweicht."
-        : "wird berechnet, sobald nichts mehr gezogen wird …";
+    text = "wird berechnet, sobald nichts mehr gezogen wird …";
   } else {
     const pct = (x: number) => `${(100 * x).toFixed(1).replace(".", ",")} %`;
     text = `Mittlere Abweichung ${pct(result.mean)}`;
@@ -436,70 +420,6 @@ function renderCheckPanel(available: boolean, result: OverlayResult | null): voi
     if (result.coverage < 0.95) text += ` Verglichen wurden ${pct(result.coverage)} des Bilds (der Rest liegt außerhalb der Kopien von D oder D ragt aus dem Bild).`;
   }
   $("#check-info").textContent = text;
-}
-
-function setLengthLimit(n: number, c: Construction): void {
-  lengthLimit = Math.max(0, Math.min(n, c.maxLength));
-  followMax = lengthLimit === c.maxLength;
-  requestRender();
-}
-
-function togglePlay(): void {
-  if (playTimer !== null) {
-    stopPlay();
-    return;
-  }
-  const c = currentConstruction();
-  if (!c) return;
-  setLengthLimit(0, c);
-  playTimer = window.setInterval(() => {
-    const now = currentConstruction();
-    if (!now || lengthLimit >= now.maxLength) return stopPlay();
-    setLengthLimit(lengthLimit + 1, now);
-  }, 450);
-  $("#play").textContent = "■";
-}
-
-function stopPlay(): void {
-  if (playTimer !== null) window.clearInterval(playTimer);
-  playTimer = null;
-  $("#play").textContent = "▶";
-}
-
-function renderCoverPanel(c: Construction | null, hovered: number | null, domain: ShownDomain | null): void {
-  $("#cover").hidden = !c;
-  $("#cover-empty").hidden = !!c;
-  if (!c) return;
-
-  const slider = $<HTMLInputElement>("#length");
-  slider.max = String(c.maxLength);
-  slider.value = String(lengthLimit);
-  $("#length-value").textContent = `${lengthLimit} / ${c.maxLength}`;
-
-  const corners = domain?.polygon.length ?? c.domain.length;
-  const info = [`${c.elements.length} Gruppenelemente`, `${domain?.orbifold ? "Orbifold" : "Voronoi-Bereich"} mit ${corners} Ecken`];
-  if (c.copiesPerCell !== null) {
-    info.push(`${formatNumber(c.copiesPerCell)} Bereiche pro primitiver Gitterzelle`);
-    const drawn = latticeBasis(scene);
-    if (drawn && c.translations) {
-      const ratio =
-        Math.abs(drawn.a1.x * drawn.a2.y - drawn.a1.y * drawn.a2.x) /
-        Math.abs(c.translations.t1.x * c.translations.t2.y - c.translations.t1.y * c.translations.t2.x);
-      if (Math.abs(ratio - 1) > 1e-3) info.push(`die gezeichnete Zelle umfasst ${formatNumber(ratio)} primitive Zellen`);
-    }
-  }
-  $("#cover-info").textContent = info.join(" · ");
-
-  let hoverText = "";
-  if (hovered !== null && c.elements[hovered].length <= lengthLimit) {
-    const e = c.elements[hovered];
-    hoverText =
-      hovered === 0
-        ? "Unter dem Zeiger: der Fundamentalbereich D selbst (Wortlänge 0)"
-        : `Unter dem Zeiger: g(D) mit g = ${e.word.join(" · ")} (Wortlänge ${e.length})`;
-  }
-  $("#cover-hover").textContent = hoverText;
-
 }
 
 /** A contradiction (design doc 9): red, in the image; the elements concerned are marked there. */
@@ -523,59 +443,6 @@ function showMessage(text: string | null): void {
   const box = $("#message");
   box.hidden = text === null;
   $("#message-text").textContent = text ?? "";
-}
-
-let shownInventory: Inventory | null | undefined;
-function renderInventoryPanel(inv: Inventory | null): void {
-  if (inv === shownInventory) return;
-  shownInventory = inv;
-  $("#inv").hidden = !inv;
-  $("#inv-empty").hidden = !!inv;
-  if (!inv) return;
-
-  $("#inv-conway").textContent = inv.symbol;
-  $("#inv-name").textContent = inv.name ? `(${inv.name})` : "";
-  const row = (cells: (string | Node)[], className = "") => {
-    const tr = document.createElement("tr");
-    tr.className = className;
-    for (const cell of cells) {
-      const td = document.createElement("td");
-      td.append(cell);
-      tr.append(td);
-    }
-    return tr;
-  };
-  $("#inv-table").replaceChildren(
-    ...inv.items.map((item) => {
-      const feature = document.createElement("span");
-      if (item.classIndex !== undefined) {
-        const swatch = document.createElement("span");
-        swatch.className = "swatch";
-        swatch.style.background = CLASS_COLORS[item.classIndex % CLASS_COLORS.length];
-        feature.append(swatch);
-      }
-      feature.append(item.feature);
-      return row([feature, item.label, fraction(item.cost)]);
-    }),
-    row(["", "Summe", `${fraction(inv.total)} ${Math.abs(inv.total - 2) < 1e-9 ? "✓" : "✗"}`], "sum"),
-  );
-  $("#inv-check").textContent =
-    inv.expectedCopies !== null && inv.problems.length === 0
-      ? `Flächenprobe: ${inv.expectedCopies} Bereiche pro primitiver Zelle – passt zu ${inv.symbol} ✓`
-      : "";
-}
-
-/** 3/8 instead of 0.375 (denominators up to 24). */
-function fraction(x: number): string {
-  for (let den = 1; den <= 24; den++) {
-    const num = Math.round(x * den);
-    if (Math.abs(num / den - x) < 1e-9) return den === 1 ? String(num) : `${num}/${den}`;
-  }
-  return x.toFixed(3);
-}
-
-function formatNumber(x: number): string {
-  return Math.abs(x - Math.round(x)) < 1e-6 ? String(Math.round(x)) : x.toFixed(2);
 }
 
 // --- orbifold view ------------------------------------------------------------------
@@ -733,6 +600,9 @@ let shownTemplate = "";
 
 function renderTemplate(): void {
   const f = fitState();
+  const clear = $<HTMLButtonElement>("#group-clear");
+  clear.hidden = mode !== "analyse" || !image || !scene.group;
+  clear.textContent = `Gruppenwahl ${scene.group ?? ""} aufheben`;
   const box = $("#orbifold-template");
   const t = mode === "analyse" && image ? f.template : null;
   box.hidden = !t;
@@ -801,6 +671,15 @@ function drawTemplate(t: Template, holder: Map<string, string>): void {
     chip(f, { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 }, holder.get(f.id));
   }
 }
+
+/** Undo the choice of a group in the table (the assignments go with it). */
+$("#group-clear").addEventListener("click", () => {
+  if (!scene.group) return;
+  checkpoint();
+  scene.group = undefined;
+  scene.assign = {};
+  changed();
+});
 
 /** Drag and drop: a feature picked up on the template canvas, dropped onto an element in the image. */
 let carried: { f: Feature; ghost: HTMLElement } | null = null;
@@ -965,7 +844,6 @@ function render(): void {
   // Empty analysis (8.1): only the two ways in; the sidebar has nothing to show yet.
   const empty = mode === "analyse" && !image;
   $("#empty-start").hidden = !empty;
-  $("#side-analyse").hidden = mode !== "analyse" || empty;
   $("#photo-credit").classList.toggle("off", mode !== "analyse" || empty);
   if (mode !== "analyse") renderContradiction(null);
   if (mode === "orbifold") {
@@ -994,28 +872,7 @@ function render(): void {
     if (tool === "rotation") ghost = { center: s.point, order };
   }
 
-  const a = analysis();
-  const construction = a.construction;
-  let cover: CoverState | null = null;
-  let hovered: number | null = null;
   const domain = currentDomain();
-  if (construction && domain) {
-    if (pointer) {
-      hovered = copyContaining(construction, domain.polygon, toWorld(view, pointer));
-      if (hovered < 0) hovered = null;
-    }
-    cover = {
-      construction,
-      domain: domain.polygon,
-      orbifold: domain.orbifold,
-      base: a.base,
-      maxLength: lengthLimit,
-      showCopies,
-      showOrbit,
-      hovered,
-    };
-  }
-
   const overlay = currentOverlay();
   const st = analysisState();
   const contradiction = st.kind === "contradiction" ? st : null;
@@ -1028,8 +885,7 @@ function render(): void {
     preview,
     ghost,
     snapIndicator,
-    cover,
-    derived: showDerived ? a.inventory : null,
+    orbifold: domain?.orbifold ?? null,
     culprits: contradiction?.culprits ?? [],
     marked: new Set(scene.orbifold ?? []),
     marking: tool === "orbifold",
@@ -1037,9 +893,7 @@ function render(): void {
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
   renderContradiction(image ? contradiction : null);
-  renderCoverPanel(domain ? construction : null, hovered, domain);
-  renderInventoryPanel(a.inventory);
-  renderCheckPanel(!!(image && domain), overlay);
+  renderCheckInfo(!!(image && domain), overlay);
   renderStatus();
 }
 
@@ -1065,38 +919,6 @@ function latticeHint(): string {
   const lat = findLattice(scene);
   if (!lat || lat.points.length >= 3) return "Vom Gitterursprung aus den ersten Gittervektor a₁ ziehen" + (lat ? " (ersetzt das Gitter)" : "");
   return "Jetzt den zweiten Gittervektor a₂ ziehen (vom Ursprung aus)";
-}
-
-function renderList(): void {
-  const names = labels(scene);
-  list.replaceChildren(
-    ...scene.elements.map((el) => {
-      const li = document.createElement("li");
-      li.classList.toggle("selected", el.id === selectedId);
-      li.style.borderLeft = `4px solid ${COLORS[el.kind]}`;
-      const name = document.createElement("span");
-      name.className = "name";
-      name.textContent = names.get(el.id) ?? "";
-      const desc = document.createElement("span");
-      desc.className = "desc";
-      desc.textContent = describe(el) + ((scene.orbifold ?? []).includes(el.id) ? " · markiert" : "");
-      const del = document.createElement("button");
-      del.textContent = "×";
-      del.title = "Löschen";
-      del.addEventListener("click", (e) => {
-        e.stopPropagation();
-        deleteElement(el.id);
-      });
-      li.append(name, desc, del);
-      li.addEventListener("click", () => {
-        selectedId = el.id;
-        renderList();
-        requestRender();
-      });
-      return li;
-    }),
-  );
-  $("#no-elements").hidden = scene.elements.length > 0;
 }
 
 let analysisTools: ToolList | null = null;
@@ -1247,7 +1069,6 @@ canvas.addEventListener("pointerdown", (e) => {
       } else if (hitId === null) {
         drag = { type: "pan", start: s, startView: view };
       }
-      renderList();
       break;
     }
     case "orbifold": {
@@ -1378,12 +1199,7 @@ window.addEventListener("keydown", (e) => {
     drag = null;
     selectedId = null;
     setTool("select");
-    renderList();
   } else if (e.key === "f" || e.key === "F") fitView();
-  else if (e.key === "[" || e.key === "]") {
-    const c = currentConstruction();
-    if (c) setLengthLimit(lengthLimit + (e.key === "]" ? 1 : -1), c);
-  }
   else if (e.key === "+" || e.key === "=") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 1.25);
   else if (e.key === "-") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 0.8);
   else if (e.key === " ") {
@@ -1496,6 +1312,22 @@ async function exportTiling(): Promise<void> {
 const README = "https://github.com/linusmeienberg/tiler#readme";
 const CREDITS = "https://github.com/linusmeienberg/tiler/blob/main/public/beispiele/NACHWEIS.md";
 
+/** Datei → Neu: no photo, no elements, an empty mosaic (the mosaic's undo keeps the old one). */
+function newWorkspace(): void {
+  checkpoint();
+  scene = emptyScene();
+  selectedId = null;
+  image = null;
+  imageMode = "original";
+  overlayCache = null;
+  $("#photo-credit").hidden = true;
+  showMessage(null);
+  mosaic.apply(withGroup(null));
+  setMode("analyse");
+  setTool("select");
+  changed();
+}
+
 $("#start-photo").addEventListener("click", openPhoto);
 $("#start-example").addEventListener("click", () => loadExample());
 $("#message-close").addEventListener("click", () => showMessage(null));
@@ -1504,6 +1336,8 @@ createMenubar($("#menubar"), [
   {
     label: "Datei",
     items: [
+      { label: "Neu", hint: "Einen neuen, leeren Arbeitsbereich: ohne Foto, ohne Elemente, ohne Mosaik", action: newWorkspace },
+      SEPARATOR,
       { label: "Foto öffnen …", shortcut: "⌘O", hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
       { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
@@ -1547,6 +1381,20 @@ createMenubar($("#menubar"), [
           requestRender();
         },
       },
+      SEPARATOR,
+      ...(
+        [
+          ["original", "Bild: Original", "Das Foto, wie es ist"],
+          ["reconstruction", "Bild: aus dem Orbifold", "Das Bild nur aus dem Inhalt des Orbifolds aufbauen, in jede Kopie gelegt"],
+          ["difference", "Bild: Abweichung", "Wo das aufgebaute Bild vom Original abweicht"],
+        ] as const
+      ).map(([m, label, hint]) => ({
+        label,
+        hint,
+        checked: () => imageMode === m,
+        unavailable: m === "original" ? undefined : checkUnavailable,
+        action: () => setImageMode(m),
+      })),
     ],
   },
   {
@@ -1554,34 +1402,6 @@ createMenubar($("#menubar"), [
     items: [{ label: "Anleitung (öffnet GitHub)", hint: "Anwendungsbeispiele und Hintergrund im README", action: () => window.open(README, "_blank", "noopener") }],
   },
 ]);
-$<HTMLInputElement>("#length").addEventListener("input", (e) => {
-  stopPlay();
-  const c = currentConstruction();
-  if (c) setLengthLimit(Number((e.target as HTMLInputElement).value), c);
-});
-$("#play").addEventListener("click", (e) => {
-  e.preventDefault(); // the button sits inside a <label>
-  togglePlay();
-});
-$<HTMLInputElement>("#show-copies").addEventListener("change", (e) => {
-  showCopies = (e.target as HTMLInputElement).checked;
-  requestRender();
-});
-$<HTMLInputElement>("#show-derived").addEventListener("change", (e) => {
-  showDerived = (e.target as HTMLInputElement).checked;
-  requestRender();
-});
-for (const btn of document.querySelectorAll<HTMLButtonElement>("#image-mode button")) {
-  btn.addEventListener("click", () => setImageMode(btn.dataset.mode as ImageMode));
-}
-$("#clear").addEventListener("click", () => {
-  if (scene.elements.length === 0) return;
-  checkpoint();
-  scene = emptyScene();
-  selectedId = null;
-  changed();
-});
-
 // Tool lists (L2, L7).
 const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
 analysisTools = createToolList(
@@ -1675,13 +1495,13 @@ function setMode(m: Mode): void {
     /* ignore */
   }
   drag = null;
-  stopPlay();
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
   $("#tools-area").hidden = m === "generate"; // the generation has no tools (pure output, L6)
   $("#tools-analyse").hidden = m !== "analyse";
   $("#tools-orbifold").hidden = m !== "orbifold";
+  $("#panel").hidden = m === "analyse"; // the analysis has nothing beside the mosaic panel
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
   canvas.hidden = m === "orbifold";
@@ -1740,6 +1560,5 @@ $<HTMLInputElement>("#orb-inflate").addEventListener("input", (e) => {
 });
 
 renderToolbar();
-renderList();
 setImageMode("original");
 setMode(mode);

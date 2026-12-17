@@ -43,6 +43,7 @@
       </div>
       <!-- Feedback (design doc 9): a contradiction in the image, a system error as a message. -->
       <p id="photo-credit" class="photo-credit" hidden></p>
+      <p id="check-info" class="check-info" hidden></p>
       <div id="stage-contradiction" class="stage-contradiction" role="alert" hidden></div>
       <div id="message" class="message" role="alert" hidden>
         <span id="message-text"></span>
@@ -54,6 +55,7 @@
       <h2>Mosaik</h2>
       <div id="mosaic-thumb" class="mosaic-thumb"></div>
       <div id="mosaic-groups" class="group-grid" role="group" aria-label="Die 17 Symmetriegruppen"></div>
+      <button id="group-clear" class="group-clear" hidden title="Die gewählte Gruppe abwählen; die Tabelle grenzt dann wieder nach den markierten Elementen ein"></button>
       <!-- The chosen group's orbifold: its elements are dragged onto the marked ones in the image (fit.ts). -->
       <div id="orbifold-template" class="orbifold-template" hidden>
         <canvas id="template-canvas"></canvas>
@@ -71,7 +73,6 @@
           </div>
           <label class="row" title="Spiegelkanten, verklebte Kanten mit Pfeilen, Drehzentren und Spiegelecken"><input type="checkbox" id="orb-marks" checked /> Markierungen</label>
         </div>
-        </div>
 
         <div id="side-generate">
           <h2>Export</h2>
@@ -85,43 +86,6 @@
           <label class="row" title="Nur auf dem Bildschirm, nie im Export"><input type="checkbox" id="gen-show-domain" /> Fundamentalbereich zeigen</label>
         </div>
 
-        <div id="side-analyse">
-        <h2>Erzeuger</h2>
-        <ul id="elements"></ul>
-        <p class="empty" id="no-elements">Noch keine Elemente.</p>
-        <button id="clear">Alle löschen</button>
-
-        <h2>Aufbau</h2>
-        <div id="cover-empty" class="empty">Erscheint, sobald die eingezeichneten Elemente eine Symmetriegruppe ergeben.</div>
-        <div id="cover">
-          <label class="row">
-            Wortlänge ≤ <b id="length-value">0</b>
-            <button id="play" title="Schrittweise aufbauen">▶</button>
-          </label>
-          <input type="range" id="length" min="0" max="0" value="0" />
-          <label class="row"><input type="checkbox" id="show-copies" checked /> Kopien des Bereichs</label>
-          <p id="cover-info"></p>
-          <p id="cover-hover"></p>
-        </div>
-
-        <h2>Inventur</h2>
-        <div id="inv-empty" class="empty">Erscheint, sobald die Elemente eine Ornamentgruppe erzeugen (zwei unabhängige Translationen).</div>
-        <div id="inv">
-          <div id="inv-symbol"><span id="inv-conway"></span> <span id="inv-name"></span></div>
-          <table id="inv-table"></table>
-          <p id="inv-check"></p>
-          <label class="row"><input type="checkbox" id="show-derived" checked /> Abgeleitete Elemente zeigen <span class="derived-swatch" title="Abgeleitete Elemente sind grau: Sie folgen aus den eingezeichneten und lassen sich nicht verschieben."></span></label>
-        </div>
-
-        <h2>Prüfung am Bild</h2>
-        <div id="check-empty" class="empty">Braucht ein Foto und eine vollständig bestimmte Symmetriegruppe.</div>
-        <div id="check">
-          <div class="segmented" id="image-mode">
-            <button data-mode="original">Original</button><button data-mode="reconstruction">Aus D</button><button data-mode="difference">Differenz</button>
-          </div>
-          <p id="check-info"></p>
-        </div>
-        </div>
       </aside>
     <footer id="status"></footer>
     <script type="module" src="/src/main.ts"></script>
