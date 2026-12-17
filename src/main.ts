@@ -16,6 +16,7 @@ import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type Mosai
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import { drawnTraits, exclusion, TRAITS, type DrawnTraits } from "./possible";
 import { templateFor } from "./template";
+import { assess, type AnalysisState } from "./feedback";
 import {
   addElement,
   describe,
@@ -178,8 +179,10 @@ interface Analysis {
   inventory: Inventory | null;
   /** The point the construction is built around (near the image centre; chosen by the app). */
   base: Point;
+  /** Radius the construction covers around base. */
+  radius: number;
 }
-let cached: Analysis = { key: "", construction: null, inventory: null, base: { x: 0, y: 0 } };
+let cached: Analysis = { key: "", construction: null, inventory: null, base: { x: 0, y: 0 }, radius: 0 };
 
 /**
  * Where the construction is built (fractions of the image size): near the image
@@ -207,17 +210,19 @@ function analysis(): Analysis {
   const key = JSON.stringify([scene.elements, w, h]);
   if (key === cached.key) return cached;
   const candidates = HELPER_POINTS.map(([fx, fy]) => ({ x: fx * w, y: fy * h }));
-  if (generators.length === 0) return (cached = { key, construction: null, inventory: null, base: candidates[0] });
+  if (generators.length === 0) return (cached = { key, construction: null, inventory: null, base: candidates[0], radius: 0 });
 
   let construction: Construction | null = null;
   let base = candidates[0];
+  let radius = 0;
   for (base of candidates) {
     const reach = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => Math.hypot(x - base.x, y - base.y)));
-    construction = construct(generators, base, { radius: 1.2 * reach + 100 });
+    radius = 1.2 * reach + 100;
+    construction = construct(generators, base, { radius });
     if (!construction.onElement) break;
   }
   if (followMax || lengthLimit > construction!.maxLength) lengthLimit = construction!.maxLength;
-  cached = { key, construction, inventory: inventory(construction!, base), base };
+  cached = { key, construction, inventory: inventory(construction!, base), base, radius };
   return cached;
 }
 
@@ -245,6 +250,15 @@ function currentDomain(): ShownDomain | null {
 /** The construction of the drawn group (null without elements). */
 function currentConstruction(): Construction | null {
   return analysis().construction;
+}
+
+let stateCache: { key: string; state: AnalysisState } | null = null;
+
+/** State, contradiction or complete (design doc 9); cached per analysis. */
+function analysisState(): AnalysisState {
+  const a = analysis();
+  if (stateCache?.key !== a.key) stateCache = { key: a.key, state: assess(scene, a.construction, a.inventory, a.base, a.radius) };
+  return stateCache.state;
 }
 
 // --- overlay check -------------------------------------------------------------------
@@ -363,26 +377,29 @@ function renderCoverPanel(c: Construction | null, hovered: number | null, domain
   }
   $("#cover-hover").textContent = hoverText;
 
-  // The standardized domain does not depend on a start point; only a degenerate case is worth a word.
-  renderWarnings("#cover-warnings", domain && c.onElement ? c.pointWarnings : []);
 }
 
-function renderGroupWarnings(warnings: string[]): void {
-  renderWarnings("#group-warnings", warnings);
+/** A contradiction (design doc 9): red, in the image; the elements concerned are marked there. */
+let shownContradiction = "";
+function renderContradiction(c: Extract<AnalysisState, { kind: "contradiction" }> | null): void {
+  const text = c ? `${c.text}\n${c.next}` : "";
+  if (text === shownContradiction) return;
+  shownContradiction = text;
+  const box = $("#stage-contradiction");
+  box.hidden = !c;
+  if (!c) return;
+  const title = document.createElement("b");
+  title.textContent = c.text;
+  const next = document.createElement("span");
+  next.textContent = c.next;
+  box.replaceChildren(title, next);
 }
 
-const shownWarnings = new Map<string, string>();
-function renderWarnings(sel: string, warnings: string[]): void {
-  const joined = warnings.join("\n");
-  if (shownWarnings.get(sel) === joined) return;
-  shownWarnings.set(sel, joined);
-  $(sel).replaceChildren(
-    ...warnings.map((w) => {
-      const li = document.createElement("li");
-      li.textContent = w;
-      return li;
-    }),
-  );
+/** A system error (design doc 9): a message over the stage, until closed or replaced. */
+function showMessage(text: string | null): void {
+  const box = $("#message");
+  box.hidden = text === null;
+  $("#message-text").textContent = text ?? "";
 }
 
 let shownInventory: Inventory | null | undefined;
@@ -423,13 +440,6 @@ function renderInventoryPanel(inv: Inventory | null): void {
     inv.expectedCopies !== null && inv.problems.length === 0
       ? `Flächenprobe: ${inv.expectedCopies} Bereiche pro primitiver Zelle – passt zu ${inv.symbol} ✓`
       : "";
-  $("#inv-problems").replaceChildren(
-    ...inv.problems.map((text) => {
-      const li = document.createElement("li");
-      li.textContent = text;
-      return li;
-    }),
-  );
 }
 
 /** 3/8 instead of 0.375 (denominators up to 24). */
@@ -604,18 +614,21 @@ function chooseGroup(conway: string): void {
 
 /** The mosaic panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the mosaic changes. */
 let shownMosaic: AppMosaic | null = null;
+let shownState = "";
 function renderMosaicPanel(): void {
   renderGroupGrid();
   const m = mosaic.current;
-  if (m === shownMosaic) return;
-  shownMosaic = m;
-  const thumb = $("#mosaic-thumb");
-  const canvas = m.group ? thumbnail(m, 236, 150) : null;
-  if (canvas) thumb.replaceChildren(canvas);
-  else thumb.textContent = m.group ? "" : "leer – noch keine Symmetriegruppe";
+  const pending = analysisPending();
+  if (m !== shownMosaic) {
+    shownMosaic = m;
+    const thumb = $("#mosaic-thumb");
+    const canvas = m.group ? thumbnail(m, 236, 150) : null;
+    if (canvas) thumb.replaceChildren(canvas);
+    else thumb.textContent = m.group ? "" : "leer – noch keine Symmetriegruppe";
+  }
   const origin = m.group?.origin;
   const content = m.content || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
-  $("#mosaic-state").textContent = !m.group
+  const text = !m.group
     ? "Wähle eine Gruppe oder bestimme sie in der Analyse."
     : origin === "analyse"
       ? `${m.group.label} · aus der Analyse · ${content}`
@@ -624,6 +637,30 @@ function renderMosaicPanel(): void {
         : origin === "file"
           ? `${m.group.label} · aus einer Datei · ${content}`
           : `${m.group.label} · gewählt · ${content}`;
+  // While the analysis has no complete group, its state comes first (neutral, design doc 9);
+  // the mosaic stays as it was and is shown faded.
+  const state = pending ? `${pending}\nDas Mosaik bleibt ${m.group ? m.group.label : "leer"}.` : text;
+  if (state === shownState) return;
+  shownState = state;
+  $("#mosaic-state").textContent = state;
+  $("#mosaic-state").classList.toggle("pending", !!pending);
+  $("#mosaic-thumb").classList.toggle("stale", !!pending);
+}
+
+/** In the analysis with a photo: what is still missing before the mosaic follows (null: nothing). */
+function analysisPending(): string | null {
+  if (mode !== "analyse" || !image) return null;
+  const st = analysisState();
+  switch (st.kind) {
+    case "empty":
+      return "Noch keine Elemente eingezeichnet: Elemente einzeichnen oder eine Gruppe in der Tabelle wählen.";
+    case "incomplete":
+      return `${st.text} ${st.next}`;
+    case "contradiction":
+      return "Die Elemente passen nicht zusammen – siehe Bild.";
+    case "complete":
+      return null;
+  }
 }
 
 function renderOrbifold(): void {
@@ -684,6 +721,7 @@ function render(): void {
   const empty = mode === "analyse" && !image;
   $("#empty-start").hidden = !empty;
   $("#side-analyse").hidden = mode !== "analyse" || empty;
+  if (mode !== "analyse") renderContradiction(null);
   if (mode === "orbifold") {
     renderOrbifold();
     return;
@@ -733,6 +771,8 @@ function render(): void {
   }
 
   const overlay = currentOverlay();
+  const st = analysisState();
+  const contradiction = st.kind === "contradiction" ? st : null;
   draw(ctx, {
     view,
     ...size,
@@ -744,9 +784,10 @@ function render(): void {
     snapIndicator,
     cover,
     derived: showDerived ? a.inventory : null,
+    culprits: contradiction?.culprits ?? [],
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
-  renderGroupWarnings(a.construction?.groupWarnings ?? []);
+  renderContradiction(image ? contradiction : null);
   renderCoverPanel(domain ? construction : null, hovered, domain);
   renderInventoryPanel(a.inventory);
   renderCheckPanel(!!(image && domain), overlay);
@@ -912,12 +953,13 @@ function fitView(): void {
 function loadImage(url: string): void {
   const img = new Image();
   img.onload = () => {
+    showMessage(null);
     image = img;
     fitView();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
   };
   img.onerror = () => {
-    status.textContent = "Das Bild konnte nicht geladen werden.";
+    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP)? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
   };
   img.src = url;
 }
@@ -1134,31 +1176,24 @@ stage.addEventListener("drop", (e) => {
 });
 // --- menu bar (L5) ------------------------------------------------------------------
 
-/** A problem with a mosaic file, shown in the mosaic panel (null clears it). */
-function mosaicError(message: string | null): void {
-  const error = $("#mosaic-error");
-  error.textContent = message ?? "";
-  error.hidden = message === null;
-}
-
 /** Open a saved mosaic (".tiling.png", or an older ".tiler.json") and show it on its body. */
 async function openMosaic(file: File): Promise<void> {
   try {
     mosaic.apply(await openMosaicFile(file));
-    mosaicError(null);
+    showMessage(null);
     if (mode !== "orbifold") setMode("orbifold");
     orb?.resetCamera();
   } catch (err) {
-    mosaicError(`${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert.`);
+    showMessage(`${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert – eine andere Datei öffnen: Datei → Mosaik öffnen ….`);
   }
 }
 
 async function saveMosaic(): Promise<void> {
   try {
     await saveMosaicFile(mosaic.current);
-    mosaicError(null);
+    showMessage(null);
   } catch (err) {
-    mosaicError(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    showMessage(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)} Erst eine Gruppe wählen oder in der Analyse bestimmen, dann noch einmal speichern.`);
   }
 }
 
@@ -1181,7 +1216,7 @@ function loadExample(): void {
 async function exportTiling(): Promise<void> {
   const out = await gen.exportView(view, size.width, size.height);
   if (!out) {
-    status.textContent = "Export nicht möglich (zu weit herausgezoomt?)";
+    showMessage("Export nicht möglich: Ist das Mosaik leer oder zu weit herausgezoomt? Eine Gruppe wählen oder »Einpassen« (F), dann noch einmal exportieren.");
     return;
   }
   const a = document.createElement("a");
@@ -1195,6 +1230,7 @@ const README = "https://github.com/linusmeienberg/tiler#readme";
 
 $("#start-photo").addEventListener("click", openPhoto);
 $("#start-example").addEventListener("click", loadExample);
+$("#message-close").addEventListener("click", () => showMessage(null));
 
 createMenubar($("#menubar"), [
   {
