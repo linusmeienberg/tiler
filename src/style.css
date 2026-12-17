@@ -484,42 +484,6 @@ aside h2 {
   margin: 0 0 8px;
 }
 
-#elements {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-}
-
-#elements li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-#elements li.selected {
-  background: #fef3c7;
-}
-
-#elements li .name {
-  font-weight: 600;
-  min-width: 3.2em;
-}
-
-#elements li .desc {
-  flex: 1;
-  color: #57534e;
-}
-
-#elements li button {
-  padding: 0 6px;
-  border: none;
-  background: none;
-  color: #a8a29e;
-}
-
 .empty {
   color: #a8a29e;
 }
@@ -533,78 +497,6 @@ aside h2:not(:first-child) {
   align-items: center;
   gap: 6px;
   margin: 6px 0;
-}
-
-#play {
-  margin-left: auto;
-  padding: 2px 10px;
-}
-
-#length {
-  width: 100%;
-}
-
-#cover-info,
-#cover-hover {
-  color: #57534e;
-  margin: 8px 0;
-}
-
-#cover-hover {
-  min-height: 2.6em;
-}
-
-#inv-symbol {
-  margin: 4px 0 8px;
-}
-
-#inv-conway {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-#inv-name {
-  color: #78716c;
-  font-size: 16px;
-}
-
-#inv-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-#inv-table td {
-  padding: 3px 4px;
-  vertical-align: top;
-}
-
-#inv-table td:first-child {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-#inv-table td:last-child {
-  text-align: right;
-  white-space: nowrap;
-}
-
-#inv-table tr.sum td {
-  border-top: 1px solid #d6d3d1;
-  font-weight: 700;
-}
-
-.swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 4px;
-}
-
-#inv-check {
-  color: #57534e;
 }
 
 .segmented {
@@ -689,17 +581,6 @@ footer {
   font-size: 13px;
 }
 
-/* The colour of derived elements (draw.ts COLORS.derived). */
-.derived-swatch {
-  display: inline-block;
-  width: 14px;
-  height: 3px;
-  margin-left: 4px;
-  vertical-align: middle;
-  background: #57534e;
-  border-radius: 2px;
-}
-
 /* Author and licence of an example photo, bottom left on the stage. */
 .photo-credit {
   position: absolute;
@@ -744,4 +625,29 @@ footer {
   color: white;
   font: bold 12px system-ui, sans-serif;
   pointer-events: none;
+}
+
+/* Result of the check views (Ansicht → Bild: …), on the stage. */
+.check-info {
+  position: absolute;
+  left: 12px;
+  bottom: 30px;
+  max-width: min(520px, 70%);
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  font-size: 12px;
+}
+
+.check-info[hidden],
+.group-clear[hidden] {
+  display: none;
+}
+
+.group-clear {
+  display: block;
+  margin: 6px auto 0;
+  font-size: 12px;
 }

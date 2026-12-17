@@ -1,7 +1,5 @@
 /** Rendering of image, lattice, symmetry elements and the construction onto the canvas. */
 import type { OrbifoldDomain } from "./canonical";
-import type { Construction } from "./construction";
-import type { Inventory } from "./inventory";
 import type { Point } from "./isometry";
 import type { OverlayResult } from "./overlay";
 import { labels, latticeBasis, type RotationOrder, type Scene, type SceneElement } from "./scene";
@@ -15,7 +13,6 @@ export const COLORS = {
   selected: "#f59e0b",
   hover: "#db2777",
   /** Elements that follow from the drawn ones (L8): one neutral colour, no handles, no freedom. */
-  derived: "#57534e",
   /** Marks at the elements of a contradiction (design doc 9). */
   contradiction: "#dc2626",
 };
@@ -29,26 +26,12 @@ export interface Preview {
 /** Colors of the rotation-center orbit classes (inventory rows and canvas rings). */
 export const CLASS_COLORS = ["#0891b2", "#c026d3", "#65a30d", "#ea580c", "#4f46e5", "#0d9488"];
 
-/** What to show of the construction (orbit, Dirichlet domain and its copies). */
-export interface CoverState {
-  construction: Construction;
-  /** The fundamental domain shown: the Voronoi cell of p or the canonical (orbifold) one. */
-  domain: Point[];
-  orbifold: OrbifoldDomain | null;
-  base: Point;
-  /** Show copies g(D) and orbit points g(p) with word length ≤ maxLength. */
-  maxLength: number;
-  showCopies: boolean;
-  showOrbit: boolean;
-  hovered: number | null; // element index
-}
 
 export type ImageMode = "original" | "reconstruction" | "difference";
 
 export interface DrawState {
-  cover: CoverState | null;
-  /** All symmetry elements of the group, or null to hide them. */
-  derived: Inventory | null;
+  /** The orbifold placed into the image (fit.ts), or null. */
+  orbifold: OrbifoldDomain | null;
   /** Drawn elements involved in a contradiction (marked red). */
   culprits: number[];
   /** Elements marked with the orbifold tool, and whether that tool is active (others fade). */
@@ -96,8 +79,7 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     ctx.restore();
   }
 
-  if (st.cover) drawCover(ctx, st, st.cover);
-  if (st.derived) drawDerived(ctx, st, st.derived);
+  if (st.orbifold) drawOrbifold(ctx, (w) => toScreen(st.view, w), st.orbifold);
 
   const names = labels(st.scene);
   for (const el of st.scene.elements) if (st.culprits.includes(el.id)) markContradiction(ctx, st, el);
@@ -133,82 +115,6 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     ctx.stroke();
   }
 
-}
-
-// Viridis-like sequential ramp: word length 0 (dark) → max (light).
-const RAMP = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"];
-
-export function lengthColor(length: number, maxLength: number): string {
-  const t = maxLength > 0 ? Math.min(length / maxLength, 1) : 0;
-  const x = t * (RAMP.length - 1);
-  const i = Math.min(Math.floor(x), RAMP.length - 2);
-  const mix = (a: string, b: string, f: number) => {
-    const ca = [1, 3, 5].map((k) => parseInt(a.slice(k, k + 2), 16));
-    const cb = [1, 3, 5].map((k) => parseInt(b.slice(k, k + 2), 16));
-    return `rgb(${ca.map((v, j) => Math.round(v + (cb[j] - v) * f)).join(",")})`;
-  };
-  return mix(RAMP[i], RAMP[i + 1], x - i);
-}
-
-function drawCover(ctx: CanvasRenderingContext2D, st: DrawState, cover: CoverState): void {
-  const { construction: c, maxLength } = cover;
-  const { view, width, height } = st;
-  const domain = cover.domain;
-  const domainReach = Math.max(...domain.map((v) => Math.hypot(v.x - cover.base.x, v.y - cover.base.y))) * view.scale;
-  const visible = (s: Point) =>
-    s.x > -domainReach && s.x < width + domainReach && s.y > -domainReach && s.y < height + domainReach;
-  const polygon = (i: number) => {
-    const g = c.elements[i].g;
-    ctx.beginPath();
-    domain.forEach((v, k) => {
-      const w = g.a * v.x + g.b * v.y + g.tx;
-      const z = g.c * v.x + g.d * v.y + g.ty;
-      const s = toScreen(view, { x: w, y: z });
-      if (k === 0) ctx.moveTo(s.x, s.y);
-      else ctx.lineTo(s.x, s.y);
-    });
-    ctx.closePath();
-  };
-
-  if (cover.showCopies) {
-    ctx.save();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(255,255,255,0.75)";
-    c.elements.forEach((e, i) => {
-      if (e.length > maxLength || !visible(toScreen(view, c.orbit[i]))) return;
-      polygon(i);
-      ctx.globalAlpha = 0.38;
-      ctx.fillStyle = lengthColor(e.length, c.maxLength);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.stroke();
-    });
-    ctx.restore();
-  }
-
-  // The copy under the cursor, and the domain itself.
-  if (cover.hovered !== null && cover.hovered > 0 && c.elements[cover.hovered].length <= maxLength) {
-    haloStroke(ctx, () => polygon(cover.hovered!), COLORS.hover, 2.5);
-  }
-  if (cover.orbifold) drawOrbifold(ctx, (w) => toScreen(view, w), cover.orbifold);
-  else haloStroke(ctx, () => polygon(0), "#111", 2.5);
-
-  if (cover.showOrbit) {
-    ctx.save();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = "white";
-    ctx.fillStyle = "#111";
-    c.elements.forEach((e, i) => {
-      if (i === 0 || e.length > maxLength) return;
-      const s = toScreen(view, c.orbit[i]);
-      if (!visible(s)) return;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 3, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    });
-    ctx.restore();
-  }
 }
 
 /** While drawing a₂, show the whole lattice-to-be. */
@@ -301,37 +207,6 @@ function drawLattice(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElem
   }
   ctx.stroke();
   ctx.restore();
-}
-
-/** All mirrors, glide axes and rotation centers of the generated group (thin, under the drawn ones). */
-function drawDerived(ctx: CanvasRenderingContext2D, st: DrawState, inv: Inventory): void {
-  const { view } = st;
-  const line = (a: Point, u: Point) => {
-    const s = toScreen(view, a);
-    infiniteLine(ctx, s, { x: s.x + u.x, y: s.y + u.y }, st);
-  };
-  ctx.save();
-  ctx.globalAlpha = 0.85;
-  for (const g of inv.glides) haloStroke(ctx, () => line(g.a, g.u), COLORS.derived, 1.2, [6, 5]);
-  for (const m of inv.mirrors) haloStroke(ctx, () => line(m.a, m.u), COLORS.derived, 1.4);
-  ctx.restore();
-
-  const pad = 20;
-  for (const z of inv.centers) {
-    const s = toScreen(view, z.point);
-    if (s.x < -pad || s.y < -pad || s.x > st.width + pad || s.y > st.height + pad) continue;
-    const color = CLASS_COLORS[z.classIndex % CLASS_COLORS.length];
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 12, 0, 2 * Math.PI);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "white";
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-    // The ring's colour is the orbit class (as in the inventory); the glyph is derived.
-    glyph(ctx, s, z.order as RotationOrder, COLORS.derived, 0.7);
-  }
 }
 
 /** A soft amber band under an element marked for the orbifold. */
