@@ -473,16 +473,24 @@ function analysisToMosaic(): AppMosaic | null {
   const img = image;
   if (!r || !img || !a.inventory) return null;
   const inv = a.inventory;
+  // The mosaic shows exactly the orbifold placed into the photo (not a copy or shape of its own choosing).
+  const placed = currentDomain();
+  const middle = placed ? centroidOfPolygon(placed.polygon) : a.base;
   const group: MosaicGroup = {
     label: `${inv.symbol}${inv.name ? ` (${inv.name})` : ""}`,
     symbol: inv.symbol,
     realization: r,
-    base: a.base,
+    base: middle,
     reference: scene.elements[0]?.points[0] ?? a.base,
     origin: "analyse",
+    ...(placed ? { domain: placed.orbifold } : {}),
   };
   const rect = contentRect(group);
   return rect ? withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0), rect)) : null;
+}
+
+function centroidOfPolygon(points: Point[]): Point {
+  return { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
 }
 
 /** The generation shows the current mosaic (pure output, L6); rebuilt when the mosaic changes. */

@@ -480,12 +480,29 @@ export function fittedGenerators(t: Template, T: Affine): Generator[] {
   return t.realization.generators.map((g) => ({ name: g.name, g: compose(T, compose(g.g, Ti)) }));
 }
 
-/** The template's orbifold polygon carried into the image. */
+/**
+ * The template's orbifold carried into the image. A reflecting T reverses the
+ * polygon's direction; it is turned back (canonical domains run counter-
+ * clockwise), the edges renumbered and their arrows reversed with it.
+ */
 export function fittedDomain(t: Template, T: Affine): OrbifoldDomain {
+  const polygon = t.domain.polygon.map((p) => applyA(T, p));
+  const singular = t.domain.singular.map((s) => ({ ...s, point: applyA(T, s.point) }));
+  if (T.a * T.d - T.b * T.c > 0) return { polygon, edges: t.domain.edges, singular };
+  const n = polygon.length;
+  // New vertex j is old vertex (n − j) mod n; new edge j is old edge n − 1 − j, traversed backwards.
+  const edge = (i: number) => n - 1 - i;
   return {
-    polygon: t.domain.polygon.map((p) => applyA(T, p)),
-    edges: t.domain.edges,
-    singular: t.domain.singular.map((s) => ({ ...s, point: applyA(T, s.point) })),
+    polygon: polygon.map((_, j) => polygon[(n - j) % n]),
+    edges: t.domain.edges.map((_, j) => {
+      const e = t.domain.edges[edge(j)];
+      return {
+        ...e,
+        ...(e.partner !== undefined ? { partner: edge(e.partner) } : {}),
+        ...(e.forward !== undefined ? { forward: !e.forward } : {}),
+      };
+    }),
+    singular,
   };
 }
 

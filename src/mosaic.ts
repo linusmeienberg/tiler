@@ -11,6 +11,7 @@
  * states, not copied. This module has no DOM dependency; turning pictures into
  * data URLs and back is left to the caller (see mosaicio.ts).
  */
+import type { OrbifoldDomain } from "./canonical";
 import type { Stroke } from "./cell";
 import { DEFAULT_PARAMS, findGroup, GROUPS, realize, type LatticeParams, type Realization } from "./groups";
 import { translation, type Isometry, type Point } from "./isometry";
@@ -34,6 +35,8 @@ export interface MosaicGroup {
   reference: Point;
   /** Where the group came from. */
   origin: "table" | "analyse" | "generate" | "file";
+  /** A fixed orbifold (e.g. the one placed into the photo); otherwise the canonical one is built. */
+  domain?: OrbifoldDomain;
 }
 
 /** A picture in pattern coordinates: its pixels cover `rect`. */
@@ -179,6 +182,7 @@ export interface GroupData {
   base: Point;
   reference: Point;
   origin?: MosaicGroup["origin"];
+  domain?: OrbifoldDomain;
 }
 
 export function groupToData(g: MosaicGroup): GroupData {
@@ -192,6 +196,7 @@ export function groupToData(g: MosaicGroup): GroupData {
     base: g.base,
     reference: g.reference,
     origin: g.origin,
+    ...(g.domain ? { domain: g.domain } : {}),
   };
 }
 
@@ -209,6 +214,7 @@ export function groupFromData(data: unknown): MosaicGroup {
     base: g.base,
     reference: g.reference,
     origin: (["table", "analyse", "generate", "file"] as const).find((o) => o === g.origin) ?? "file",
+    ...(isDomain(g.domain) ? { domain: g.domain } : {}),
   };
 }
 
@@ -267,6 +273,13 @@ const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFin
 const isPoint = (p: unknown): p is Point => !!p && isNum((p as Point).x) && isNum((p as Point).y);
 const isRect = (r: unknown): r is Rect =>
   !!r && isNum((r as Rect).x) && isNum((r as Rect).y) && isNum((r as Rect).w) && isNum((r as Rect).h);
+const isDomain = (d: unknown): d is OrbifoldDomain =>
+  !!d &&
+  Array.isArray((d as OrbifoldDomain).polygon) &&
+  (d as OrbifoldDomain).polygon.every(isPoint) &&
+  Array.isArray((d as OrbifoldDomain).edges) &&
+  (d as OrbifoldDomain).edges.length === (d as OrbifoldDomain).polygon.length &&
+  Array.isArray((d as OrbifoldDomain).singular);
 const isIsometry = (g: unknown): g is Isometry =>
   !!g && (["a", "b", "c", "d", "tx", "ty"] as const).every((k) => isNum((g as Isometry)[k]));
 

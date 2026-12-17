@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyA, fitTemplate, fittedGenerators, incompatibility, templateOf, uniqueAssignments } from "../src/fit";
+import { applyA, fitTemplate, fittedDomain, fittedGenerators, incompatibility, templateOf, uniqueAssignments } from "../src/fit";
 import { GROUPS } from "../src/groups";
 import { kind, type Isometry, type Point } from "../src/isometry";
 import type { SceneElement } from "../src/scene";
@@ -75,5 +75,25 @@ describe("placing the orbifold by assigned elements", () => {
     const mirrors = t.features.filter((f) => f.kind === "mirror");
     const a = uniqueAssignments(t, els, {});
     expect(Boolean(a[1])).toBe(mirrors.length === 1);
+  });
+
+  it("the placed orbifold keeps its direction and gluing under a reflection", () => {
+    const area = (P: Point[]) => P.reduce((s, p, i) => s + p.x * P[(i + 1) % P.length].y - P[(i + 1) % P.length].x * p.y, 0);
+    const flip: Isometry = { a: 0.5, b: 0, c: 0, d: -0.5, tx: 300, ty: 300 };
+    for (const g of GROUPS) {
+      const t = templateOf(g.conway)!;
+      const d = fittedDomain(t, flip);
+      expect(Math.sign(area(d.polygon))).toBe(Math.sign(area(t.domain.polygon)));
+      d.edges.forEach((e, i) => {
+        if (e.partner === undefined) return;
+        expect(d.edges[e.partner].partner).toBe(i);
+        // Glued edges have equal length.
+        const len = (k: number) => Math.hypot(d.polygon[(k + 1) % d.polygon.length].x - d.polygon[k].x, d.polygon[(k + 1) % d.polygon.length].y - d.polygon[k].y);
+        expect(len(e.partner)).toBeCloseTo(len(i), 6);
+      });
+      // Mirror edges are still mirror edges of the group: their kind and position match the carried template.
+      const mirrors = d.edges.filter((e) => e.kind === "mirror").length;
+      expect(mirrors).toBe(t.domain.edges.filter((e) => e.kind === "mirror").length);
+    }
   });
 });
