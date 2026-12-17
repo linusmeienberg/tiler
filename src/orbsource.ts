@@ -156,6 +156,11 @@ function keyOf(o: object | null): string {
  * fundamental domain with its painting and marks, cut to its shape. Fits
  * `width` × `height` CSS pixels; null while the mosaic has no group.
  */
+/** The mosaic's orbifold, the one the panel, the 3D view and the generation all show. */
+export function orbifoldOf(m: AppMosaic): OrbifoldDomain | null {
+  return (m.group && groupData(m.group)?.orbifold) ?? null;
+}
+
 export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanvasElement | null {
   const source = sourceFor(m);
   const d = m.group && groupData(m.group);
