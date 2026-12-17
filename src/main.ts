@@ -721,6 +721,7 @@ function render(): void {
   const empty = mode === "analyse" && !image;
   $("#empty-start").hidden = !empty;
   $("#side-analyse").hidden = mode !== "analyse" || empty;
+  $("#photo-credit").classList.toggle("off", mode !== "analyse" || empty);
   if (mode !== "analyse") renderContradiction(null);
   if (mode === "orbifold") {
     renderOrbifold();
@@ -950,10 +951,13 @@ function fitView(): void {
 }
 
 /** Load a photo into the analysis. */
-function loadImage(url: string): void {
+function loadImage(url: string, credit: string | null = null): void {
   const img = new Image();
   img.onload = () => {
     showMessage(null);
+    // Example photos name their author and licence on the stage.
+    $("#photo-credit").textContent = credit ?? "";
+    $("#photo-credit").hidden = !credit;
     image = img;
     fitView();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
@@ -1208,9 +1212,17 @@ function openPhoto(): void {
   $<HTMLInputElement>("#file").click();
 }
 
-function loadExample(): void {
+/** Example photos (free licences, see public/beispiele/NACHWEIS.md) and the drawn test pattern. */
+const EXAMPLES = [
+  { label: "Alhambra: Alicatado mit Stern", file: "beispiele/alhambra-alicatado.jpg", credit: "Foto: Patrick.charpiat, CC BY 3.0, Wikimedia Commons" },
+  { label: "Alhambra: Dreiecksmuster", file: "beispiele/alhambra-p3.jpg", credit: "Foto: Dmharvey, CC BY-SA 3.0, Wikimedia Commons" },
+  { label: "Alhambra: Flechtband an der Wand", file: "beispiele/alhambra-wand.jpg", credit: "Foto: michael clarke stuff, CC BY-SA 2.0, Wikimedia Commons (verkleinert)" },
+  { label: "Testmuster (gezeichnet)", file: "beispiel.svg", credit: null },
+];
+
+function loadExample(example = EXAMPLES[0]): void {
   if (mode !== "analyse") setMode("analyse");
-  loadImage(import.meta.env.BASE_URL + "beispiel.svg");
+  loadImage(import.meta.env.BASE_URL + example.file, example.credit);
 }
 
 async function exportTiling(): Promise<void> {
@@ -1227,9 +1239,10 @@ async function exportTiling(): Promise<void> {
 }
 
 const README = "https://github.com/linusmeienberg/tiler#readme";
+const CREDITS = "https://github.com/linusmeienberg/tiler/blob/main/public/beispiele/NACHWEIS.md";
 
 $("#start-photo").addEventListener("click", openPhoto);
-$("#start-example").addEventListener("click", loadExample);
+$("#start-example").addEventListener("click", () => loadExample());
 $("#message-close").addEventListener("click", () => showMessage(null));
 
 createMenubar($("#menubar"), [
@@ -1262,7 +1275,9 @@ createMenubar($("#menubar"), [
   {
     label: "Beispiele",
     items: [
-      { label: "Fliesenmuster zum Analysieren", hint: "Ein Testmuster mit der Symmetrie *442 in die Analyse laden", action: loadExample },
+      ...EXAMPLES.map((e) => ({ label: e.label, hint: e.credit ? `In die Analyse laden – ${e.credit}` : "Ein gezeichnetes Testmuster mit der Symmetrie *442 in die Analyse laden", action: () => loadExample(e) })),
+      SEPARATOR,
+      { label: "Bildnachweise", hint: "Urheber und Lizenzen der Beispielfotos (öffnet GitHub)", action: () => window.open(CREDITS, "_blank", "noopener") },
     ],
   },
   {

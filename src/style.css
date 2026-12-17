@@ -699,3 +699,22 @@ footer {
   background: #57534e;
   border-radius: 2px;
 }
+
+/* Author and licence of an example photo, bottom left on the stage. */
+.photo-credit {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.8);
+  color: #57534e;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.photo-credit[hidden],
+.photo-credit.off {
+  display: none;
+}
