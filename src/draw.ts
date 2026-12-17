@@ -14,6 +14,10 @@ export const COLORS = {
   glide: "#059669",
   selected: "#f59e0b",
   hover: "#db2777",
+  /** Elements that follow from the drawn ones (L8): one neutral colour, no handles, no freedom. */
+  derived: "#57534e",
+  /** Marks at the elements of a contradiction (design doc 9). */
+  contradiction: "#dc2626",
 };
 
 export interface Preview {
@@ -45,6 +49,8 @@ export interface DrawState {
   cover: CoverState | null;
   /** All symmetry elements of the group, or null to hide them. */
   derived: Inventory | null;
+  /** Drawn elements involved in a contradiction (marked red). */
+  culprits: number[];
   /** Replaces the plain image in the overlay check. */
   overlay: { mode: ImageMode; result: OverlayResult } | null;
   view: View;
@@ -89,6 +95,7 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   if (st.derived) drawDerived(ctx, st, st.derived);
 
   const names = labels(st.scene);
+  for (const el of st.scene.elements) if (st.culprits.includes(el.id)) markContradiction(ctx, st, el);
   const sorted = [...st.scene.elements].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
   for (const el of sorted) {
     const selected = el.id === st.selectedId;
@@ -292,8 +299,8 @@ function drawDerived(ctx: CanvasRenderingContext2D, st: DrawState, inv: Inventor
   };
   ctx.save();
   ctx.globalAlpha = 0.85;
-  for (const g of inv.glides) haloStroke(ctx, () => line(g.a, g.u), COLORS.glide, 1.2, [6, 5]);
-  for (const m of inv.mirrors) haloStroke(ctx, () => line(m.a, m.u), COLORS.mirror, 1.2);
+  for (const g of inv.glides) haloStroke(ctx, () => line(g.a, g.u), COLORS.derived, 1.2, [6, 5]);
+  for (const m of inv.mirrors) haloStroke(ctx, () => line(m.a, m.u), COLORS.derived, 1.4);
   ctx.restore();
 
   const pad = 20;
@@ -309,8 +316,42 @@ function drawDerived(ctx: CanvasRenderingContext2D, st: DrawState, inv: Inventor
     ctx.lineWidth = 3;
     ctx.strokeStyle = color;
     ctx.stroke();
-    glyph(ctx, s, z.order as RotationOrder, color, 0.7);
+    // The ring's colour is the orbit class (as in the inventory); the glyph is derived.
+    glyph(ctx, s, z.order as RotationOrder, COLORS.derived, 0.7);
   }
+}
+
+/** A wide translucent red band under a drawn element, plus an exclamation mark at its label. */
+function markContradiction(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+  const s = el.points.map((p) => toScreen(st.view, p));
+  ctx.save();
+  ctx.strokeStyle = COLORS.contradiction;
+  ctx.globalAlpha = 0.3;
+  ctx.lineWidth = 12;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 16, 0, 2 * Math.PI);
+  else if (el.kind === "lattice") for (const q of s.slice(1)) {
+    ctx.moveTo(s[0].x, s[0].y);
+    ctx.lineTo(q.x, q.y);
+  }
+  else infiniteLine(ctx, s[0], s[1], st);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  const at = el.kind === "rotation" ? { x: s[0].x - 16, y: s[0].y + 16 } : { x: s[s.length - 1].x + 14, y: s[s.length - 1].y + 14 };
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, 8, 0, 2 * Math.PI);
+  ctx.fillStyle = COLORS.contradiction;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "white";
+  ctx.stroke();
+  ctx.fillStyle = "white";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("!", at.x, at.y + 0.5);
+  ctx.restore();
 }
 
 // --- primitives (all in screen coordinates) -------------------------------------------
