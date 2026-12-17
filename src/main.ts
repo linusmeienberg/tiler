@@ -11,7 +11,7 @@ import { canonicalDomain, type CanonicalResult, type OrbifoldDomain } from "./ca
 import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
 import { findGroup } from "./groups";
-import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
+import { contentRect, orbifoldOf, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import { TRAITS } from "./possible";
@@ -501,7 +501,11 @@ function syncGeneration(): void {
   const fresh = generated === null || generated.group !== m.group;
   generated = m;
   const shot = snapshot(m);
-  gen.show(shot && m.group ? { realization: m.group.realization, label: m.group.label, symbol: m.group.symbol, base: m.group.base, ...shot } : null);
+  gen.show(
+    shot && m.group
+      ? { realization: m.group.realization, label: m.group.label, symbol: m.group.symbol, base: m.group.base, orbifold: orbifoldOf(m), ...shot }
+      : null,
+  );
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
 }
 
