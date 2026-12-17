@@ -43,7 +43,9 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 ![Analyse: drei Spiegel ergeben *442](docs/analyse.jpg)
 
 1. Im Modus **Analyse** ein Foto laden (»Foto öffnen …« oder Datei
-   hineinziehen). »Beispiel laden« lädt ein Testmuster.
+   hineinziehen). »Beispiel laden« und das Menü **Beispiele** laden Fotos von
+   Fliesenmosaiken der Alhambra (Bildnachweise in
+   [public/beispiele/NACHWEIS.md](public/beispiele/NACHWEIS.md)).
 2. Symmetrieelemente einzeichnen, die man im Bild sieht. Meist genügen zwei
    oder drei:
    - **Spiegelachse** (Taste S): entlang einer Linie ziehen, an der das Muster
@@ -62,9 +64,10 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
    (Gitter, Drehzentrum, Spiegel) mitten ins Bild, und man zieht sie auf das
    Muster. Das ersetzt die eingezeichneten Elemente; ⌘Z holt sie zurück.
 3. Rechts unter **Inventur** erscheint die Symmetriegruppe, z. B. **\*442
-   (p4m)**. Haken bei »Alle Symmetrieelemente der Gruppe« zeigt alle Spiegel
-   und Drehpunkte, die daraus folgen. Passen die Elemente nicht zusammen, warnt
-   tiler sofort.
+   (p4m)**. Haken bei »Abgeleitete Elemente zeigen« zeigt grau alle Spiegel
+   und Drehpunkte, die daraus folgen. Solange noch etwas fehlt, sagt die
+   Mosaik-Anzeige, was. Passen die Elemente nicht zusammen, erscheint ein roter
+   Hinweis im Bild, und die betroffenen Elemente sind rot markiert.
 4. Sobald die Gruppe feststeht, zeigt tiler den Fundamentalbereich, also das
    Stück, aus dem das Muster entsteht, und seine Kopien. Der Regler
    »Wortlänge« baut sie Schritt für Schritt auf. Gruppe und Bildausschnitt
@@ -293,3 +296,7 @@ Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 weitergeben und verändern ist für nicht-kommerzielle Zwecke erlaubt, mit
 Namensnennung (»tiler« von Linus Meienberg, mit Link auf dieses Repository).
 Volltext in [LICENSE](LICENSE).
+
+Ausgenommen sind die Beispielfotos in `public/beispiele/`: Sie stehen unter
+ihren eigenen freien Lizenzen (CC BY bzw. CC BY-SA), siehe
+[NACHWEIS.md](public/beispiele/NACHWEIS.md).
