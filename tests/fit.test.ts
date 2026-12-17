@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { applyA, fitTemplate, fittedGenerators, incompatibility, templateOf, uniqueAssignments } from "../src/fit";
+import { GROUPS } from "../src/groups";
+import { kind, type Isometry, type Point } from "../src/isometry";
+import type { SceneElement } from "../src/scene";
+
+/** A transformation of the group's family (template → image). */
+function sample(lattice: string): Isometry {
+  const th = 0.7;
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  if (lattice === "oblique") return { a: 1.3, b: 0.4, c: -0.2, d: 0.9, tx: 400, ty: 300 };
+  // T = (D R)⁻¹ form is awkward to sample; take S = D R and invert numerically below.
+  const [sx, sy] = lattice === "rect" || lattice === "centered" ? [0.8, 1.25] : [0.8, 0.8];
+  const S = { a: sx * c, b: -sx * s, c: sy * s, d: sy * c, tx: -50, ty: 20 };
+  const det = S.a * S.d - S.b * S.c;
+  const a = S.d / det, b = -S.b / det, cc = -S.c / det, d = S.a / det;
+  return { a, b, c: cc, d, tx: -(a * S.tx + b * S.ty), ty: -(cc * S.tx + d * S.ty) };
+}
+
+describe("placing the orbifold by assigned elements", () => {
+  for (const g of GROUPS) {
+    it(`${g.conway}: all features assigned → the template is found again`, () => {
+      const t = templateOf(g.conway)!;
+      expect(t).not.toBeNull();
+      const T0 = sample(g.lattice);
+      const els: SceneElement[] = [];
+      const assigned: Record<number, string> = {};
+      t.features.forEach((f, i) => {
+        const id = i + 1;
+        if (f.kind === "center") els.push({ id, kind: "rotation", order: f.order as 2 | 3 | 4 | 6, points: [applyA(T0, f.points[0])] });
+        else if (f.kind === "mirror" || f.kind === "glide") els.push({ id, kind: f.kind, points: f.points.map((p) => applyA(T0, p)) });
+        else {
+          const o: Point = applyA(T0, { x: 0, y: 0 });
+          const w = (v: Point) => ({ x: T0.a * v.x + T0.b * v.y + o.x, y: T0.c * v.x + T0.d * v.y + o.y });
+          els.push({ id, kind: "lattice", points: [o, w(t.t1), w(t.t2)] });
+        }
+        assigned[id] = f.id;
+      });
+      const r = fitTemplate(t, els, assigned);
+      expect(r.status).toBe("fitted");
+      if (r.status !== "fitted") return;
+      expect(r.deviation).toBeLessThan(1e-6);
+      // The carried generators are isometries.
+      for (const gen of fittedGenerators(t, r.T)) {
+        expect(Math.abs(gen.g.a * gen.g.d - gen.g.b * gen.g.c)).toBeCloseTo(1, 6);
+        expect(kind(gen.g)).not.toBe("identity");
+      }
+    });
+  }
+
+  it("*442 with one mirror only: says which features are still needed", () => {
+    const t = templateOf("*442")!;
+    const mirror = t.features.find((f) => f.kind === "mirror")!;
+    const els: SceneElement[] = [{ id: 1, kind: "mirror", points: mirror.points }];
+    const r = fitTemplate(t, els, { 1: mirror.id });
+    expect(r.status).toBe("underdetermined");
+    if (r.status === "underdetermined") expect(r.missing.length).toBeGreaterThan(0);
+  });
+
+  it("narrowing by identity: a 3-center excludes the square groups, a mirror the ones without", () => {
+    const r: SceneElement = { id: 1, kind: "rotation", points: [{ x: 0, y: 0 }], order: 3 };
+    expect(incompatibility("442", [r])).not.toBeNull();
+    expect(incompatibility("*333", [r])).toBeNull();
+    const m: SceneElement = { id: 2, kind: "mirror", points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] };
+    expect(incompatibility("333", [m])).not.toBeNull();
+    expect(incompatibility("3*3", [r, m])).toBeNull();
+    const ok = GROUPS.filter((g) => incompatibility(g.conway, [m]) === null).map((g) => g.conway);
+    expect(ok).toHaveLength(10);
+  });
+
+  it("an element of a unique identity is assigned without asking", () => {
+    const t = templateOf("4*2")!;
+    const els: SceneElement[] = [{ id: 1, kind: "mirror", points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }];
+    const mirrors = t.features.filter((f) => f.kind === "mirror");
+    const a = uniqueAssignments(t, els, {});
+    expect(Boolean(a[1])).toBe(mirrors.length === 1);
+  });
+});

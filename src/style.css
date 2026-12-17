@@ -718,3 +718,30 @@ footer {
 .photo-credit.off {
   display: none;
 }
+
+/* The chosen group's orbifold in the mosaic panel; its labels are dragged onto the image. */
+.orbifold-template {
+  margin-top: 8px;
+}
+
+.orbifold-template[hidden] {
+  display: none;
+}
+
+#template-canvas {
+  display: block;
+  margin: 0 auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 100;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: #292524;
+  color: white;
+  font: bold 12px system-ui, sans-serif;
+  pointer-events: none;
+}
