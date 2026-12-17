@@ -39,7 +39,8 @@ function groupData(g: MosaicGroup): GroupData | null {
   const c = construct(g.realization.generators, g.base, { radius: 6 * cell });
   const inv = inventory(c, g.base);
   if (!c.translations || !inv) return null;
-  const r = canonicalDomain(c, inv, g.base, g.reference);
+  // A fixed orbifold (placed into the photo) is shown as it is; otherwise the canonical one.
+  const r = g.domain ? { domain: g.domain } : canonicalDomain(c, inv, g.base, g.reference);
   const orbifold = "error" in r ? null : r.domain;
   const { t1, t2 } = c.translations;
   groupCache = {
