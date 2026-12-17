@@ -108,5 +108,6 @@ export const ICONS = {
   mirror: `<path d="M10 2v16" stroke="currentColor" stroke-width="2"/><path d="M3 10h4M5 8l-2 2 2 2M17 10h-4M15 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
   glide: `<path d="M10 2v16" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><path d="M4 6h3M5.5 4.5l1.5 1.5-1.5 1.5M16 14h-3M14.5 12.5l-1.5 1.5 1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
   point: `<circle cx="10" cy="10" r="3" fill="currentColor"/><path d="M10 2v4M10 14v4M2 10h4M14 10h4" stroke="currentColor" stroke-width="1.4"/>`,
+  orbifold: `<path d="M2 2h16v16H2z" fill="currentColor" opacity="0.35"/><path d="M5 15L10 5l5 10z" fill="white" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>`,
   brush: `<path d="M13.5 3.5l3 3-7 7-3-3z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 10.5c-2 0-3 1.5-3 3.5 0 1-1 2-1.5 2.5 3 .5 6-1 6-3.5" fill="currentColor"/>`,
 };

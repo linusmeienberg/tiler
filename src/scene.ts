@@ -27,6 +27,18 @@ export interface Scene {
   nextId: number;
   /** Start point p for orbit and Dirichlet domain. */
   base?: Point | null;
+  /** Ids of the elements marked with the orbifold tool (fit.ts). */
+  orbifold?: number[];
+  /** The group chosen for them (Conway symbol), if the user picked one. */
+  group?: string;
+  /** Element id → feature id of the group's orbifold (drag and drop). */
+  assign?: Record<number, string>;
+}
+
+/** The elements marked with the orbifold tool. */
+export function markedElements(scene: Scene): SceneElement[] {
+  const marked = new Set(scene.orbifold ?? []);
+  return scene.elements.filter((e) => marked.has(e.id));
 }
 
 export interface HandleRef {
@@ -46,6 +58,8 @@ export function addElement(scene: Scene, element: Omit<SceneElement, "id">): Sce
 
 export function removeElement(scene: Scene, id: number): void {
   scene.elements = scene.elements.filter((e) => e.id !== id);
+  if (scene.orbifold) scene.orbifold = scene.orbifold.filter((x) => x !== id);
+  if (scene.assign) delete scene.assign[id];
 }
 
 export function findLattice(scene: Scene): SceneElement | undefined {

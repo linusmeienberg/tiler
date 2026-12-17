@@ -51,6 +51,11 @@ export interface DrawState {
   derived: Inventory | null;
   /** Drawn elements involved in a contradiction (marked red). */
   culprits: number[];
+  /** Elements marked with the orbifold tool, and whether that tool is active (others fade). */
+  marked: Set<number>;
+  marking: boolean;
+  /** Element id → the orbifold feature assigned to it (shown as a tag). */
+  tags: Map<number, string>;
   /** Replaces the plain image in the overlay check. */
   overlay: { mode: ImageMode; result: OverlayResult } | null;
   view: View;
@@ -99,7 +104,15 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   const sorted = [...st.scene.elements].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
   for (const el of sorted) {
     const selected = el.id === st.selectedId;
+    const marked = st.marked.has(el.id);
+    ctx.globalAlpha = st.marking && !marked ? 0.4 : 1;
+    if (marked) markedGlow(ctx, st, el);
     drawElement(ctx, st, el, selected ? COLORS.selected : COLORS[el.kind], names.get(el.id) ?? "", selected);
+  }
+  ctx.globalAlpha = 1;
+  for (const el of st.scene.elements) {
+    const tag = st.tags.get(el.id);
+    if (tag) featureTag(ctx, toScreen(view, el.points[0]), tag);
   }
 
   ctx.globalAlpha = 0.6;
@@ -319,6 +332,44 @@ function drawDerived(ctx: CanvasRenderingContext2D, st: DrawState, inv: Inventor
     // The ring's colour is the orbit class (as in the inventory); the glyph is derived.
     glyph(ctx, s, z.order as RotationOrder, COLORS.derived, 0.7);
   }
+}
+
+/** A soft amber band under an element marked for the orbifold. */
+function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+  const s = el.points.map((p) => toScreen(st.view, p));
+  ctx.save();
+  ctx.strokeStyle = "#f59e0b";
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 14, 0, 2 * Math.PI);
+  else if (el.kind === "lattice")
+    for (const q of s.slice(1)) {
+      ctx.moveTo(s[0].x, s[0].y);
+      ctx.lineTo(q.x, q.y);
+    }
+  else infiniteLine(ctx, s[0], s[1], st);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The label of the orbifold feature assigned to an element, in a dark pill below-left of it. */
+function featureTag(ctx: CanvasRenderingContext2D, at: Point, text: string): void {
+  ctx.save();
+  ctx.font = "bold 12px system-ui, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  const x = at.x - 14 - w / 2;
+  const y = at.y + 16;
+  ctx.fillStyle = "#15803d";
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - 9, w, 18, 9);
+  ctx.fill();
+  ctx.fillStyle = "white";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
 }
 
 /** A wide translucent red band under a drawn element, plus an exclamation mark at its label. */

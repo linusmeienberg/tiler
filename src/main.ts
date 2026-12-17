@@ -4,7 +4,7 @@ import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import { construct, nearestOrbitIndex, type Construction } from "./construction";
-import { CLASS_COLORS, COLORS, draw, type CoverState, type ImageMode, type Preview } from "./draw";
+import { CLASS_COLORS, COLORS, draw, drawOrbifold, type CoverState, type ImageMode, type Preview } from "./draw";
 import { inventory, type Inventory } from "./inventory";
 import type { Point } from "./isometry";
 import { canonicalDomain, copyContaining, type CanonicalResult, type OrbifoldDomain } from "./canonical";
@@ -14,8 +14,20 @@ import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
 import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
-import { drawnTraits, exclusion, TRAITS, type DrawnTraits } from "./possible";
-import { templateFor } from "./template";
+import { TRAITS } from "./possible";
+import {
+  corrected,
+  fittedDomain,
+  fittedGenerators,
+  fitTemplate,
+  incompatibility,
+  matches,
+  templateOf,
+  uniqueAssignments,
+  type Feature,
+  type FitResult,
+  type Template,
+} from "./fit";
 import { assess, type AnalysisState } from "./feedback";
 import {
   addElement,
@@ -34,6 +46,7 @@ import {
   type HandleRef,
   type RotationOrder,
   type Scene,
+  markedElements,
 } from "./scene";
 import { fitRect, toWorld, zoomAt, type View } from "./view";
 import * as gen from "./generate";
@@ -56,7 +69,7 @@ type Mode = "analyse" | "orbifold" | "generate";
 const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
-type Tool = "select" | "lattice" | "rotation" | "mirror" | "glide";
+type Tool = "select" | "lattice" | "rotation" | "mirror" | "glide" | "orbifold";
 
 const SNAP_PX = 12;
 const HIT_PX = 8;
@@ -140,6 +153,7 @@ function undo(): void {
 }
 
 function changed(): void {
+  applyFit();
   saveScene();
   renderList();
   syncMosaicFromAnalysis();
@@ -203,11 +217,13 @@ const HELPER_POINTS = [
  * image change.
  */
 function analysis(): Analysis {
-  const generators = toGenerators(scene);
+  // The group is the fitted template's (branch "einpassen"): drawn elements need not fit together.
+  const f = fitState();
+  const generators = f.result?.status === "fitted" && f.template ? fittedGenerators(f.template, f.result.T) : [];
   // Keep elements whose copies can reach the image (or a default area without one).
   const w = image?.naturalWidth ?? 1000;
   const h = image?.naturalHeight ?? 1000;
-  const key = JSON.stringify([scene.elements, w, h]);
+  const key = JSON.stringify([generators.map((g) => g.g), w, h]);
   if (key === cached.key) return cached;
   const candidates = HELPER_POINTS.map(([fx, fy]) => ({ x: fx * w, y: fy * h }));
   if (generators.length === 0) return (cached = { key, construction: null, inventory: null, base: candidates[0], radius: 0 });
@@ -237,6 +253,11 @@ let canonicalCache: { key: string; result: CanonicalResult | null } = { key: "",
  * centre; null until the drawn elements give a symmetry group (design doc 4.6).
  */
 function currentDomain(): ShownDomain | null {
+  const f = fitState();
+  if (f.result?.status === "fitted" && f.template) {
+    const d = fittedDomain(f.template, f.result.T);
+    return { polygon: d.polygon, orbifold: d };
+  }
   const a = analysis();
   const c = a.construction;
   if (!c || !a.inventory) return null;
@@ -245,6 +266,108 @@ function currentDomain(): ShownDomain | null {
   if (canonicalCache.key !== a.key) canonicalCache = { key: a.key, result: canonicalDomain(c, a.inventory, a.base, reference) };
   const r = canonicalCache.result!;
   return "error" in r ? null : { polygon: r.domain.polygon, orbifold: r.domain };
+}
+
+// --- placing the orbifold (fit.ts): marked elements, group, assignments -------------
+
+interface FitState {
+  /** Groups that have elements of the identity of every marked one. */
+  candidates: string[];
+  /** The group: chosen by the user, or the only candidate left. */
+  group: string | null;
+  /** Why the chosen group does not fit the marked elements. */
+  reason: string | null;
+  template: Template | null;
+  /** Element id → feature id, including those that need no choice. */
+  assigned: Record<number, string>;
+  result: FitResult | null;
+}
+let fitCache: { key: string; state: FitState } | null = null;
+
+function fitState(): FitState {
+  const marked = markedElements(scene);
+  const key = JSON.stringify([marked, scene.group, scene.assign]);
+  if (fitCache?.key === key) return fitCache.state;
+  const candidates = TRAITS.map((t) => t.conway).filter((c) => incompatibility(c, marked) === null);
+  const group = scene.group ?? (marked.length && candidates.length === 1 ? candidates[0] : null);
+  const reason = group ? incompatibility(group, marked) : null;
+  const template = group ? templateOf(group) : null;
+  let assigned: Record<number, string> = {};
+  if (template) {
+    for (const [id, fid] of Object.entries(scene.assign ?? {})) {
+      const el = marked.find((e) => e.id === Number(id));
+      const f = template.features.find((x) => x.id === fid);
+      if (el && f && matches(el, f)) assigned[el.id] = fid;
+    }
+    assigned = uniqueAssignments(template, marked, assigned);
+  }
+  const result = template && marked.length && !reason ? fitTemplate(template, marked, assigned) : null;
+  const state = { candidates, group, reason, template, assigned, result };
+  fitCache = { key, state };
+  return state;
+}
+
+/** Once the orbifold is placed, the marked elements are moved onto it (design: the correction replaces their position). */
+function applyFit(): void {
+  const f = fitState();
+  if (f.result?.status !== "fitted" || !f.template || f.result.deviation < 1e-7) return;
+  for (const el of markedElements(scene)) {
+    const feature = f.template.features.find((x) => x.id === f.assigned[el.id]);
+    if (feature) el.points = corrected(f.template, f.result.T, el, feature);
+  }
+}
+
+/** Element id → label of the orbifold feature assigned to it. */
+function featureTags(): Map<number, string> {
+  const f = fitState();
+  const out = new Map<number, string>();
+  for (const [id, fid] of Object.entries(f.assigned)) {
+    const feature = f.template?.features.find((x) => x.id === fid);
+    if (feature) out.set(Number(id), feature.label);
+  }
+  return out;
+}
+
+/** Mark an element for the orbifold, or unmark it. */
+function toggleMarked(id: number): void {
+  checkpoint();
+  const marked = scene.orbifold ?? [];
+  scene.orbifold = marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id];
+  if (scene.assign && !scene.orbifold.includes(id)) delete scene.assign[id];
+  changed();
+}
+
+/** Assign a feature of the orbifold to an element (dropped onto it); null: take the feature's assignment back. */
+function assignFeature(f: Feature, id: number | null): void {
+  const t = fitState().template;
+  if (!t) return;
+  const el = id === null ? null : scene.elements.find((e) => e.id === id);
+  if (el && !matches(el, f)) {
+    $("#template-info").textContent = `${f.label} ist ${featureName(f)} – das passt nicht zu ${labels(scene).get(el.id) ?? "diesem Element"}.`;
+    return;
+  }
+  checkpoint();
+  const assign = { ...fitState().assigned, ...(scene.assign ?? {}) };
+  for (const k of Object.keys(assign)) if (assign[Number(k)] === f.id) delete assign[Number(k)];
+  if (el) {
+    assign[el.id] = f.id;
+    if (!(scene.orbifold ?? []).includes(el.id)) scene.orbifold = [...(scene.orbifold ?? []), el.id];
+  }
+  scene.assign = assign;
+  changed();
+}
+
+function featureName(f: Feature): string {
+  switch (f.kind) {
+    case "center":
+      return f.corner ? `eine Spiegelecke mit ${f.order}-Zentrum` : `ein ${f.order}-Zentrum`;
+    case "mirror":
+      return "eine Spiegelkante";
+    case "glide":
+      return "eine Gleitachse";
+    case "lattice":
+      return "das Gitter";
+  }
 }
 
 /** The construction of the drawn group (null without elements). */
@@ -562,30 +685,21 @@ function buildGroupGrid(): void {
   }
 }
 
-let traitsCache: { key: string; traits: DrawnTraits } | null = null;
-
-/** What the drawn elements show (cached per analysis). */
-function drawnGroupTraits(): DrawnTraits {
-  const a = analysis();
-  if (traitsCache?.key !== a.key) traitsCache = { key: a.key, traits: drawnTraits(a.construction?.elements.map((e) => e.g) ?? []) };
-  return traitsCache.traits;
-}
-
-/** Highlight the current group; in the analysis, fade the groups the drawn elements exclude. */
+/** Highlight the current group; in the analysis, fade the groups the marked elements exclude (by identity). */
 function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
-  const current = inAnalysis ? (analysis().inventory?.symbol ?? null) : (mosaic.current.group?.symbol ?? null);
-  const traits = inAnalysis ? drawnGroupTraits() : null;
+  const current = inAnalysis ? fitState().group : (mosaic.current.group?.symbol ?? null);
+  const marked = inAnalysis ? markedElements(scene) : [];
   for (const t of TRAITS) {
     const b = groupButtons.get(t.conway)!;
-    const reason = traits ? exclusion(t, traits) : null;
+    const reason = inAnalysis ? incompatibility(t.conway, marked) : null;
     b.classList.toggle("current", t.conway === current);
     b.classList.toggle("excluded", reason !== null);
     b.disabled = inAnalysis && !image;
     b.title = b.disabled
-      ? `${b.dataset.label}: erst ein Foto öffnen, dann setzt ein Klick die Elemente der Gruppe ins Bild`
-      : `${b.dataset.label}${t.conway === current ? " – die eingezeichnete Gruppe" : ""}${reason ? ` – ausgeschlossen: ${reason}` : ""}\n` +
-        (inAnalysis ? "Klick: ihre Elemente ins Bild setzen (ersetzt die eingezeichneten; ⌘Z nimmt es zurück)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
+      ? `${b.dataset.label}: erst ein Foto öffnen`
+      : `${b.dataset.label}${t.conway === current ? " – die gewählte Gruppe" : ""}${reason ? ` – passt nicht zu den markierten Elementen: ${reason}` : ""}\n` +
+        (inAnalysis ? "Klick: diese Gruppe wählen, um ihren Orbifold ins Bild zu legen (noch einmal: Wahl aufheben)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
   }
 }
 
@@ -597,13 +711,10 @@ function renderGroupGrid(): void {
 function chooseGroup(conway: string): void {
   if (mode === "analyse") {
     if (!image) return;
-    const middle = toWorld(view, { x: size.width / 2, y: size.height / 2 });
-    const extent = Math.min(size.width, size.height) / view.scale;
     checkpoint();
-    scene.elements = [];
-    selectedId = null;
-    for (const e of templateFor(conway, middle, extent / 3.5)) addElement(scene, e);
-    setTool("select");
+    scene.group = scene.group === conway ? undefined : conway;
+    scene.assign = {};
+    setTool("orbifold");
     changed();
     return;
   }
@@ -612,11 +723,134 @@ function chooseGroup(conway: string): void {
   requestRender();
 }
 
+// --- the chosen group's orbifold, to drag its elements onto the image ---------------
+
+const TEMPLATE_W = 236;
+const TEMPLATE_H = 160;
+/** Where each feature sits on the template canvas (CSS pixels), for picking it up. */
+let templateHits: { f: Feature; x: number; y: number }[] = [];
+let shownTemplate = "";
+
+function renderTemplate(): void {
+  const f = fitState();
+  const box = $("#orbifold-template");
+  const t = mode === "analyse" && image ? f.template : null;
+  box.hidden = !t;
+  if (!t) return;
+  const names = labels(scene);
+  const holder = new Map(Object.entries(f.assigned).map(([id, fid]) => [fid, names.get(Number(id)) ?? "?"]));
+  const key = JSON.stringify([t.conway, [...holder]]);
+  if (key !== shownTemplate) {
+    shownTemplate = key;
+    drawTemplate(t, holder);
+  }
+  $("#template-info").textContent =
+    f.result?.status === "fitted"
+      ? `Eingepasst: ${t.conway} liegt im Bild, die markierten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
+      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel bzw. Gleitachsen, »Gitter« auf das Gitter.";
+}
+
+function drawTemplate(t: Template, holder: Map<string, string>): void {
+  const canvas = $<HTMLCanvasElement>("#template-canvas");
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = TEMPLATE_W * dpr;
+  canvas.height = TEMPLATE_H * dpr;
+  canvas.style.width = `${TEMPLATE_W}px`;
+  canvas.style.height = `${TEMPLATE_H}px`;
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, TEMPLATE_W, TEMPLATE_H);
+  const P = t.domain.polygon;
+  const xs = P.map((v) => v.x);
+  const ys = P.map((v) => v.y);
+  const pad = 30;
+  const k = Math.min((TEMPLATE_W - 2 * pad) / (Math.max(...xs) - Math.min(...xs)), (TEMPLATE_H - 2 * pad - 18) / (Math.max(...ys) - Math.min(...ys)));
+  const ox = (TEMPLATE_W - k * (Math.max(...xs) + Math.min(...xs))) / 2;
+  const oy = (TEMPLATE_H - 18 - k * (Math.max(...ys) + Math.min(...ys))) / 2;
+  const S = (p: Point) => ({ x: ox + k * p.x, y: oy + k * p.y });
+  ctx.fillStyle = "#fafaf9";
+  ctx.beginPath();
+  P.forEach((v, i) => (i ? ctx.lineTo(S(v).x, S(v).y) : ctx.moveTo(S(v).x, S(v).y)));
+  ctx.closePath();
+  ctx.fill();
+  drawOrbifold(ctx, S, t.domain);
+  const c = S({ x: xs.reduce((a, b) => a + b, 0) / xs.length, y: ys.reduce((a, b) => a + b, 0) / ys.length });
+  templateHits = [];
+  const chip = (f: Feature, at: Point, held: string | undefined) => {
+    const text = held ? `${f.label} → ${held}` : f.label;
+    ctx.font = "bold 12px system-ui, sans-serif";
+    const w = ctx.measureText(text).width + 12;
+    ctx.fillStyle = held ? "#15803d" : "#292524";
+    ctx.beginPath();
+    ctx.roundRect(at.x - w / 2, at.y - 9, w, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, at.x, at.y + 0.5);
+    templateHits.push({ f, x: at.x, y: at.y });
+  };
+  for (const f of t.features) {
+    if (f.kind === "lattice") {
+      chip(f, { x: TEMPLATE_W / 2, y: TEMPLATE_H - 11 }, holder.get(f.id));
+      continue;
+    }
+    // Centers just outside their vertex, edges just outside their middle.
+    const p = f.kind === "center" ? S(f.points[0]) : S({ x: (f.points[0].x + f.points[1].x) / 2, y: (f.points[0].y + f.points[1].y) / 2 });
+    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+    chip(f, { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 }, holder.get(f.id));
+  }
+}
+
+/** Drag and drop: a feature picked up on the template canvas, dropped onto an element in the image. */
+let carried: { f: Feature; ghost: HTMLElement } | null = null;
+
+$("#template-canvas").addEventListener("pointerdown", (e) => {
+  const r = (e.target as HTMLElement).getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  let best: (typeof templateHits)[number] | null = null;
+  for (const h of templateHits) if (Math.hypot(h.x - x, h.y - y) < 16 && (!best || Math.hypot(h.x - x, h.y - y) < Math.hypot(best.x - x, best.y - y))) best = h;
+  if (!best) return;
+  e.preventDefault();
+  const ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: best.f.label });
+  document.body.append(ghost);
+  carried = { f: best.f, ghost };
+  moveGhost(e);
+});
+
+function moveGhost(e: PointerEvent): void {
+  if (!carried) return;
+  carried.ghost.style.left = `${e.clientX + 8}px`;
+  carried.ghost.style.top = `${e.clientY + 8}px`;
+}
+
+window.addEventListener("pointermove", (e) => {
+  if (!carried) return;
+  moveGhost(e);
+  // Show which element it would go to.
+  const r = canvas.getBoundingClientRect();
+  pointer = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
+  requestRender();
+});
+
+window.addEventListener("pointerup", (e) => {
+  if (!carried) return;
+  const { f, ghost } = carried;
+  carried = null;
+  ghost.remove();
+  const r = canvas.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  const w = toWorld(view, { x: e.clientX - r.left, y: e.clientY - r.top });
+  assignFeature(f, hitElement(scene, w, (2 * HIT_PX) / view.scale));
+});
+
 /** The mosaic panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the mosaic changes. */
 let shownMosaic: AppMosaic | null = null;
 let shownState = "";
 function renderMosaicPanel(): void {
   renderGroupGrid();
+  renderTemplate();
   const m = mosaic.current;
   const pending = analysisPending();
   if (m !== shownMosaic) {
@@ -650,15 +884,26 @@ function renderMosaicPanel(): void {
 /** In the analysis with a photo: what is still missing before the mosaic follows (null: nothing). */
 function analysisPending(): string | null {
   if (mode !== "analyse" || !image) return null;
-  const st = analysisState();
-  switch (st.kind) {
-    case "empty":
-      return "Noch keine Elemente eingezeichnet: Elemente einzeichnen oder eine Gruppe in der Tabelle wählen.";
-    case "incomplete":
-      return `${st.text} ${st.next}`;
-    case "contradiction":
-      return "Die Elemente passen nicht zusammen – siehe Bild.";
-    case "complete":
+  const f = fitState();
+  const names = labels(scene);
+  const marked = markedElements(scene);
+  if (scene.elements.length === 0) return "Noch keine Elemente eingezeichnet: Symmetrieelemente einzeichnen, dann mit dem Orbifold-Werkzeug (O) markieren.";
+  if (!f.group) {
+    return marked.length === 0
+      ? "Mit dem Orbifold-Werkzeug (O) die Elemente markieren, die den Orbifold bestimmen – oder eine Gruppe in der Tabelle wählen."
+      : `Noch ${f.candidates.length} Gruppen möglich: eine in der Tabelle wählen oder weitere Elemente markieren.`;
+  }
+  if (f.reason) return `${f.group} passt nicht zu den markierten Elementen: ${f.reason}.`;
+  const r = f.result;
+  if (!r) return `${f.group} gewählt: die Elemente, die den Orbifold bestimmen, mit dem Orbifold-Werkzeug (O) markieren.`;
+  switch (r.status) {
+    case "unassigned":
+      return `Zuordnen: für ${r.elements.map((id) => names.get(id) ?? "?").join(", ")} das passende Element des Orbifolds (unten) auf das Element im Bild ziehen.`;
+    case "underdetermined":
+      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => `${x.label} (${featureName(x)})`).join(", ")} – einzeichnen, markieren und zuordnen.`;
+    case "failed":
+      return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
+    case "fitted":
       return null;
   }
 }
@@ -786,6 +1031,9 @@ function render(): void {
     cover,
     derived: showDerived ? a.inventory : null,
     culprits: contradiction?.culprits ?? [],
+    marked: new Set(scene.orbifold ?? []),
+    marking: tool === "orbifold",
+    tags: featureTags(),
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
   renderContradiction(image ? contradiction : null);
@@ -802,6 +1050,7 @@ function renderStatus(): void {
     rotation: `Klicken setzt ein Drehzentrum der Ordnung ${order} (Tasten 2/3/4/6 wechseln)`,
     mirror: "Entlang der Spiegelachse ziehen",
     glide: "Entlang der Gleitachse ziehen – die Länge ist der Gleitvektor (meist ½ Gittertranslation)",
+    orbifold: "Elemente anklicken, um sie für den Orbifold zu markieren (noch einmal: Markierung aufheben) · Elemente des Orbifolds aus der Mosaik-Leiste auf sie ziehen",
   };
   let coords = "";
   if (pointer) {
@@ -830,7 +1079,7 @@ function renderList(): void {
       name.textContent = names.get(el.id) ?? "";
       const desc = document.createElement("span");
       desc.className = "desc";
-      desc.textContent = describe(el);
+      desc.textContent = describe(el) + ((scene.orbifold ?? []).includes(el.id) ? " · markiert" : "");
       const del = document.createElement("button");
       del.textContent = "×";
       del.title = "Löschen";
@@ -999,6 +1248,12 @@ canvas.addEventListener("pointerdown", (e) => {
         drag = { type: "pan", start: s, startView: view };
       }
       renderList();
+      break;
+    }
+    case "orbifold": {
+      const hitId = hitElement(scene, w, HIT_PX / view.scale);
+      if (hitId !== null) toggleMarked(hitId);
+      else drag = { type: "pan", start: s, startView: view };
       break;
     }
     case "rotation": {
@@ -1357,6 +1612,14 @@ analysisTools = createToolList(
     },
     { id: "mirror", label: "Spiegelachse", icon: ICONS.mirror, key: "S", hint: "entlang einer Linie ziehen, an der das Muster gespiegelt ist", unavailable: NEEDS_PHOTO },
     { id: "glide", label: "Gleitachse", icon: ICONS.glide, key: "G", hint: "entlang der Achse ziehen; die Länge ist die Verschiebung", unavailable: NEEDS_PHOTO },
+    {
+      id: "orbifold",
+      label: "Orbifold",
+      icon: ICONS.orbifold,
+      key: "O",
+      hint: "eingezeichnete Elemente markieren, die den Orbifold bestimmen; die Tabelle zeigt, welche Gruppen dazu passen",
+      unavailable: () => NEEDS_PHOTO() ?? (scene.elements.length ? null : "Erst Symmetrieelemente einzeichnen, dann die markieren, die den Orbifold bestimmen."),
+    },
   ],
   () => (tool === "select" ? null : tool),
   (id) => setTool((id ?? "select") as Tool),
