@@ -21,11 +21,12 @@
 import type { OrbifoldDomain } from "./canonical";
 import type { Generator } from "./group";
 import { DEFAULT_PARAMS, findGroup, realize, type LatticeKind, type Realization } from "./groups";
-import { compose, type Isometry, type Point } from "./isometry";
+import { apply, compose, kind, type Isometry, type Point } from "./isometry";
+import { construct } from "./construction";
 import type { SceneElement } from "./scene";
 import { buildTiling } from "./tiling";
 
-export type FeatureKind = "center" | "mirror" | "glide" | "lattice";
+export type FeatureKind = "center" | "mirror" | "glide" | "translation";
 
 export interface Feature {
   id: string;
@@ -35,8 +36,15 @@ export interface Feature {
   /** center: rotation order and whether it is a mirror corner. */
   order?: number;
   corner?: boolean;
-  /** center: its position; mirror/glide: two points of the line (the edge). */
+  /**
+   * center: its position. mirror: the edge. glide: a point on the axis and that
+   * point moved by the glide vector. translation: a point and its image.
+   */
   points: Point[];
+  /** glide: length of its glide vector (half the shortest translation along the axis). */
+  glide?: number;
+  /** mirror: its edge; glide, translation: the pair of edges it glues (indices into the polygon). */
+  edges?: number[];
 }
 
 export interface Template {
@@ -71,17 +79,97 @@ export function templateOf(conway: string): Template | null {
       if (!s || s.order < 2) continue;
       features.push({ id: `v${corner}`, label: String.fromCharCode(65 + corner++), kind: "center", order: s.order, corner: s.corner, points: [v] });
     }
+    // The group's elements near the domain, to find the one gluing each pair of edges.
+    const { t1, t2 } = tiling.translations;
+    const cell = Math.hypot(t1.x, t1.y) + Math.hypot(t2.x, t2.y);
+    const elements = construct(realization.generators, tiling.base, { radius: 3 * cell }).elements.map((x) => x.g);
+    const mid = (k: number) => {
+      const a = d.polygon[k];
+      const b = d.polygon[(k + 1) % n];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
+    const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6 * cell;
+    /** The element mapping edge j onto edge i (as point sets). */
+    const gluing = (i: number, j: number): Isometry | undefined => {
+      const [a, b] = [d.polygon[i], d.polygon[(i + 1) % n]];
+      const [c, e] = [d.polygon[j], d.polygon[(j + 1) % n]];
+      return elements.find((g) => {
+        const gc = apply(g, c);
+        const ge = apply(g, e);
+        return (near(gc, a) && near(ge, b)) || (near(gc, b) && near(ge, a));
+      });
+    };
     d.edges.forEach((e, i) => {
       const a = d.polygon[i];
       const b = d.polygon[(i + 1) % n];
-      if (e.kind === "mirror") features.push({ id: `e${i}`, label: String.fromCharCode(97 + edge++), kind: "mirror", points: [a, b] });
-      else if (e.kind === "glued" && e.via === "glide") features.push({ id: `e${i}`, label: String.fromCharCode(97 + edge++), kind: "glide", points: [a, b] });
+      if (e.kind === "mirror") {
+        features.push({ id: `e${i}`, label: String.fromCharCode(97 + edge++), kind: "mirror", points: [a, b], edges: [i] });
+        return;
+      }
+      if (e.kind !== "glued" || e.partner === undefined || e.partner < i) return; // one feature per pair
+      const j = e.partner;
+      const g = gluing(i, j);
+      if (!g) return;
+      const k = kind(g);
+      if (e.via === "translation" && k === "translation") {
+        // A "wonder": two equivalent points without any other symmetry between them.
+        features.push({ id: `e${i}`, label: String.fromCharCode(97 + edge++), kind: "translation", points: [mid(j), apply(g, mid(j))], edges: [i, j] });
+      } else if (e.via === "glide" && k === "glide") {
+        // The glide's axis (not necessarily an edge: 22x), through the middle between the two edges.
+        const phi = Math.atan2(g.c, g.a) / 2;
+        const u = { x: Math.cos(phi), y: Math.sin(phi) };
+        const m = mid(j);
+        const gm = apply(g, m);
+        const on = { x: (m.x + gm.x) / 2, y: (m.y + gm.y) / 2 };
+        const length = glideLength(on, { x: on.x + u.x, y: on.y + u.y }, t1, t2);
+        features.push({
+          id: `e${i}`,
+          label: String.fromCharCode(97 + edge++),
+          kind: "glide",
+          points: [on, { x: on.x + length * u.x, y: on.y + length * u.y }],
+          glide: length,
+          edges: [i, j],
+        });
+      }
     });
-    features.push({ id: "lattice", label: "Gitter", kind: "lattice", points: [] });
     t = { conway, lattice: group.lattice, realization, domain: d, t1: tiling.translations.t1, t2: tiling.translations.t2, features };
   }
   cache.set(conway, t);
   return t;
+}
+
+/**
+ * The glide vector along the axis through a and b: half the shortest lattice
+ * translation parallel to it (the glide's translation is defined up to those).
+ */
+function glideLength(a: Point, b: Point, t1: Point, t2: Point): number {
+  const u = { x: b.x - a.x, y: b.y - a.y };
+  const lu = Math.hypot(u.x, u.y);
+  let best = Infinity;
+  for (let m = -4; m <= 4; m++)
+    for (let n = -4; n <= 4; n++) {
+      const v = { x: m * t1.x + n * t2.x, y: m * t1.y + n * t2.y };
+      const lv = Math.hypot(v.x, v.y);
+      if (lv > 1e-9 && Math.abs(u.x * v.y - u.y * v.x) < 1e-6 * lu * lv) best = Math.min(best, lv);
+    }
+  return best / 2;
+}
+
+/** Unit vector along a template edge, and its normal. */
+function axis(f: Feature): { u: Point; n: Point } {
+  const [a, b] = f.points;
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  return { u: { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, n: { x: -(b.y - a.y) / l, y: (b.x - a.x) / l } };
+}
+
+/** The vector of a glide or translation feature (template coordinates). */
+function vectorOf(f: Feature): Point {
+  return { x: f.points[1].x - f.points[0].x, y: f.points[1].y - f.points[0].y };
+}
+
+/** The vector drawn with a glide or translation element: from its first point to its second. */
+function drawnGlide(el: SceneElement): Point {
+  return { x: el.points[1].x - el.points[0].x, y: el.points[1].y - el.points[0].y };
 }
 
 // --- 1. narrowing by identity -------------------------------------------------------
@@ -122,8 +210,8 @@ export function matches(el: SceneElement, f: Feature): boolean {
       return el.kind === "mirror";
     case "glide":
       return el.kind === "glide";
-    case "lattice":
-      return el.kind === "lattice" && el.points.length >= 3;
+    case "translation":
+      return el.kind === "translation";
   }
 }
 
@@ -199,21 +287,31 @@ const linear = (m: Affine, v: Point): Point => ({ x: m.a * v.x + m.b * v.y, y: m
 /** Linear rows (coefficients over the unknowns u, right-hand side) for one pair, given how S acts. */
 type RowsFn = (p: Point) => { x: number[]; y: number[] };
 
-function latticeVectors(el: SceneElement): Point[] {
-  const [o, p, q] = el.points;
-  return [
-    { x: p.x - o.x, y: p.y - o.y },
-    { x: q.x - o.x, y: q.y - o.y },
-  ];
-}
-
 /**
  * Least squares for S(x) = L(x) + b with L linear in the unknowns: `pointRows(p)`
  * gives the coefficients of S(p).x and S(p).y; `vectorRows(v)` those of L(v).
  */
-function solve(pairs: Pair[], t: Template, pointRows: RowsFn, vectorRows: RowsFn, k: number): { u: number[]; residual: number } | null {
+function solve(
+  pairs: Pair[],
+  t: Template,
+  pointRows: RowsFn,
+  vectorRows: RowsFn,
+  k: number,
+  /**
+   * Which way round a drawn glide or translation vector goes: roughly S(v)
+   * (the direction it points to), or, where that is not known (affine), one
+   * sign per glide/translation in order.
+   */
+  sense: ((v: Point) => Point) | number[],
+): { u: number[]; residual: number } | null {
   const A: number[][] = [];
   const rhs: number[] = [];
+  let vectors = 0;
+  const signOf = (v: Point, along: Point): number => {
+    if (Array.isArray(sense)) return sense[vectors++] ?? 1;
+    const d = sense(v);
+    return along.x * d.x + along.y * d.y >= 0 ? 1 : -1;
+  };
   for (const { feature: f, el } of pairs) {
     if (f.kind === "center") {
       const r = pointRows(el.points[0]);
@@ -228,16 +326,23 @@ function solve(pairs: Pair[], t: Template, pointRows: RowsFn, vectorRows: RowsFn
         A.push(r.x.map((c, i) => n.x * c + n.y * r.y[i]));
         rhs.push(n.x * a.x + n.y * a.y);
       }
-    } else {
-      const [v1, v2] = latticeVectors(el);
-      for (const [v, w] of [
-        [v1, t.t1],
-        [v2, t.t2],
-      ] as const) {
+      // A glide's drawn length is its glide vector: along the axis it is the template's.
+      if (f.kind === "glide" && f.glide) {
+        const { u } = axis(f);
+        const v = drawnGlide(el);
         const r = vectorRows(v);
-        A.push(r.x, r.y);
-        rhs.push(w.x, w.y);
+        const sign = signOf(v, u);
+        A.push(r.x.map((c, i) => u.x * c + u.y * r.y[i]));
+        rhs.push(sign * f.glide);
       }
+    } else {
+      // A translation: the drawn vector is the one gluing the pair of edges (either way round).
+      const v = drawnGlide(el);
+      const w = vectorOf(f);
+      const sign = signOf(v, w);
+      const r = vectorRows(v);
+      A.push(r.x, r.y);
+      rhs.push(sign * w.x, sign * w.y);
     }
   }
   // Shifts that do not change the group: put the template's middle where the drawn elements are.
@@ -299,7 +404,7 @@ function rotationFit(pairs: Pair[], t: Template, theta: number, flip: boolean, s
     const q = rot(v);
     return stretch ? { x: [q.x, 0, 0, 0], y: [0, q.y, 0, 0] } : { x: [q.x, 0, 0], y: [q.y, 0, 0] };
   };
-  const r = solve(pairs, t, pointRows, vectorRows, stretch ? 4 : 3);
+  const r = solve(pairs, t, pointRows, vectorRows, stretch ? 4 : 3, rot);
   if (!r) return null;
   const [sx, sy, bx, by] = stretch ? r.u : [r.u[0], r.u[0], r.u[1], r.u[2]];
   if (sx <= 0 || sy <= 0) return null;
@@ -307,16 +412,24 @@ function rotationFit(pairs: Pair[], t: Template, theta: number, flip: boolean, s
 }
 
 function affineFit(pairs: Pair[], t: Template): { S: Affine; residual: number } | null {
-  const r = solve(
-    pairs,
-    t,
-    (p) => ({ x: [p.x, p.y, 0, 0, 1, 0], y: [0, 0, p.x, p.y, 0, 1] }),
-    (v) => ({ x: [v.x, v.y, 0, 0, 0, 0], y: [0, 0, v.x, v.y, 0, 0] }),
-    6,
-  );
-  if (!r) return null;
-  const [a, b, c, d, tx, ty] = r.u;
-  return { S: { a, b, c, d, tx, ty }, residual: r.residual };
+  // Which way round each drawn vector goes is not known beforehand: try all.
+  const k = pairs.filter((p) => (p.feature.kind === "glide" && p.feature.glide) || p.feature.kind === "translation").length;
+  let best: { S: Affine; residual: number } | null = null;
+  for (let mask = 0; mask < 1 << k; mask++) {
+    const signs = Array.from({ length: k }, (_, i) => (mask >> i) & 1 ? -1 : 1);
+    const r = solve(
+      pairs,
+      t,
+      (p) => ({ x: [p.x, p.y, 0, 0, 1, 0], y: [0, 0, p.x, p.y, 0, 1] }),
+      (v) => ({ x: [v.x, v.y, 0, 0, 0, 0], y: [0, 0, v.x, v.y, 0, 0] }),
+      6,
+      signs,
+    );
+    if (!r) continue;
+    const [a, b, c, d, tx, ty] = r.u;
+    if (!best || r.residual < best.residual - 1e-9) best = { S: { a, b, c, d, tx, ty }, residual: r.residual };
+  }
+  return best;
 }
 
 /**
@@ -352,11 +465,15 @@ function rank(t: Template, features: Feature[]): number {
           const p = applyA(S, q2);
           out.push(n.x * (p.x - a.x) + n.y * (p.y - a.y));
         }
-      } else {
-        for (const v of [t.t1, t.t2]) {
-          const w = linear(S, v);
-          out.push(w.x - v.x, w.y - v.y);
+        if (f.kind === "glide" && f.glide) {
+          const { u } = axis(f);
+          const w = linear(S, { x: f.glide * u.x, y: f.glide * u.y });
+          out.push(u.x * w.x + u.y * w.y - f.glide);
         }
+      } else {
+        const v = vectorOf(f);
+        const w = linear(S, v);
+        out.push(w.x - v.x, w.y - v.y);
       }
     }
     const middle = centroid(t.domain.polygon);
@@ -477,16 +594,25 @@ export function corrected(t: Template, T: Affine, el: SceneElement, f: Feature):
     const b = applyA(T, f.points[1]);
     const l = Math.hypot(b.x - a.x, b.y - a.y);
     const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
-    return el.points.map((p) => {
+    const onAxis = (p: Point) => {
       const s = (p.x - a.x) * u.x + (p.y - a.y) * u.y;
       return { x: a.x + s * u.x, y: a.y + s * u.y };
-    });
+    };
+    if (f.kind === "mirror" || !f.glide) return el.points.map(onAxis);
+    // A glide: its start on the axis, its length the fitted glide vector, in the drawn direction.
+    const start = onAxis(el.points[0]);
+    const v = drawnGlide(el);
+    const tu = axis(f).u;
+    const w = linear(T, { x: f.glide * tu.x, y: f.glide * tu.y });
+    const sign = v.x * w.x + v.y * w.y >= 0 ? 1 : -1;
+    return [start, { x: start.x + sign * w.x, y: start.y + sign * w.y }, ...el.points.slice(2)];
   }
-  // Lattice: translations have no place of their own – the drawn origin stays, the vectors are corrected.
-  const origin = el.points[0];
-  const w1 = linear(T, t.t1);
-  const w2 = linear(T, t.t2);
-  return [origin, { x: origin.x + w1.x, y: origin.y + w1.y }, { x: origin.x + w2.x, y: origin.y + w2.y }];
+  // A translation has no place of its own: the drawn start stays, the vector is corrected.
+  const start = el.points[0];
+  const v = drawnGlide(el);
+  const w = linear(T, vectorOf(f));
+  const sign = v.x * w.x + v.y * w.y >= 0 ? 1 : -1;
+  return [start, { x: start.x + sign * w.x, y: start.y + sign * w.y }];
 }
 
 /** The template's generators carried into the image: T g T⁻¹. */

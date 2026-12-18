@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyA, fitTemplate, fittedDomain, fittedGenerators, incompatibility, templateOf, uniqueAssignments } from "../src/fit";
 import { GROUPS } from "../src/groups";
+import { buildTiling } from "../src/tiling";
 import { kind, type Isometry, type Point } from "../src/isometry";
 import type { SceneElement } from "../src/scene";
 
@@ -29,12 +30,7 @@ describe("placing the orbifold by assigned elements", () => {
       t.features.forEach((f, i) => {
         const id = i + 1;
         if (f.kind === "center") els.push({ id, kind: "rotation", order: f.order as 2 | 3 | 4 | 6, points: [applyA(T0, f.points[0])] });
-        else if (f.kind === "mirror" || f.kind === "glide") els.push({ id, kind: f.kind, points: f.points.map((p) => applyA(T0, p)) });
-        else {
-          const o: Point = applyA(T0, { x: 0, y: 0 });
-          const w = (v: Point) => ({ x: T0.a * v.x + T0.b * v.y + o.x, y: T0.c * v.x + T0.d * v.y + o.y });
-          els.push({ id, kind: "lattice", points: [o, w(t.t1), w(t.t2)] });
-        }
+        else els.push({ id, kind: f.kind, points: f.points.map((p) => applyA(T0, p)) });
         assigned[id] = f.id;
       });
       const r = fitTemplate(t, els, assigned);
@@ -114,5 +110,36 @@ describe("placing the orbifold by assigned elements", () => {
     // The 2-center on the far side of the 6-center: no triangle has these three corners.
     const bad = fitTemplate(t, els({ x: 181.6, y: 440.56 }, { x: 172.83, y: 470.92 }), assigned);
     expect(bad.status).toBe("contradiction");
+  });
+
+  it("no lattice: glides with their glide vector, and translations (wonders) fix what corners and mirrors leave open", () => {
+    const fit = (conway: string, use: (k: string) => boolean) => {
+      const t = templateOf(conway)!;
+      const fs = t.features.filter((f) => use(f.kind));
+      const els: SceneElement[] = fs.map((f, i) => ({ id: i + 1, kind: f.kind === "center" ? "rotation" : f.kind, order: f.order as 2, points: f.points }));
+      return fitTemplate(t, els, Object.fromEntries(fs.map((f, i) => [i + 1, f.id])));
+    };
+    for (const g of GROUPS) expect(templateOf(g.conway)!.features.map((f) => f.kind)).not.toContain("lattice");
+    // xx, *x: the glide vector gives the length along the axes.
+    expect(fit("xx", (k) => k === "glide").status).toBe("fitted");
+    expect(fit("*x", (k) => k === "glide" || k === "mirror").status).toBe("fitted");
+    // **: nothing along the mirrors but the translation gluing the strip.
+    const pm = fit("**", (k) => k === "mirror");
+    expect(pm.status).toBe("underdetermined");
+    if (pm.status === "underdetermined") expect(pm.missing.map((f) => f.kind)).toEqual(["translation"]);
+    expect(fit("**", () => true).status).toBe("fitted");
+    // o: two wonders.
+    expect(templateOf("o")!.features.map((f) => f.kind)).toEqual(["translation", "translation"]);
+    expect(fit("o", () => true).status).toBe("fitted");
+  });
+
+  it("22x: the glide features lie on the group's glide axes, not on the glued edges", () => {
+    const t = templateOf("22x")!;
+    const inv = buildTiling(t.realization, { x: 0.1234, y: 0.2345 }, "orbifold")!.inventory!;
+    for (const f of t.features.filter((x) => x.kind === "glide")) {
+      const [a, b] = f.points;
+      expect(inv.glides.some((l) => [a, b].every((p) => Math.abs((p.x - l.a.x) * l.u.y - (p.y - l.a.y) * l.u.x) < 1e-6))).toBe(true);
+      expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(f.glide!, 6);
+    }
   });
 });

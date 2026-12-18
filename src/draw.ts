@@ -10,6 +10,7 @@ export const COLORS = {
   rotation: "#dc2626",
   mirror: "#2563eb",
   glide: "#059669",
+  translation: "#7c3aed",
   selected: "#f59e0b",
   hover: "#db2777",
   /** Elements that follow from the drawn ones (L8): one neutral colour, no handles, no freedom. */
@@ -18,7 +19,7 @@ export const COLORS = {
 };
 
 export interface Preview {
-  kind: "lattice" | "mirror" | "glide";
+  kind: "lattice" | "mirror" | "glide" | "translation";
   from: Point;
   to: Point;
 }
@@ -53,7 +54,7 @@ export interface DrawState {
   snapIndicator: Point | null;
 }
 
-const KIND_ORDER = { lattice: 0, mirror: 1, glide: 2, rotation: 3 };
+const KIND_ORDER = { lattice: 0, mirror: 1, glide: 2, translation: 3, rotation: 4 };
 
 export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   const { view, width, height, dpr } = st;
@@ -157,6 +158,11 @@ function drawElement(
       arrow(ctx, s[0], s[1], color, 2.5);
       label(ctx, name, s[1], color);
       break;
+    case "translation":
+      // A "wonder": an arrow from a point to an equivalent one.
+      arrow(ctx, s[0], s[1], color, 2.5);
+      label(ctx, name, s[1], color);
+      break;
     case "rotation":
       glyph(ctx, s[0], el.order ?? 2, color);
       label(ctx, name, s[0], color);
@@ -219,7 +225,7 @@ function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneEleme
   ctx.lineCap = "round";
   ctx.beginPath();
   if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 14, 0, 2 * Math.PI);
-  else if (el.kind === "lattice")
+  else if (el.kind === "lattice" || el.kind === "translation")
     for (const q of s.slice(1)) {
       ctx.moveTo(s[0].x, s[0].y);
       ctx.lineTo(q.x, q.y);
@@ -257,7 +263,7 @@ function markContradiction(ctx: CanvasRenderingContext2D, st: DrawState, el: Sce
   ctx.lineCap = "round";
   ctx.beginPath();
   if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 16, 0, 2 * Math.PI);
-  else if (el.kind === "lattice") for (const q of s.slice(1)) {
+  else if (el.kind === "lattice" || el.kind === "translation") for (const q of s.slice(1)) {
     ctx.moveTo(s[0].x, s[0].y);
     ctx.lineTo(q.x, q.y);
   }

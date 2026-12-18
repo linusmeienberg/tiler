@@ -103,6 +103,7 @@ export function createToolList(
 
 /** Icons for the tools, drawn with currentColor. */
 export const ICONS = {
+  translation: `<circle cx="4" cy="15" r="2" fill="currentColor"/><path d="M5.5 13.5L15 4M15 4h-5M15 4v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
   lattice: `<path d="M3 7h14M3 13h14M7 3v14M13 3v14" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
   rotation: `<path d="M10 2.5l7.5 7.5-7.5 7.5-7.5-7.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/>`,
   mirror: `<path d="M10 2v16" stroke="currentColor" stroke-width="2"/><path d="M3 10h4M5 8l-2 2 2 2M17 10h-4M15 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
