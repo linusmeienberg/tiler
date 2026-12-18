@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ornamentgruppen.json";
 import { construct } from "../src/construction";
-import { applyA, fitTemplate, fittedGenerators, templateOf } from "../src/fit";
+import { applyA, fitTemplate, fittedGenerators, templateOf, templateTranslations } from "../src/fit";
 import { findGroup } from "../src/groups";
 import { inventory } from "../src/inventory";
 import type { Point } from "../src/isometry";
@@ -45,7 +45,7 @@ describe("the 17 patterns of the example sheet", () => {
       const P = t.domain.polygon.map((p) => applyA(r.T, p));
       const base = { x: P.reduce((s, p) => s + p.x, 0) / P.length, y: P.reduce((s, p) => s + p.y, 0) / P.length };
       const len = (v: Point) => Math.hypot(r.T.a * v.x + r.T.b * v.y, r.T.c * v.x + r.T.d * v.y);
-      const construction = construct(gens, base, { radius: 6 * (len(t.t1) + len(t.t2)) });
+      const construction = construct(gens, base, { radius: 6 * (len(templateTranslations(t).t1) + len(templateTranslations(t).t2)) });
       expect(construction.elements.length).toBeLessThan(20_000);
       expect(inventory(construction, base)?.symbol).toBe(c.conway);
       expect(realizationFromConstruction(construction)).not.toBeNull();

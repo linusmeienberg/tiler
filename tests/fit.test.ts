@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyA, fitTemplate, fittedDomain, fittedGenerators, incompatibility, templateOf, uniqueAssignments } from "../src/fit";
 import { GROUPS } from "../src/groups";
-import { buildTiling } from "../src/tiling";
+import { elementsIn } from "../src/groups/patch";
 import { kind, type Isometry, type Point } from "../src/isometry";
 import type { SceneElement } from "../src/scene";
 
@@ -135,7 +135,7 @@ describe("placing the orbifold by assigned elements", () => {
 
   it("22x: the glide features lie on the group's glide axes, not on the glued edges", () => {
     const t = templateOf("22x")!;
-    const inv = buildTiling(t.realization, { x: 0.1234, y: 0.2345 }, "orbifold")!.inventory!;
+    const inv = elementsIn(t.patch, { x0: -400, y0: -400, x1: 400, y1: 400 });
     for (const f of t.features.filter((x) => x.kind === "glide")) {
       const [a, b] = f.points;
       expect(inv.glides.some((l) => [a, b].every((p) => Math.abs((p.x - l.a.x) * l.u.y - (p.y - l.a.y) * l.u.x) < 1e-6))).toBe(true);

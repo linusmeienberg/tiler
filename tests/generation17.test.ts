@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ornamentgruppen.json";
 import { construct } from "../src/construction";
-import { applyA, fitTemplate, fittedDomain, fittedGenerators, templateOf } from "../src/fit";
+import { applyA, fitTemplate, fittedDomain, fittedGenerators, templateOf, templateTranslations } from "../src/fit";
 import { apply, type Point } from "../src/isometry";
 import { movedGroup, type MosaicGroup } from "../src/mosaic";
 import type { SceneElement } from "../src/scene";
@@ -29,7 +29,7 @@ function analysed(c: Case, shift: Point = { x: 0, y: 0 }): { group: MosaicGroup;
   const P = domain.polygon;
   const middle = { x: P.reduce((s, p) => s + p.x, 0) / P.length, y: P.reduce((s, p) => s + p.y, 0) / P.length };
   const len = (v: Point) => Math.hypot(r.T.a * v.x + r.T.b * v.y, r.T.c * v.x + r.T.d * v.y);
-  const construction = construct(fittedGenerators(t, r.T), middle, { radius: 6 * (len(t.t1) + len(t.t2)) });
+  const construction = construct(fittedGenerators(t, r.T), middle, { radius: 6 * (len(templateTranslations(t).t1) + len(templateTranslations(t).t2)) });
   const realization = realizationFromConstruction(construction)!;
   const group: MosaicGroup = {
     label: c.conway,

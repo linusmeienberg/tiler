@@ -18,19 +18,18 @@
  *
  * No DOM.
  */
-import type { OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain, OrbifoldEdge, OrbifoldVertex } from "./canonical";
 import type { Generator } from "./group";
-import { DEFAULT_PARAMS, findGroup, realize, type LatticeKind, type Realization } from "./groups";
-import { apply, compose, kind, type Isometry, type Point } from "./isometry";
-import { construct } from "./construction";
+import { elementsIn, gluing, sizeOf, transformed, translations, vertexCycles, type Patch } from "./groups/patch";
+import { groupOf, type GroupEntry } from "./groups/table";
+import type { Isometry, Point } from "./isometry";
 import type { SceneElement } from "./scene";
-import { buildTiling } from "./tiling";
 
 export type FeatureKind = "center" | "mirror" | "glide" | "translation";
 
 export interface Feature {
   id: string;
-  /** Short name shown at the feature: A, B … for centers, a, b … for edges, "Gitter". */
+  /** Short name shown at the feature: A, B … for centers, a, b … for edges. */
   label: string;
   kind: FeatureKind;
   /** center: rotation order and whether it is a mirror corner. */
@@ -41,7 +40,7 @@ export interface Feature {
    * point moved by the glide vector. translation: a point and its image.
    */
   points: Point[];
-  /** glide: length of its glide vector (half the shortest translation along the axis). */
+  /** glide: length of its glide vector. */
   glide?: number;
   /** mirror: its edge; glide, translation: the pair of edges it glues (indices into the polygon). */
   edges?: number[];
@@ -49,110 +48,78 @@ export interface Feature {
 
 export interface Template {
   conway: string;
-  lattice: LatticeKind;
-  realization: Realization;
+  family: GroupEntry["family"];
+  /** The group's standard patch (groups/table.ts). */
+  patch: Patch;
+  /** The patch in the drawing format of the orbifold (until drawing works on patches). */
   domain: OrbifoldDomain;
-  /** Primitive translations of the template. */
-  t1: Point;
-  t2: Point;
   features: Feature[];
 }
 
 const cache = new Map<string, Template | null>();
 
-/** The template of a group: its canonical orbifold and assignable features (cached). */
+/** The template of a group: its standard patch and the features stated in the table (cached). */
 export function templateOf(conway: string): Template | null {
   if (cache.has(conway)) return cache.get(conway)!;
-  const group = findGroup(conway);
-  const realization = realize(group, DEFAULT_PARAMS);
-  const tiling = buildTiling(realization, { x: 0.1234, y: 0.2345 }, "orbifold");
-  let t: Template | null = null;
-  if (tiling?.orbifold) {
-    const d = tiling.orbifold;
-    const features: Feature[] = [];
-    let corner = 0;
-    let edge = 0;
-    const n = d.polygon.length;
-    // Vertices that are rotation centers, in polygon order.
-    for (const v of d.polygon) {
-      const s = d.singular.find((z) => Math.hypot(z.point.x - v.x, z.point.y - v.y) < 1e-6);
-      if (!s || s.order < 2) continue;
-      features.push({ id: `v${corner}`, label: String.fromCharCode(65 + corner++), kind: "center", order: s.order, corner: s.corner, points: [v] });
-    }
-    // The group's elements near the domain, to find the one gluing each pair of edges.
-    const { t1, t2 } = tiling.translations;
-    const cell = Math.hypot(t1.x, t1.y) + Math.hypot(t2.x, t2.y);
-    const elements = construct(realization.generators, tiling.base, { radius: 3 * cell }).elements.map((x) => x.g);
-    const mid = (k: number) => {
-      const a = d.polygon[k];
-      const b = d.polygon[(k + 1) % n];
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    };
-    const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6 * cell;
-    /** The element mapping edge j onto edge i (as point sets). */
-    const gluing = (i: number, j: number): Isometry | undefined => {
-      const [a, b] = [d.polygon[i], d.polygon[(i + 1) % n]];
-      const [c, e] = [d.polygon[j], d.polygon[(j + 1) % n]];
-      return elements.find((g) => {
-        const gc = apply(g, c);
-        const ge = apply(g, e);
-        return (near(gc, a) && near(ge, b)) || (near(gc, b) && near(ge, a));
-      });
-    };
-    d.edges.forEach((e, i) => {
-      const a = d.polygon[i];
-      const b = d.polygon[(i + 1) % n];
-      if (e.kind === "mirror") {
-        features.push({ id: `e${i}`, label: String.fromCharCode(97 + edge++), kind: "mirror", points: [a, b], edges: [i] });
-        return;
-      }
-      if (e.kind !== "glued" || e.partner === undefined || e.partner < i) return; // one feature per pair
-      const j = e.partner;
-      const g = gluing(i, j);
-      if (!g) return;
-      const k = kind(g);
-      if (e.via === "translation" && k === "translation") {
-        // A "wonder": two equivalent points without any other symmetry between them.
-        features.push({ id: `e${i}`, label: String.fromCharCode(97 + edge++), kind: "translation", points: [mid(j), apply(g, mid(j))], edges: [i, j] });
-      } else if (e.via === "glide" && k === "glide") {
-        // The glide's axis (not necessarily an edge: 22x), through the middle between the two edges.
-        const phi = Math.atan2(g.c, g.a) / 2;
-        const u = { x: Math.cos(phi), y: Math.sin(phi) };
-        const m = mid(j);
-        const gm = apply(g, m);
-        const on = { x: (m.x + gm.x) / 2, y: (m.y + gm.y) / 2 };
-        const length = glideLength(on, { x: on.x + u.x, y: on.y + u.y }, t1, t2);
-        features.push({
-          id: `e${i}`,
-          label: String.fromCharCode(97 + edge++),
-          kind: "glide",
-          points: [on, { x: on.x + length * u.x, y: on.y + length * u.y }],
-          glide: length,
-          edges: [i, j],
-        });
-      }
-    });
-    t = { conway, lattice: group.lattice, realization, domain: d, t1: tiling.translations.t1, t2: tiling.translations.t2, features };
-  }
+  const g = groupOf(conway);
+  const p = g.patch;
+  const features: Feature[] = g.elements.centers.map((c, k) => ({
+    id: `v${k}`,
+    label: String.fromCharCode(65 + k),
+    kind: "center",
+    order: c.order,
+    corner: c.corner,
+    points: [p.polygon[c.vertex]],
+  }));
+  // Edge features in the order of their (first) edge: a, b, c …
+  const edgeFeatures: Omit<Feature, "label">[] = [
+    ...g.elements.mirrors.map((m) => ({
+      id: `e${m.edge}`,
+      kind: "mirror" as const,
+      points: [p.polygon[m.edge], p.polygon[(m.edge + 1) % p.polygon.length]],
+      edges: [m.edge],
+    })),
+    ...g.elements.glides.map((x) => ({
+      id: `e${x.edges[0]}`,
+      kind: "glide" as const,
+      points: [x.axis[0], x.axis[1]],
+      glide: Math.hypot(x.axis[1].x - x.axis[0].x, x.axis[1].y - x.axis[0].y),
+      edges: [...x.edges],
+    })),
+    ...g.elements.translations.map((x) => ({ id: `e${x.edges[0]}`, kind: "translation" as const, points: [x.from, x.to], edges: [...x.edges] })),
+  ].sort((a, b) => a.edges[0] - b.edges[0]);
+  edgeFeatures.forEach((f, k) => features.push({ ...f, label: String.fromCharCode(97 + k) }));
+  const t: Template = { conway: g.conway, family: g.family, patch: p, domain: domainOf(p), features };
   cache.set(conway, t);
   return t;
 }
 
 /**
- * The glide vector along the axis through a and b: half the shortest lattice
- * translation parallel to it (the glide's translation is defined up to those).
+ * A patch in the drawing format of the orbifold (canonical.ts): edges with pair
+ * numbers and arrow directions, rotation centers with their class. Transitional,
+ * until drawing works on patches.
  */
-function glideLength(a: Point, b: Point, t1: Point, t2: Point): number {
-  const u = { x: b.x - a.x, y: b.y - a.y };
-  const lu = Math.hypot(u.x, u.y);
-  let best = Infinity;
-  for (let m = -4; m <= 4; m++)
-    for (let n = -4; n <= 4; n++) {
-      const v = { x: m * t1.x + n * t2.x, y: m * t1.y + n * t2.y };
-      const lv = Math.hypot(v.x, v.y);
-      if (lv > 1e-9 && Math.abs(u.x * v.y - u.y * v.x) < 1e-6 * lu * lv) best = Math.min(best, lv);
+export function domainOf(p: Patch): OrbifoldDomain {
+  let pair = 0;
+  const edges: OrbifoldEdge[] = p.edges.map(() => ({ kind: "open" }));
+  p.edges.forEach((e, i) => {
+    if (e.kind === "mirror") edges[i] = { kind: "mirror" };
+    else if (e.partner > i) {
+      // Orientation-preserving gluings join the edges running opposite ways round the polygon.
+      edges[i] = { kind: "glued", partner: e.partner, pair, via: e.via, forward: true };
+      edges[e.partner] = { kind: "glued", partner: i, pair, via: e.via, forward: e.via === "glide" };
+      pair++;
     }
-  return best / 2;
+  });
+  const singular: OrbifoldVertex[] = [];
+  vertexCycles(p)
+    .filter((z) => Math.round(z.order) >= 2)
+    .sort((a, b) => Number(a.corner) - Number(b.corner) || b.order - a.order)
+    .forEach((z, classIndex) => {
+      for (const v of z.vertices) singular.push({ point: p.polygon[v], order: Math.round(z.order), corner: z.corner, classIndex });
+    });
+  singular.sort((a, b) => p.polygon.indexOf(a.point) - p.polygon.indexOf(b.point));
+  return { polygon: p.polygon, edges, singular };
 }
 
 /** Unit vector along a template edge, and its normal. */
@@ -176,12 +143,13 @@ function drawnGlide(el: SceneElement): Point {
 
 /** What a group offers, by identity: rotation orders, mirrors, glide reflections (not mirrors). */
 export function identityOf(conway: string): { orders: Set<number>; mirrors: boolean; glides: boolean } {
-  const t = templateOf(conway);
-  const inv = t ? buildTiling(t.realization, { x: 0.1234, y: 0.2345 }, "orbifold")?.inventory : null;
+  const g = groupOf(conway);
+  const p = g.patch;
+  const r = 2 * sizeOf(p);
   return {
-    orders: new Set(inv?.classes.map((c) => c.order) ?? []),
-    mirrors: (inv?.mirrors.length ?? 0) > 0,
-    glides: (inv?.glides.length ?? 0) > 0,
+    orders: new Set(g.elements.centers.map((c) => c.order)),
+    mirrors: g.traits.mirrors,
+    glides: elementsIn(p, { x0: -r, y0: -r, x1: r, y1: r }).glides.length > 0,
   };
 }
 
@@ -236,11 +204,7 @@ export function uniqueAssignments(t: Template, marked: readonly SceneElement[], 
 
 // --- 3. fit --------------------------------------------------------------------------
 
-type Family = "similarity" | "stretch" | "affine";
-
-function familyOf(lattice: LatticeKind): Family {
-  return lattice === "oblique" ? "affine" : lattice === "rect" || lattice === "centered" ? "stretch" : "similarity";
-}
+type Family = GroupEntry["family"];
 
 /**
  * Directions (template coordinates) in which shifting the whole template does
@@ -438,7 +402,7 @@ function affineFit(pairs: Pair[], t: Template): { S: Affine; residual: number } 
  * own features as data.
  */
 function rank(t: Template, features: Feature[]): number {
-  const fam = familyOf(t.lattice);
+  const fam = t.family;
   const k = freedom(fam);
   // Residuals of a transformation (parameters near 0 = identity) applied to the features themselves.
   const transform = (q: number[]): Affine => {
@@ -481,7 +445,7 @@ function rank(t: Template, features: Feature[]): number {
     for (const d of shiftInvariant(t.conway)) out.push(d.x * (m.x - middle.x) + d.y * (m.y - middle.y));
     return out;
   };
-  const scale = Math.hypot(t.t1.x, t.t1.y);
+  const scale = sizeOf(t.patch);
   const h = 1e-6;
   const cols: number[][] = [];
   for (let i = 0; i < k; i++) {
@@ -532,7 +496,7 @@ export function fitTemplate(t: Template, marked: readonly SceneElement[], assign
   const unassigned = marked.filter((el) => !assigned[el.id]).map((el) => el.id);
   if (unassigned.length) return { status: "unassigned", elements: unassigned };
   const pairs: Pair[] = marked.map((el) => ({ el, feature: t.features.find((f) => f.id === assigned[el.id])! })).filter((p) => p.feature);
-  const fam = familyOf(t.lattice);
+  const fam = t.family;
   const k = freedom(fam);
   const used = pairs.map((p) => p.feature);
   if (rank(t, used) < k) {
@@ -615,36 +579,25 @@ export function corrected(t: Template, T: Affine, el: SceneElement, f: Feature):
   return [start, { x: start.x + sign * w.x, y: start.y + sign * w.y }];
 }
 
-/** The template's generators carried into the image: T g T⁻¹. */
-export function fittedGenerators(t: Template, T: Affine): Generator[] {
-  const Ti = inverse(T);
-  return t.realization.generators.map((g) => ({ name: g.name, g: compose(T, compose(g.g, Ti)) }));
+/** The template's patch carried into the image (T: template → image). */
+export function fittedPatch(t: Template, T: Affine): Patch {
+  return transformed(t.patch, T);
 }
 
-/**
- * The template's orbifold carried into the image. A reflecting T reverses the
- * polygon's direction; it is turned back (canonical domains run counter-
- * clockwise), the edges renumbered and their arrows reversed with it.
- */
+/** The motions laying the fitted patch against itself: they generate the group. */
+export function fittedGenerators(t: Template, T: Affine): Generator[] {
+  const p = fittedPatch(t, T);
+  return p.edges.map((_, i) => ({ name: `g${i}`, g: gluing(p, i) }));
+}
+
+/** The fitted patch in the drawing format of the orbifold. */
 export function fittedDomain(t: Template, T: Affine): OrbifoldDomain {
-  const polygon = t.domain.polygon.map((p) => applyA(T, p));
-  const singular = t.domain.singular.map((s) => ({ ...s, point: applyA(T, s.point) }));
-  if (T.a * T.d - T.b * T.c > 0) return { polygon, edges: t.domain.edges, singular };
-  const n = polygon.length;
-  // New vertex j is old vertex (n − j) mod n; new edge j is old edge n − 1 − j, traversed backwards.
-  const edge = (i: number) => n - 1 - i;
-  return {
-    polygon: polygon.map((_, j) => polygon[(n - j) % n]),
-    edges: t.domain.edges.map((_, j) => {
-      const e = t.domain.edges[edge(j)];
-      return {
-        ...e,
-        ...(e.partner !== undefined ? { partner: edge(e.partner) } : {}),
-        ...(e.forward !== undefined ? { forward: !e.forward } : {}),
-      };
-    }),
-    singular,
-  };
+  return domainOf(fittedPatch(t, T));
+}
+
+/** The group's two shortest translations in the template (derived from the patch). */
+export function templateTranslations(t: Template): { t1: Point; t2: Point } {
+  return translations(t.patch);
 }
 
 export { applyA };

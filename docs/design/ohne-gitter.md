@@ -109,7 +109,7 @@ interface GroupEntry {
 
 - `elements` sind genau die Merkmale, die das Einpassen braucht. Die Buchstaben im Vorlagen-Panel folgen ihrer Reihenfolge.
 - Ein Test prüft für alle 17, dass `patch`, `elements`, `traits` und `conway` zusammenpassen.
-- Erzeugt wird die Tabelle einmal aus dem heutigen Code (`scripts/table.ts`) und danach von Hand gepflegt. Skript und alte Maschinerie werden in Phase 6 gelöscht.
+- Erzeugt wurde die Tabelle einmal aus dem bisherigen Code; das Skript ist gelöscht, die Tabelle wird von Hand gepflegt.
 
 ## Was sich in den anderen Teilen ändert
 
