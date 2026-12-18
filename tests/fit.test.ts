@@ -96,4 +96,23 @@ describe("placing the orbifold by assigned elements", () => {
       expect(mirrors).toBe(t.domain.edges.filter((e) => e.kind === "mirror").length);
     }
   });
+
+  it("*632: three centers of different triangles are a contradiction, those of one triangle are placed", () => {
+    const t = templateOf("*632")!;
+    // p6m of the example sheet: a 6-center and its neighbouring 3- and 2-centers.
+    const six = { x: 172.83, y: 455.75 };
+    const els = (three: Point, two: Point): SceneElement[] => [
+      { id: 1, kind: "rotation", order: 6, points: [six] },
+      { id: 2, kind: "rotation", order: 3, points: [three] },
+      { id: 3, kind: "rotation", order: 2, points: [two] },
+    ];
+    const assigned = uniqueAssignments(t, els(six, six), {});
+    expect(Object.keys(assigned)).toHaveLength(3);
+    const good = fitTemplate(t, els({ x: 181.6, y: 440.56 }, { x: 172.83, y: 440.58 }), assigned);
+    expect(good.status).toBe("fitted");
+    if (good.status === "fitted") expect(applyA(good.T, t.domain.polygon[1]).x).toBeCloseTo(six.x, 0);
+    // The 2-center on the far side of the 6-center: no triangle has these three corners.
+    const bad = fitTemplate(t, els({ x: 181.6, y: 440.56 }, { x: 172.83, y: 470.92 }), assigned);
+    expect(bad.status).toBe("contradiction");
+  });
 });

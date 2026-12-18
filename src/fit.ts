@@ -394,7 +394,17 @@ export type FitResult =
   | { status: "unassigned"; elements: number[] }
   | { status: "underdetermined"; missing: Feature[] }
   | { status: "failed" }
-  | { status: "fitted"; T: Affine; S: Affine; deviation: number };
+  | { status: "fitted"; T: Affine; S: Affine; deviation: number }
+  /** The best placement would move `element` by `deviation` – too far: the assignments do not fit together. */
+  | { status: "contradiction"; element: number; deviation: number; size: number };
+
+/**
+ * How far (relative to the orbifold's size) a marked element may lie from its
+ * place in the fitted orbifold and still be corrected; beyond, the marked
+ * elements cannot be corners/edges of one orbifold (e.g. a 3- and a 2-center
+ * of different triangles) and this is reported instead of "corrected".
+ */
+export const MAX_DEVIATION = 0.1;
 
 /**
  * Fit the template to the marked elements by their assignments (element id →
@@ -443,12 +453,17 @@ export function fitTemplate(t: Template, marked: readonly SceneElement[], assign
   const T = inverse(best.S);
   // Deviation in image pixels: how far the elements move.
   let deviation = 0;
+  let worst = pairs[0].el.id;
   for (const { el, feature } of pairs) {
     const moved = corrected(t, T, el, feature);
     el.points.forEach((p, i) => {
-      if (moved[i]) deviation = Math.max(deviation, Math.hypot(moved[i].x - p.x, moved[i].y - p.y));
+      const d = moved[i] ? Math.hypot(moved[i].x - p.x, moved[i].y - p.y) : 0;
+      if (d > deviation) [deviation, worst] = [d, el.id];
     });
   }
+  const polygon = t.domain.polygon.map((p) => applyA(T, p));
+  const size = Math.max(...polygon.flatMap((p) => polygon.map((q) => Math.hypot(p.x - q.x, p.y - q.y))));
+  if (deviation > MAX_DEVIATION * size) return { status: "contradiction", element: worst, deviation, size };
   return { status: "fitted", T, S: best.S, deviation };
 }
 
