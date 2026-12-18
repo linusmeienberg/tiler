@@ -17,7 +17,7 @@ export type Picture = HTMLCanvasElement;
 export type AppMosaic = Mosaic<Picture>;
 
 const WHITE = "#ffffff";
-const MAX_PICTURE_SIDE = 2048;
+export const MAX_PICTURE_SIDE = 2048;
 
 /** What follows from a group alone (cached per group object). */
 interface GroupData {

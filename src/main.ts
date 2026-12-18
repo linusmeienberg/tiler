@@ -11,7 +11,7 @@ import { canonicalDomain, type CanonicalResult, type OrbifoldDomain } from "./ca
 import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
 import { findGroup } from "./groups";
-import { contentRect, orbifoldOf, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
+import { contentRect, MAX_PICTURE_SIDE, orbifoldOf, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import { TRAITS } from "./possible";
@@ -28,7 +28,7 @@ import {
   type FitResult,
   type Template,
 } from "./fit";
-import { assess, type AnalysisState } from "./feedback";
+import type { AnalysisState } from "./feedback";
 import {
   addElement,
   dist,
@@ -88,6 +88,8 @@ let tool: Tool = "select";
 let order: RotationOrder = 4;
 let selectedId: number | null = null;
 let image: HTMLImageElement | null = null;
+/** A vector image (SVG) can be rasterized at any resolution: its content is taken finer. */
+let imageIsVector = false;
 let mode: Mode = loadMode();
 let view: View = { scale: 1, ox: 0, oy: 0 };
 const views: Record<Mode, View | null> = { analyse: null, orbifold: null, generate: null };
@@ -212,15 +214,27 @@ function analysis(): Analysis {
   const h = image?.naturalHeight ?? 1000;
   const key = JSON.stringify([generators.map((g) => g.g), w, h]);
   if (key === cached.key) return cached;
-  const candidates = HELPER_POINTS.map(([fx, fy]) => ({ x: fx * w, y: fy * h }));
-  if (generators.length === 0) return (cached = { key, construction: null, inventory: null, base: candidates[0], radius: 0 });
+  let candidates = HELPER_POINTS.map(([fx, fy]) => ({ x: fx * w, y: fy * h }));
+  if (generators.length === 0 || f.result?.status !== "fitted" || !f.template) {
+    return (cached = { key, construction: null, inventory: null, base: candidates[0], radius: 0 });
+  }
+  // Built around the placed orbifold, a few lattice cells wide: enough for the mosaic and
+  // for checking the neighbourhood in the photo (a sheet may hold other patterns further away),
+  // and few elements even for a small cell in a large image.
+  const T = f.result.T;
+  const placed = fittedDomain(f.template, T);
+  const middle = centroidOfPolygon(placed.polygon);
+  candidates = placed.polygon.map((v) => ({ x: 0.93 * middle.x + 0.07 * v.x, y: 0.93 * middle.y + 0.07 * v.y }));
+  candidates.unshift(middle);
+  const vec = (v: Point) => ({ x: T.a * v.x + T.b * v.y, y: T.c * v.x + T.d * v.y });
+  const cell = Math.hypot(vec(f.template.t1).x, vec(f.template.t1).y) + Math.hypot(vec(f.template.t2).x, vec(f.template.t2).y);
 
   let construction: Construction | null = null;
   let base = candidates[0];
   let radius = 0;
   for (base of candidates) {
     const reach = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => Math.hypot(x - base.x, y - base.y)));
-    radius = 1.2 * reach + 100;
+    radius = Math.min(1.2 * reach + 100, 6 * cell);
     construction = construct(generators, base, { radius });
     if (!construction.onElement) break;
   }
@@ -303,6 +317,23 @@ function applyFit(): void {
   }
 }
 
+/** The marked elements cannot be placed as one orbifold (design doc 9: a contradiction, red in the image). */
+function fitContradiction(): Extract<AnalysisState, { kind: "contradiction" }> | null {
+  const f = fitState();
+  const r = f.result;
+  if (r?.status !== "contradiction" || !f.template) return null;
+  const names = labels(scene);
+  const name = names.get(r.element) ?? "ein Element";
+  const feature = f.template.features.find((x) => x.id === f.assigned[r.element]);
+  const pct = Math.round((100 * r.deviation) / r.size);
+  return {
+    kind: "contradiction",
+    text: `Widerspruch: Die markierten Elemente passen nicht als Ecken und Kanten eines Orbifolds ${f.template.conway} zusammen – ${name} läge ${pct} % der Orbifold-Größe neben ${feature ? feature.label : "seiner Stelle"}.`,
+    next: "Liegen alle markierten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben, die Markierung aufheben oder anders zuordnen.",
+    culprits: [r.element],
+  };
+}
+
 /** Element id → label of the orbifold feature assigned to it. */
 function featureTags(): Map<number, string> {
   const f = fitState();
@@ -361,7 +392,8 @@ let stateCache: { key: string; state: AnalysisState } | null = null;
 /** State, contradiction or complete (design doc 9); cached per analysis. */
 function analysisState(): AnalysisState {
   const a = analysis();
-  if (stateCache?.key !== a.key) stateCache = { key: a.key, state: assess(scene, a.construction, a.inventory, a.base, a.radius) };
+  // The group comes from the fitted template and is always a wallpaper group: only empty or complete.
+  if (stateCache?.key !== a.key) stateCache = { key: a.key, state: a.construction ? { kind: "complete" } : { kind: "empty" } };
   return stateCache.state;
 }
 
@@ -486,7 +518,10 @@ function analysisToMosaic(): AppMosaic | null {
     ...(placed ? { domain: placed.orbifold } : {}),
   };
   const rect = contentRect(group);
-  return rect ? withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0), rect)) : null;
+  if (!rect) return null;
+  // A photo has its own resolution (1 pixel per unit); a vector image is taken as fine as the mosaic allows.
+  const density = imageIsVector ? MAX_PICTURE_SIDE / Math.max(rect.w, rect.h) : 1;
+  return withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, density));
 }
 
 function centroidOfPolygon(points: Point[]): Point {
@@ -794,6 +829,8 @@ function analysisPending(): string | null {
       return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => `${x.label} (${featureName(x)})`).join(", ")} – einzeichnen, markieren und zuordnen.`;
     case "failed":
       return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
+    case "contradiction":
+      return "Die markierten Elemente passen nicht zusammen – siehe Bild.";
     case "fitted":
       return null;
   }
@@ -887,7 +924,7 @@ function render(): void {
   const domain = currentDomain();
   const overlay = currentOverlay();
   const st = analysisState();
-  const contradiction = st.kind === "contradiction" ? st : null;
+  const contradiction = fitContradiction() ?? (st.kind === "contradiction" ? st : null);
   draw(ctx, {
     view,
     ...size,
@@ -1034,15 +1071,18 @@ function fitView(): void {
 }
 
 /** Load a photo into the analysis. */
-function loadImage(url: string, credit: string | null = null): void {
+function loadImage(url: string, credit: string | null = null, vector = /\.svg$/i.test(url)): void {
   const img = new Image();
   img.onload = () => {
+    imageIsVector = vector;
     showMessage(null);
     // Example photos name their author and licence on the stage.
     $("#photo-credit").textContent = credit ?? "";
     $("#photo-credit").hidden = !credit;
     image = img;
     fitView();
+    applyFit(); // a restored placement: its elements are corrected as after any change
+    saveScene();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
   };
   img.onerror = () => {
@@ -1243,7 +1283,7 @@ window.addEventListener("blur", () => {
 // Image: file picker, drag & drop, example.
 $<HTMLInputElement>("#file").addEventListener("change", (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];
-  if (file) loadImage(URL.createObjectURL(file));
+  if (file) loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
 });
 stage.addEventListener("dragover", (e) => {
   e.preventDefault();
@@ -1258,7 +1298,7 @@ stage.addEventListener("drop", (e) => {
   if (isMosaicFile(file)) void openMosaic(file);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
-    loadImage(URL.createObjectURL(file));
+    loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
   }
 });
 // --- menu bar (L5) ------------------------------------------------------------------
@@ -1297,6 +1337,7 @@ function openPhoto(): void {
 
 /** Example photos (free licences, see public/beispiele/NACHWEIS.md) and the drawn test pattern. */
 const EXAMPLES = [
+  { label: "Die 17 Ornamentgruppen", file: "beispiele/wallpaper-groups.svg", credit: null },
   { label: "Alhambra: Alicatado mit Stern", file: "beispiele/alhambra-alicatado.jpg", credit: "Foto: Patrick.charpiat, CC BY 3.0, Wikimedia Commons" },
   { label: "Alhambra: Dreiecksmuster", file: "beispiele/alhambra-p3.jpg", credit: "Foto: Dmharvey, CC BY-SA 3.0, Wikimedia Commons" },
   { label: "Alhambra: Flechtband an der Wand", file: "beispiele/alhambra-wand.jpg", credit: "Foto: michael clarke stuff, CC BY-SA 2.0, Wikimedia Commons (verkleinert)" },
