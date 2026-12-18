@@ -71,6 +71,43 @@ export function tableGroup(conway: string, params: LatticeParams = DEFAULT_PARAM
 
 // --- operations ---------------------------------------------------------------------
 
+/**
+ * The same group moved by s (x ↦ x + s): elements conjugated, points moved.
+ * Patch and tiling are unchanged up to this translation, so where a group was
+ * found (e.g. its place in the photo) is not part of the state.
+ */
+export function movedGroup(g: MosaicGroup, s: Point): MosaicGroup {
+  const { a1, a2 } = g.realization;
+  const det = a1.x * a2.y - a1.y * a2.x;
+  const cosets = g.realization.cosets.map((h) => {
+    // x ↦ h(x − s) + s, its translation reduced into the unit cell again.
+    const tx = h.tx + s.x - (h.a * s.x + h.b * s.y);
+    const ty = h.ty + s.y - (h.c * s.x + h.d * s.y);
+    const u = (tx * a2.y - ty * a2.x) / det;
+    const v = (a1.x * ty - a1.y * tx) / det;
+    const fu = u - Math.floor(u + 1e-7);
+    const fv = v - Math.floor(v + 1e-7);
+    return { ...h, tx: fu * a1.x + fv * a2.x, ty: fu * a1.y + fv * a2.y };
+  });
+  const move = (p: Point): Point => ({ x: p.x + s.x, y: p.y + s.y });
+  const { table: _table, domain, ...rest } = g;
+  return {
+    ...rest,
+    realization: realizationFromCosets(a1, a2, cosets),
+    base: move(g.base),
+    reference: move(g.reference),
+    ...(domain
+      ? { domain: { ...domain, polygon: domain.polygon.map(move), singular: domain.singular.map((z) => ({ ...z, point: move(z.point) })) } }
+      : {}),
+  };
+}
+
+/** Content moved by s, like movedGroup. */
+export function movedContent<Img>(c: MosaicContent<Img>, s: Point): MosaicContent<Img> {
+  return { ...c, rect: { ...c.rect, x: c.rect.x + s.x, y: c.rect.y + s.y } };
+}
+
+
 /** A new group: the old content and painting no longer fit; optionally with new content. */
 export function withGroup<Img>(group: MosaicGroup | null, content: MosaicContent<Img> | null = null): Mosaic<Img> {
   return { group, content, strokes: [] };

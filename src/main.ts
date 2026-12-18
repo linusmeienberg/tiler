@@ -12,7 +12,7 @@ import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
 import { findGroup } from "./groups";
 import { contentRect, MAX_PICTURE_SIDE, orbifoldOf, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
-import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
+import { History, movedContent, movedGroup, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import { TRAITS } from "./possible";
 import {
@@ -522,7 +522,10 @@ function analysisToMosaic(): AppMosaic | null {
   if (!rect) return null;
   // A photo has its own resolution (1 pixel per unit); a vector image is taken as fine as the mosaic allows.
   const density = imageIsVector ? MAX_PICTURE_SIDE / Math.max(rect.w, rect.h) : 1;
-  return withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, density));
+  const content = pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, density);
+  // Where the orbifold lay in the photo is not part of the mosaic: moved so that its centre is the origin.
+  const s = { x: -middle.x, y: -middle.y };
+  return withGroup(movedGroup(group, s), movedContent(content, s));
 }
 
 function centroidOfPolygon(points: Point[]): Point {
