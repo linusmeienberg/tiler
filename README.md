@@ -23,7 +23,7 @@ Dafür gibt es drei Modi, umschaltbar oben links:
 
 | Modus | wofür |
 |---|---|
-| **Analyse** | ein Foto laden, Spiegel und Drehpunkte einzeichnen, die Symmetrie bestimmen und prüfen |
+| **Analyse** | ein Foto laden, Symmetrieelemente einzeichnen, den Orbifold einpassen und prüfen |
 | **Orbifold** | den Orbifold in 3D drehen, ansehen und bemalen |
 | **Generierung** | das Mosaik als Muster sehen und exportieren |
 
@@ -40,58 +40,74 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 
 ### 1. Die Symmetrie eines Mosaiks bestimmen
 
-![Analyse: drei Spiegel ergeben *442](docs/analyse.jpg)
+![Analyse: der Orbifold von 22x, eingepasst in das Muster pgg](docs/analyse.jpg)
+
+Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
+**[Tutorial](docs/tutorial.md)**.
 
 1. Im Modus **Analyse** ein Foto laden (»Foto öffnen …« oder Datei
-   hineinziehen). »Beispiel laden« und das Menü **Beispiele** laden Fotos von
-   Fliesenmosaiken der Alhambra (Bildnachweise in
-   [public/beispiele/NACHWEIS.md](public/beispiele/NACHWEIS.md)).
-2. Symmetrieelemente einzeichnen, die man im Bild sieht. Meist genügen zwei
-   oder drei:
-   - **Spiegelachse** (Taste S): entlang einer Linie ziehen, an der das Muster
-     gespiegelt ist;
+   hineinziehen). Das Menü **Beispiele** lädt
+   - »Die 17 Ornamentgruppen«, ein Blatt mit einem Muster zu jeder Gruppe
+     (`public/beispiele/ornamentgruppen.svg`, von tiler selbst gezeichnet,
+     siehe `npm run beispiele`);
+   - Fotos von Fliesenmosaiken der Alhambra (Bildnachweise in
+     [public/beispiele/NACHWEIS.md](public/beispiele/NACHWEIS.md)).
+
+   **Datei → Neu** beginnt mit einem leeren Arbeitsbereich.
+2. Symmetrieelemente einzeichnen, die man im Bild sieht:
    - **Drehzentrum** (Taste D): auf einen Punkt klicken, um den sich das Muster
      drehen lässt. Mit 2, 3, 4 oder 6 wählt man, wie oft es sich bei einer
      vollen Umdrehung wiederholt;
-   - **Gleitachse** (G) und **Gitter** (T), falls nötig.
+   - **Spiegelachse** (S): entlang einer Linie ziehen, an der das Muster
+     gespiegelt ist;
+   - **Gleitachse** (G): entlang der Achse einer Gleitspiegelung ziehen, vom
+     Start- zum Endpunkt. Die Länge ist der Gleitvektor;
+   - **Verschiebung** (T): von einem Punkt zu einem gleichwertigen Punkt
+     ziehen, der nur durch Verschieben entsteht, ohne Drehen oder Spiegeln
+     (Conways »Wunder«).
 
-   Punkte rasten an passenden Stellen ein, Alt schaltet das ab.
+   Punkte rasten an passenden Stellen ein, Alt schaltet das ab. Ein Gitter
+   braucht es nicht.
+3. Mit dem **Orbifold-Werkzeug** (O) die Elemente anklicken, die den Orbifold
+   festlegen sollen. Die Gruppentabelle blasst alle Gruppen aus, die diese
+   Elemente nicht haben können (der Tooltip sagt, warum). Bleibt eine übrig,
+   ist sie gewählt, sonst wählt man eine per Klick.
+4. Unter der Tabelle erscheint der Orbifold der Gruppe mit Buchstaben: Ecken
+   (A, B …) sind Drehzentren, Kanten (a, b …) Spiegel oder paarweise verklebt,
+   durch eine Gleitspiegelung (gestrichelte Achse) oder eine Verschiebung. Die
+   Buchstaben zieht man auf die markierten Elemente im Bild. Was eindeutig ist,
+   ordnet tiler selbst zu; geraten wird nichts.
+5. Sobald die Zuordnung den Orbifold festlegt, legt tiler ihn ins Bild
+   (**eingepasst**). Die eingezeichneten Elemente werden dabei auf die genaue
+   Lage korrigiert, Gruppe und ausgeschnittener Inhalt gehen ins Mosaik über.
+   Fehlt noch etwas, nennt die Mosaik-Anzeige, was. Widerspricht sich die
+   Zuordnung, erscheint ein roter Hinweis im Bild, und das betroffene Element
+   ist rot markiert. »Gruppenwahl aufheben« beginnt die Zuordnung neu.
 
-   Die Gruppentabelle in der Mosaik-Anzeige blasst dabei alle Gruppen aus, die
-   das Eingezeichnete ausschließt (der Tooltip sagt, warum). Ein Spiegel lässt
-   z. B. nur die zehn Gruppen mit Spiegeln übrig. Entscheiden muss man selbst.
-   Hat man eine Vermutung, setzt ein Klick auf die Gruppe ihre Elemente
-   (Gitter, Drehzentrum, Spiegel) mitten ins Bild, und man zieht sie auf das
-   Muster. Das ersetzt die eingezeichneten Elemente; ⌘Z holt sie zurück.
-3. Rechts unter **Inventur** erscheint die Symmetriegruppe, z. B. **\*442
-   (p4m)**. Haken bei »Abgeleitete Elemente zeigen« zeigt grau alle Spiegel
-   und Drehpunkte, die daraus folgen. Solange noch etwas fehlt, sagt die
-   Mosaik-Anzeige, was. Passen die Elemente nicht zusammen, erscheint ein roter
-   Hinweis im Bild, und die betroffenen Elemente sind rot markiert.
-4. Sobald die Gruppe feststeht, zeigt tiler den Fundamentalbereich, also das
-   Stück, aus dem das Muster entsteht, und seine Kopien. Der Regler
-   »Wortlänge« baut sie Schritt für Schritt auf. Gruppe und Bildausschnitt
-   gehen dabei automatisch ins Mosaik über.
+Eingepasst wird mit einer Ähnlichkeitsabbildung (quadratische und
+hexagonale Gitter), zusätzlich gestreckt entlang der Achsen (rechteckige und
+rautenförmige Gitter) oder affin (schiefe Gitter), also immer so, dass die
+Gruppe erhalten bleibt.
 
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
-![Prüfung: falsch platzierte Spiegel ergeben rote Abweichungen](docs/pruefung.jpg)
+![Prüfung: Abweichung zwischen Bild und Orbifold](docs/pruefung.jpg)
 
-Unter **Prüfung am Bild**:
+Im Menü **Ansicht**:
 
-- **Aus D** setzt das Bild nur aus dem Inhalt des Fundamentalbereichs neu
-  zusammen.
-- **Differenz** zeigt rot, wo das vom Original abweicht.
+- **Bild: aus dem Orbifold** setzt das Bild nur aus dem Inhalt des
+  eingepassten Orbifolds neu zusammen.
+- **Bild: Abweichung** zeigt rot, wo das vom Original abweicht.
 
-Dazu nennt tiler eine Zahl und ein Urteil. Im Bild oben liegen die Spiegel 15
-Pixel daneben. Die Gruppe ist in sich stimmig, passt aber nicht zum Foto, und
-genau das zeigt die Differenz.
+Dazu nennt tiler eine Zahl und ein Urteil, im Vergleich mit dem gegen sich
+selbst verschobenen Bild. Im Bild oben passt die Gruppe \*442 mit 1 %
+Abweichung; rot bleiben nur feine Kanten.
 
 ### 3. Den Orbifold eines Mosaiks in 3D ansehen
 
 ![Orbifold: das Foto als Kissen](docs/orbifold.jpg)
 
-1. In der Analyse die Gruppe einzeichnen, wie in Beispiel 1.
+1. In der Analyse den Orbifold einpassen, wie in Beispiel 1.
 2. Zum Reiter **Orbifold** wechseln.
 
 Der ausgeschnittene Bildinhalt wird zum Körper gefaltet oder gerollt, hier
@@ -140,7 +156,7 @@ Ausschnitt als PNG.
 |---|---|
 | alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
-| Analyse | T Gitter, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, Esc beendet das Werkzeug, Entf löscht, ⌘Z rückgängig, Alt ohne Einrasten, [ ] Wortlänge |
+| Analyse | T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, O Orbifold (markieren, Buchstaben aus der Mosaik-Leiste aufs Bild ziehen), Esc beendet das Werkzeug, Entf löscht, ⌘Z rückgängig, Alt ohne Einrasten |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
 | Generierung | Ziehen verschiebt die Ansicht |
 
@@ -167,8 +183,7 @@ kristallographische Name (z. B. p4m):
 
 Beispiel: **\*442** heißt Spiegel, an denen sich Ecken mit 4, 4 und 2 Spiegeln
 bilden. Jedes Zeichen hat einen Preis (n → (n−1)/n, \*n → (n−1)/2n, \* und x
-→ 1, o → 2), und bei jedem ebenen Muster ergibt die Summe genau 2. tiler zeigt
-diese Preisprobe in der Inventur, dazu eine unabhängige Flächenprobe.
+→ 1, o → 2), und bei jedem ebenen Muster ergibt die Summe genau 2.
 Mathematisch ist die Summe 2 die Bedingung, dass der Orbifold flach ist
 (Euler-Charakteristik 0), siehe Conway & Huson, *The Orbifold Notation for
 Two-Dimensional Groups* (2002).
@@ -179,10 +194,9 @@ Der **Fundamentalbereich** D ist ein Stück der Ebene, dessen Kopien unter
 allen Symmetrien die Ebene genau einmal bedecken. tiler verwendet einen
 standardisierten Fundamentalbereich, den **Orbifold**: Spiegel bilden den
 Rand, Drehzentren und Spiegelecken die Ecken, und die übrigen Kanten sind
-paarweise verklebt. Seine Form ist durch die Gruppe festgelegt. Wo die Gruppe
-eine Wahl offen lässt (z. B. welche Klasse von Drehzentren bei 333 auf die
-Faltkante kommt), entscheidet ein fester Bezugspunkt: das zuerst
-eingezeichnete Element bzw. der Nullpunkt.
+paarweise verklebt. Seine Form ist durch die Gruppe festgelegt. In der Analyse
+entscheidet die Zuordnung, wo er liegt: Jede Ecke und Kante hat einen
+Buchstaben, und man sagt, auf welchem eingezeichneten Element sie liegt.
 
 ### Der Orbifold als Körper
 
@@ -220,13 +234,23 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
 
 - **Isometrien** sind affine Abbildungen p ↦ M·p + t (`src/isometry.ts`).
 - **Gruppe aus Erzeugern** (`src/group.ts`): Breitensuche über Wörter in den
-  eingezeichneten Elementen und ihren Inversen, mit Wortlänge. Doppelte
-  Elemente erkennt ein räumlicher Hash, und die Suche endet in einem Radius um
-  den Startpunkt.
+  Erzeugern und ihren Inversen. Doppelte Elemente erkennt ein räumlicher Hash,
+  und die Suche endet in einem Radius um den Startpunkt.
+- **Einpassen** (`src/fit.ts`): Jede Gruppe hat eine Vorlage, ihren Orbifold
+  in einer Standardlage, mit zuordenbaren Merkmalen: Ecken (Drehzentren),
+  Spiegelkanten, und je Paar verklebter Kanten die Gleitspiegelung (Achse und
+  Gleitvektor) bzw. die Verschiebung, die es verklebt. Welche Gruppen zu den
+  markierten Elementen passen, entscheidet nur deren Art (Drehordnung,
+  Spiegel, Gleitachse, Verschiebung), nie die Lage. Die Abbildung von der
+  Vorlage ins Bild ist eine Ausgleichsrechnung über die Zuordnung: Punkte auf
+  Punkte, Geraden auf Geraden, Vektoren auf Vektoren. Ob sie festliegt, zeigt
+  der Rang der Jacobi-Matrix; Verschiebungen, die die Gruppe nicht ändern
+  (o, \*\*, xx, \*x), werden festgehalten. Müsste ein Element um mehr als
+  10 % der Orbifoldgröße wandern, ist es ein Widerspruch.
 - **Voronoi-Bereich** (`src/construction.ts`): Halbebenen-Schnitt mit den
   Mittelsenkrechten zu den Kopien von p. Die Kopie unter einem Punkt ist die
   mit dem nächsten Bahnpunkt.
-- **Inventur** (`src/inventory.ts`):
+- **Inventur** (`src/inventory.ts`, für Generierung und Tests):
   - Drehzentren werden per Union-Find in Klassen zusammengefasst. Gehen
     Spiegel durch ein Zentrum, ist es eine Spiegelecke, sonst eine Kegelspitze.
   - Spiegel ergeben einen Rand, wenn sie sich schneiden, sonst einen pro Klasse
@@ -255,7 +279,8 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
   Striche werden in Musterkoordinaten gespeichert und unter allen
   Gruppenelementen gezeichnet.
 
-Getestet wird u. a. für alle 17 Gruppen, dass sie erkannt werden, dass die
+Getestet wird u. a. für alle 17 Gruppen, dass der Orbifold aus der
+Zuordnung wiedergefunden wird, auch auf dem Beispielblatt mit Klickrauschen, dass die
 Fundamentalbereiche die Ebene genau einmal pflastern, dass die Körper unverzerrt
 sind (bzw. verklebte Kanten im Raum aufeinanderliegen) und dass die Form des
 Orbifolds nicht von p abhängt.
@@ -271,6 +296,7 @@ npm test          # Vitest
 npm run typecheck
 npm run build     # statische Dateien nach dist/
 npm run preview   # den Build lokal ansehen
+npm run beispiele # Beispielblatt der 17 Gruppen und Testdaten neu zeichnen
 ```
 
 Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
@@ -281,6 +307,7 @@ Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 | `src/construction.ts` | Bahn, Voronoi-Bereich, Warnungen |
 | `src/inventory.ts`, `src/orbifold.ts` | Conway-Notation, Preisprobe |
 | `src/canonical.ts` | kanonischer Bereich (Orbifold) mit Verklebungen |
+| `src/fit.ts` | Einpassen: Vorlagen, Eingrenzen der Gruppen, Ausgleichsrechnung |
 | `src/overlay.ts` | Prüfung am Bild |
 | `src/groups.ts`, `src/tiling.ts` | die 17 Gruppen, Pflasterung |
 | `src/scene.ts`, `src/view.ts`, `src/draw.ts`, `src/main.ts` | Analyse: Elemente, Ansicht, Zeichnen, Bedienung |
@@ -288,6 +315,8 @@ Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 | `src/bodies.ts`, `src/cell.ts`, `src/orbifold3d.ts`, `src/orbsource.ts` | Orbifold-Modus: Körper, Texturen, 3D-Ansicht, Malen |
 | `src/generate.ts` | Generierung (reine Ausgabe) und Export |
 | `src/menu.ts`, `src/toollist.ts`, `src/layout.css` | Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
+| `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
+| `docs/tutorial.md` | Tutorial: Analyse von pg und pgg Schritt für Schritt |
 | `tests/` | Tests (Vitest) |
 
 ## Lizenz
@@ -297,6 +326,6 @@ weitergeben und verändern ist für nicht-kommerzielle Zwecke erlaubt, mit
 Namensnennung (»tiler« von Linus Meienberg, mit Link auf dieses Repository).
 Volltext in [LICENSE](LICENSE).
 
-Ausgenommen sind die Beispielfotos in `public/beispiele/`: Sie stehen unter
+Ausgenommen sind die Beispielfotos (`.jpg`) in `public/beispiele/`: Sie stehen unter
 ihren eigenen freien Lizenzen (CC BY bzw. CC BY-SA), siehe
 [NACHWEIS.md](public/beispiele/NACHWEIS.md).
