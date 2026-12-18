@@ -107,7 +107,9 @@ export function canonicalDomain(c: Construction, inv: Inventory, p: Point, refer
         const corners = inv.centers.filter((z) => chamber.some((v) => dist(v, z.point) < 10 * tol));
         const k = preferred(corners.map((z) => z.classIndex));
         const v = corners.find((z) => z.classIndex === k)?.point ?? chamber[0];
-        d0 = wedge(chamber, inside[0].point, inside[0].order, v, tol);
+        const w = wedge(chamber, inside[0].point, inside[0].order, v, tol);
+        if (!w) return { error: "Der Keil um das Drehzentrum passt nicht in die Spiegelkammer." };
+        d0 = w;
       }
     } else {
       // A strip between two neighbouring mirrors.
@@ -145,7 +147,9 @@ export function canonicalDomain(c: Construction, inv: Inventory, p: Point, refer
     const lowest = onBoundary.filter((z) => z.order === minOrder);
     const k1 = preferred(lowest.map((z) => z.classIndex));
     const v = lowest.length > 0 ? lowest.find((z) => z.classIndex === k1)!.point : cellPoly[0];
-    d0 = wedge(cellPoly, c0.point, c0.order, v, tol);
+    const w = wedge(cellPoly, c0.point, c0.order, v, tol);
+    if (!w) return { error: "Der Keil um das Drehzentrum passt nicht in die Zelle." };
+    d0 = w;
   } else if (inv.glides.length > 0) {
     const u = inv.glides[0].u;
     const parallelAxes = inv.glides.filter((l) => Math.abs(cross(l.u, u)) < 1e-9);
@@ -263,9 +267,10 @@ function glue(
 
 /**
  * The part of a convex polygon between the rays from c through v and through
- * R(v), R the rotation by 2π/n about c in the polygon's direction of traversal.
+ * R(v), R the rotation by 2π/n about c in the polygon's direction of traversal;
+ * null if v or R(v) is not on the polygon.
  */
-function wedge(polygon: Point[], c: Point, n: number, v: Point, tol: number): Point[] {
+function wedge(polygon: Point[], c: Point, n: number, v: Point, tol: number): Point[] | null {
   const ccw = orientCCW(polygon);
   const sign = signedArea(ccw) > 0 ? 1 : -1;
   const angle = (sign * 2 * Math.PI) / n;
@@ -273,6 +278,8 @@ function wedge(polygon: Point[], c: Point, n: number, v: Point, tol: number): Po
   const poly = insertPoints(ccw, [v, w], tol);
   const iv = poly.findIndex((q) => dist(q, v) < 10 * tol);
   const iw = poly.findIndex((q) => dist(q, w) < 10 * tol);
+  // R(v) not on the polygon: the polygon is not the cell around c (inconsistent data).
+  if (iv === -1 || iw === -1) return null;
   const out: Point[] = [c];
   for (let k = iv; ; k = (k + 1) % poly.length) {
     out.push(poly[k]);

@@ -65,7 +65,8 @@ export function show(
     shown = null;
     return;
   }
-  let tiling = buildTiling(m.realization, toFractional(m.realization, m.base), "orbifold");
+  // With the mosaic's own orbifold there is nothing to construct: its copies are the tiling.
+  let tiling = buildTiling(m.realization, toFractional(m.realization, m.base), m.orbifold ? "voronoi" : "orbifold");
   if (tiling && m.orbifold) {
     // The same fundamental domain as the mosaic panel and the 3D view: its copies tile the plane.
     const domain = m.orbifold.polygon;

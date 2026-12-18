@@ -49,8 +49,12 @@ export function buildTiling(realization: Realization, baseFrac: Point, mode: Dom
   let inv: Inventory | null = null;
   if (mode === "orbifold") {
     inv = inventory(c, base);
-    // Reference for the choices the group leaves open: the origin of the group table.
-    const r = inv ? canonicalDomain(c, inv, base, { x: 0, y: 0 }) : { error: "keine Inventur" };
+    // Reference for the choices the group leaves open: the lattice point of p's cell
+    // (for the table the origin; a lattice translation does not change the shape).
+    const u = Math.floor(baseFrac.x + 1e-9);
+    const v = Math.floor(baseFrac.y + 1e-9);
+    const reference = { x: u * a1.x + v * a2.x, y: u * a1.y + v * a2.y };
+    const r = inv ? canonicalDomain(c, inv, base, reference) : { error: "keine Inventur" };
     if ("error" in r) orbifoldError = r.error;
     else {
       domain = r.domain.polygon;
