@@ -23,6 +23,7 @@ import {
   incompatibility,
   matches,
   templateOf,
+  templateTranslations,
   uniqueAssignments,
   type Feature,
   type FitResult,
@@ -227,7 +228,8 @@ function analysis(): Analysis {
   candidates = placed.polygon.map((v) => ({ x: 0.93 * middle.x + 0.07 * v.x, y: 0.93 * middle.y + 0.07 * v.y }));
   candidates.unshift(middle);
   const vec = (v: Point) => ({ x: T.a * v.x + T.b * v.y, y: T.c * v.x + T.d * v.y });
-  const cell = Math.hypot(vec(f.template.t1).x, vec(f.template.t1).y) + Math.hypot(vec(f.template.t2).x, vec(f.template.t2).y);
+  const { t1, t2 } = templateTranslations(f.template);
+  const cell = Math.hypot(vec(t1).x, vec(t1).y) + Math.hypot(vec(t2).x, vec(t2).y);
 
   let construction: Construction | null = null;
   let base = candidates[0];

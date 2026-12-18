@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { construct } from "../../src/construction";
-import { templateOf } from "../../src/fit";
+import { DEFAULT_PARAMS, findGroup, realize } from "../../src/groups";
+import { buildTiling } from "../../src/tiling";
 import { area, boundingBox, boxesMeet, centroid, clipToBox, insideConvex, type Box } from "../../src/geometry/polygon";
 import { inventory } from "../../src/inventory";
 import { apply, inverse, type Point } from "../../src/isometry";
@@ -25,6 +26,13 @@ import {
   type Patch,
 } from "../../src/groups/patch";
 import { GROUPS } from "../../src/groups/table";
+
+/** The lattice-based construction the table was generated from: realization, orbifold, translations. */
+function lattice(conway: string) {
+  const realization = realize(findGroup(conway), DEFAULT_PARAMS);
+  const tiling = buildTiling(realization, { x: 0.1234, y: 0.2345 }, "orbifold")!;
+  return { realization, domain: tiling.orbifold!, t1: tiling.translations.t1, t2: tiling.translations.t2 };
+}
 
 const BOX: Box = { x0: -230, y0: -170, x1: 260, y1: 210 };
 const near = (p: Point, q: Point, eps = 1e-6) => Math.hypot(p.x - q.x, p.y - q.y) < eps;
@@ -46,7 +54,7 @@ describe("spreading a patch over the plane", () => {
       });
 
       it("gives the copies of the lattice-based construction", () => {
-        const t = templateOf(g.conway)!;
+        const t = lattice(g.conway);
         const c = centroid(t.domain.polygon); // the table's patch is the template's, moved by −c
         const cell = Math.hypot(t.t1.x, t.t1.y) + Math.hypot(t.t2.x, t.t2.y);
         const old = construct(t.realization.generators, c, { radius: 8 * cell });
@@ -61,7 +69,7 @@ describe("spreading a patch over the plane", () => {
       });
 
       it("finds the centers, mirrors and glide axes of the lattice-based inventory", () => {
-        const t = templateOf(g.conway)!;
+        const t = lattice(g.conway);
         const c = centroid(t.domain.polygon);
         const cell = Math.hypot(t.t1.x, t.t1.y) + Math.hypot(t.t2.x, t.t2.y);
         const old = construct(t.realization.generators, c, { radius: 10 * cell });
@@ -127,7 +135,7 @@ describe("spreading a patch over the plane", () => {
 
       it("derives two shortest independent translations", () => {
         const { t1, t2 } = translations(p);
-        const t = templateOf(g.conway)!;
+        const t = lattice(g.conway);
         const len = (v: Point) => Math.hypot(v.x, v.y);
         expect(len(t1)).toBeCloseTo(len(t.t1), 6);
         expect(len(t2)).toBeCloseTo(len(t.t2), 6);

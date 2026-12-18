@@ -21,7 +21,7 @@
  * The order of centers and of the edge elements gives their letters in the
  * orbifold panel (A, B, … and a, b, …).
  *
- * Generated once by scripts/table.ts from the earlier lattice tables; maintained
+ * Generated once (by a script, since removed) from the earlier lattice tables; maintained
  * by hand since.
  */
 import type { Point } from "../isometry";
