@@ -861,8 +861,23 @@ Weitere)*
 >   höchstens ein Drehzentrum und ein Spiegel bzw. eine Gleitachse. Sie
 >   ersetzen die eingezeichneten Elemente (rückgängig mit ⌘Z). Außerhalb der
 >   Analyse beginnt ein Klick ein neues, leeres Mosaik.
-> - **Noch offen in Phase 2:** abgeleitete Elemente farblich abheben,
->   Rückmeldungen nach den drei Arten aus 9.
+> - **Abgeleitete Elemente** (Spiegel, Gleitachsen, Drehzentren der ganzen
+>   Gruppe) sind grau; die Ringe der Drehzentren behalten die Farbe ihrer
+>   Klasse aus der Inventur. Eigene Elemente behalten ihre Farben.
+>
+> **Stand (17. Dezember 2026): Phase 2 umgesetzt.** Rückmeldungen nach 9
+> (`src/feedback.ts`):
+> - **Zustand** in der Mosaik-Anzeige, neutral: »Noch keine Elemente
+>   eingezeichnet …«, »Noch unvollständig: Es fehlt eine zweite
+>   Translationsrichtung …«, jeweils mit nächstem Schritt und »Das Mosaik
+>   bleibt …«. Das Vorschaubild ist dann blass.
+> - **Widerspruch** rot im Bild: ein Kasten oben auf der Arbeitsfläche und eine
+>   Markierung (roter Saum, »!«) an den Elementen, ohne die die übrigen
+>   zusammenpassen. Gefunden, indem jedes Element probeweise weggelassen wird.
+> - **Systemfehler** als Meldung unten auf der Arbeitsfläche (Datei, Bild,
+>   Export), mit nächstem Schritt, bis sie geschlossen oder ersetzt wird.
+> - Die roten Warnlisten in der Seitenleiste (Erzeuger, Aufbau, Inventur)
+>   entfallen, ebenso die Hinweise zum Startpunkt (9.1).
 
 **Phase 3 · Skizze: Beziehungen und Freiheitsgrade** *(L8)*
 - **Beziehungssymbole** im Bild an den Elementen: Punkt auf Linie, Winkel

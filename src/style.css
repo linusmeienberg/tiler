@@ -388,13 +388,71 @@ kbd {
 
 #mosaic-state {
   margin: 6px 0 0;
+  white-space: pre-line;
 }
 
-.message-error {
+/* State (design doc 9): neutral, not a warning. */
+#mosaic-state.pending {
+  color: #44403c;
+}
+
+.mosaic-thumb.stale canvas {
+  opacity: 0.35;
+}
+
+/* Contradiction (design doc 9): red, in the image. */
+.stage-contradiction {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
   background: #fef2f2;
+  border: 1px solid #fecaca;
   border-left: 4px solid #dc2626;
-  padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  color: #7f1d1d;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.stage-contradiction[hidden],
+.message[hidden] {
+  display: none;
+}
+
+/* System error (design doc 9): a message, until closed. */
+.message {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 24px));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px 9px 14px;
+  background: #292524;
+  color: #fafaf9;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+  font-size: 13px;
+}
+
+.message button {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
 }
 
 .orb-label {
@@ -426,42 +484,6 @@ aside h2 {
   margin: 0 0 8px;
 }
 
-#elements {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-}
-
-#elements li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-#elements li.selected {
-  background: #fef3c7;
-}
-
-#elements li .name {
-  font-weight: 600;
-  min-width: 3.2em;
-}
-
-#elements li .desc {
-  flex: 1;
-  color: #57534e;
-}
-
-#elements li button {
-  padding: 0 6px;
-  border: none;
-  background: none;
-  color: #a8a29e;
-}
-
 .empty {
   color: #a8a29e;
 }
@@ -475,92 +497,6 @@ aside h2:not(:first-child) {
   align-items: center;
   gap: 6px;
   margin: 6px 0;
-}
-
-#play {
-  margin-left: auto;
-  padding: 2px 10px;
-}
-
-#length {
-  width: 100%;
-}
-
-#cover-info,
-#cover-hover {
-  color: #57534e;
-  margin: 8px 0;
-}
-
-#cover-hover {
-  min-height: 2.6em;
-}
-
-#inv-symbol {
-  margin: 4px 0 8px;
-}
-
-#inv-conway {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-#inv-name {
-  color: #78716c;
-  font-size: 16px;
-}
-
-#inv-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-#inv-table td {
-  padding: 3px 4px;
-  vertical-align: top;
-}
-
-#inv-table td:first-child {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-#inv-table td:last-child {
-  text-align: right;
-  white-space: nowrap;
-}
-
-#inv-table tr.sum td {
-  border-top: 1px solid #d6d3d1;
-  font-weight: 700;
-}
-
-.swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 4px;
-}
-
-#inv-check {
-  color: #57534e;
-}
-
-.warnings {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.warnings li {
-  background: #fef2f2;
-  border-left: 4px solid #dc2626;
-  padding: 6px 8px;
-  margin-bottom: 6px;
-  border-radius: 4px;
 }
 
 .segmented {
@@ -612,10 +548,6 @@ aside h2:not(:first-child) {
   color: #57534e;
 }
 
-#group-warnings {
-  margin-bottom: 12px;
-}
-
 #gen-group {
   width: 100%;
   font: inherit;
@@ -647,4 +579,75 @@ footer {
   border-top: 1px solid #d6d3d1;
   color: #57534e;
   font-size: 13px;
+}
+
+/* Author and licence of an example photo, bottom left on the stage. */
+.photo-credit {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.8);
+  color: #57534e;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.photo-credit[hidden],
+.photo-credit.off {
+  display: none;
+}
+
+/* The chosen group's orbifold in the mosaic panel; its labels are dragged onto the image. */
+.orbifold-template {
+  margin-top: 8px;
+}
+
+.orbifold-template[hidden] {
+  display: none;
+}
+
+#template-canvas {
+  display: block;
+  margin: 0 auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 100;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: #292524;
+  color: white;
+  font: bold 12px system-ui, sans-serif;
+  pointer-events: none;
+}
+
+/* Result of the check views (Ansicht → Bild: …), on the stage. */
+.check-info {
+  position: absolute;
+  left: 12px;
+  bottom: 30px;
+  max-width: min(520px, 70%);
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  font-size: 12px;
+}
+
+.check-info[hidden],
+.group-clear[hidden] {
+  display: none;
+}
+
+.group-clear {
+  display: block;
+  margin: 6px auto 0;
+  font-size: 12px;
 }

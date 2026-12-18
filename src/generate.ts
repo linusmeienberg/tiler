@@ -5,6 +5,7 @@
  *
  * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
+import type { OrbifoldDomain } from "./canonical";
 import { drawOrbifold, haloStroke } from "./draw";
 import type { Realization } from "./groups";
 import { apply, type Point } from "./isometry";
@@ -54,6 +55,8 @@ export function show(
     label: string;
     symbol: string;
     base: Point;
+    /** The mosaic's orbifold (as in the mosaic panel); without it the canonical one is built. */
+    orbifold: OrbifoldDomain | null;
     canvas: HTMLCanvasElement;
     rect: { x: number; y: number; w: number; h: number };
   } | null,
@@ -62,7 +65,14 @@ export function show(
     shown = null;
     return;
   }
-  const tiling = buildTiling(m.realization, toFractional(m.realization, m.base), "orbifold");
+  let tiling = buildTiling(m.realization, toFractional(m.realization, m.base), "orbifold");
+  if (tiling && m.orbifold) {
+    // The same fundamental domain as the mosaic panel and the 3D view: its copies tile the plane.
+    const domain = m.orbifold.polygon;
+    const centroid = { x: domain.reduce((s, v) => s + v.x, 0) / domain.length, y: domain.reduce((s, v) => s + v.y, 0) / domain.length };
+    const reach = Math.max(...domain.map((v) => Math.hypot(v.x - centroid.x, v.y - centroid.y)));
+    tiling = { ...tiling, domain, orbifold: m.orbifold, orbifoldError: null, centroid, reach };
+  }
   shown = tiling ? { tiling, label: m.label, symbol: m.symbol, canvas: m.canvas, rect: m.rect } : null;
 }
 
