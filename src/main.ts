@@ -4,7 +4,7 @@ import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import { construct, type Construction } from "./construction";
-import { draw, drawOrbifold, type ImageMode, type Preview } from "./draw";
+import { COLORS, draw, drawOrbifold, type ImageMode, type Preview } from "./draw";
 import { inventory, type Inventory } from "./inventory";
 import type { Point } from "./isometry";
 import { canonicalDomain, type CanonicalResult, type OrbifoldDomain } from "./canonical";
@@ -66,7 +66,7 @@ type Mode = "analyse" | "orbifold" | "generate";
 const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
-type Tool = "select" | "lattice" | "rotation" | "mirror" | "glide" | "orbifold";
+type Tool = "select" | "translation" | "rotation" | "mirror" | "glide" | "orbifold";
 
 const SNAP_PX = 12;
 const HIT_PX = 8;
@@ -285,7 +285,8 @@ interface FitState {
 let fitCache: { key: string; state: FitState } | null = null;
 
 function fitState(): FitState {
-  const marked = markedElements(scene);
+  // A lattice from older versions is not part of any orbifold: not used for the fit.
+  const marked = markedElements(scene).filter((e) => e.kind !== "lattice");
   const key = JSON.stringify([marked, scene.group, scene.assign]);
   if (fitCache?.key === key) return fitCache.state;
   const candidates = TRAITS.map((t) => t.conway).filter((c) => incompatibility(c, marked) === null);
@@ -381,9 +382,9 @@ function featureName(f: Feature): string {
     case "mirror":
       return "eine Spiegelkante";
     case "glide":
-      return "eine Gleitachse";
-    case "lattice":
-      return "das Gitter";
+      return "eine Gleitspiegelung (Achse und Gleitvektor)";
+    case "translation":
+      return "eine Verschiebung";
   }
 }
 
@@ -664,7 +665,7 @@ function renderTemplate(): void {
   $("#template-info").textContent =
     f.result?.status === "fitted"
       ? `Eingepasst: ${t.conway} liegt im Bild, die markierten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel bzw. Gleitachsen. Ein markiertes Gitter wird von selbst zugeordnet.";
+      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
 }
 
 function drawTemplate(t: Template, holder: Map<string, string>): void {
@@ -697,6 +698,8 @@ function drawTemplate(t: Template, holder: Map<string, string>): void {
     const text = held ? `${f.label} → ${held}` : f.label;
     ctx.font = "bold 12px system-ui, sans-serif";
     const w = ctx.measureText(text).width + 12;
+    // Keep the whole chip on the canvas.
+    at = { x: Math.min(Math.max(at.x, w / 2 + 2), TEMPLATE_W - w / 2 - 2), y: Math.min(Math.max(at.y, 11), TEMPLATE_H - 11) };
     ctx.fillStyle = held ? "#15803d" : "#292524";
     ctx.beginPath();
     ctx.roundRect(at.x - w / 2, at.y - 9, w, 18, 9);
@@ -707,14 +710,34 @@ function drawTemplate(t: Template, holder: Map<string, string>): void {
     ctx.fillText(text, at.x, at.y + 0.5);
     templateHits.push({ f, x: at.x, y: at.y });
   };
-  for (const f of t.features) {
-    // The lattice is not part of the orbifold, and there is only one: a marked lattice is assigned
-    // without dragging; where it is needed (o, **, xx, *x), the panel text asks for it.
-    if (f.kind === "lattice") continue;
-    // Centers just outside their vertex, edges just outside their middle.
-    const p = f.kind === "center" ? S(f.points[0]) : S({ x: (f.points[0].x + f.points[1].x) / 2, y: (f.points[0].y + f.points[1].y) / 2 });
+  // Glide axes inside the orbifold (they need not be edges, e.g. 22x), dashed.
+  for (const f of t.features.filter((x) => x.kind === "glide")) {
+    const [a, b] = f.points.map(S);
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+    ctx.save();
+    ctx.beginPath();
+    P.forEach((v, i) => (i ? ctx.lineTo(S(v).x, S(v).y) : ctx.moveTo(S(v).x, S(v).y)));
+    ctx.closePath();
+    ctx.clip();
+    ctx.strokeStyle = COLORS.glide;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(a.x - 400 * u.x, a.y - 400 * u.y);
+    ctx.lineTo(a.x + 400 * u.x, a.y + 400 * u.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const outside = (p: Point) => {
     const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
-    chip(f, { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 }, holder.get(f.id));
+    return { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 };
+  };
+  const edgeMiddle = (k: number) => S({ x: (P[k].x + P[(k + 1) % P.length].x) / 2, y: (P[k].y + P[(k + 1) % P.length].y) / 2 });
+  for (const f of t.features) {
+    // Centers just outside their vertex; mirrors at their edge; glides and translations at both edges they glue.
+    if (f.kind === "center") chip(f, outside(S(f.points[0])), holder.get(f.id));
+    else for (const k of f.edges ?? []) chip(f, outside(edgeMiddle(k)), holder.get(f.id));
   }
 }
 
@@ -825,7 +848,7 @@ function analysisPending(): string | null {
     case "unassigned":
       return `Zuordnen: für ${r.elements.map((id) => names.get(id) ?? "?").join(", ")} das passende Element des Orbifolds (unten) auf das Element im Bild ziehen.`;
     case "underdetermined":
-      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => (x.kind === "lattice" ? "das Gitter (Werkzeug T)" : `${x.label} (${featureName(x)})`)).join(", ")} – einzeichnen, markieren und zuordnen.`;
+      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => `${x.label} (${featureName(x)})`).join(", ")} – einzeichnen, markieren und zuordnen.`;
     case "failed":
       return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
     case "contradiction":
@@ -948,7 +971,7 @@ function render(): void {
 function renderStatus(): void {
   const hints: Record<Tool, string> = {
     select: "Element anklicken zum Auswählen · Griffe ziehen · Leerfläche ziehen verschiebt die Ansicht · Entf löscht",
-    lattice: latticeHint(),
+    translation: "Von einem Punkt zu einem gleichwertigen Punkt ziehen, der nur durch Verschieben (ohne Drehen oder Spiegeln) entsteht",
     rotation: `Klicken setzt ein Drehzentrum der Ordnung ${order} (Tasten 2/3/4/6 wechseln)`,
     mirror: "Entlang der Spiegelachse ziehen",
     glide: "Entlang der Gleitachse ziehen – die Länge ist der Gleitvektor (meist ½ Gittertranslation)",
@@ -961,12 +984,6 @@ function renderStatus(): void {
   }
   status.textContent =
     hints[tool] + " · Alt: ohne Einrasten · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
-}
-
-function latticeHint(): string {
-  const lat = findLattice(scene);
-  if (!lat || lat.points.length >= 3) return "Vom Gitterursprung aus den ersten Gittervektor a₁ ziehen" + (lat ? " (ersetzt das Gitter)" : "");
-  return "Jetzt den zweiten Gittervektor a₂ ziehen (vom Ursprung aus)";
 }
 
 let analysisTools: ToolList | null = null;
@@ -1158,7 +1175,7 @@ canvas.addEventListener("pointermove", (e) => {
     }
     moveHandle(drag.ref, drag.last);
   } else if (drag?.type === "create") {
-    drag.to = drag.kind === "lattice" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
+    drag.to = drag.kind === "translation" || drag.kind === "lattice" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
   }
   requestRender();
 });
@@ -1459,7 +1476,14 @@ const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto
 analysisTools = createToolList(
   $("#tools-analyse"),
   [
-    { id: "lattice", label: "Gitter", icon: ICONS.lattice, key: "T", hint: "vom Gitterursprung aus zwei Translationen ziehen", unavailable: NEEDS_PHOTO },
+    {
+      id: "translation",
+      label: "Verschiebung",
+      icon: ICONS.translation,
+      key: "T",
+      hint: "von einem Punkt zu einem gleichwertigen ziehen, der nur durch Verschieben entsteht",
+      unavailable: NEEDS_PHOTO,
+    },
     {
       id: "rotation",
       label: "Drehzentrum",
