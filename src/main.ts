@@ -1353,7 +1353,7 @@ function openPhoto(): void {
 
 /** Example photos (free licences, see public/beispiele/NACHWEIS.md) and the drawn test pattern. */
 const EXAMPLES = [
-  { label: "Die 17 Ornamentgruppen", file: "beispiele/wallpaper-groups.svg", credit: null },
+  { label: "Die 17 Ornamentgruppen", file: "beispiele/ornamentgruppen.svg", credit: null },
   { label: "Alhambra: Alicatado mit Stern", file: "beispiele/alhambra-alicatado.jpg", credit: "Foto: Patrick.charpiat, CC BY 3.0, Wikimedia Commons" },
   { label: "Alhambra: Dreiecksmuster", file: "beispiele/alhambra-p3.jpg", credit: "Foto: Dmharvey, CC BY-SA 3.0, Wikimedia Commons" },
   { label: "Alhambra: Flechtband an der Wand", file: "beispiele/alhambra-wand.jpg", credit: "Foto: michael clarke stuff, CC BY-SA 2.0, Wikimedia Commons (verkleinert)" },
