@@ -17,7 +17,7 @@ export type Picture = HTMLCanvasElement;
 export type AppMosaic = Mosaic<Picture>;
 
 const WHITE = "#ffffff";
-const MAX_PICTURE_SIDE = 2048;
+export const MAX_PICTURE_SIDE = 2048;
 
 /** What follows from a group alone (cached per group object). */
 interface GroupData {
@@ -39,7 +39,8 @@ function groupData(g: MosaicGroup): GroupData | null {
   const c = construct(g.realization.generators, g.base, { radius: 6 * cell });
   const inv = inventory(c, g.base);
   if (!c.translations || !inv) return null;
-  const r = canonicalDomain(c, inv, g.base, g.reference);
+  // A fixed orbifold (placed into the photo) is shown as it is; otherwise the canonical one.
+  const r = g.domain ? { domain: g.domain } : canonicalDomain(c, inv, g.base, g.reference);
   const orbifold = "error" in r ? null : r.domain;
   const { t1, t2 } = c.translations;
   groupCache = {
@@ -155,6 +156,11 @@ function keyOf(o: object | null): string {
  * fundamental domain with its painting and marks, cut to its shape. Fits
  * `width` × `height` CSS pixels; null while the mosaic has no group.
  */
+/** The mosaic's orbifold, the one the panel, the 3D view and the generation all show. */
+export function orbifoldOf(m: AppMosaic): OrbifoldDomain | null {
+  return (m.group && groupData(m.group)?.orbifold) ?? null;
+}
+
 export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanvasElement | null {
   const source = sourceFor(m);
   const d = m.group && groupData(m.group);

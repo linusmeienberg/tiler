@@ -5,7 +5,7 @@
 import type { Generator } from "./group";
 import { glide, reflection, rotation, translation, type Point } from "./isometry";
 
-export type ElementKind = "lattice" | "rotation" | "mirror" | "glide";
+export type ElementKind = "lattice" | "rotation" | "mirror" | "glide" | "translation";
 export type RotationOrder = 2 | 3 | 4 | 6;
 export const ROTATION_ORDERS: RotationOrder[] = [2, 3, 4, 6];
 
@@ -17,6 +17,8 @@ export interface SceneElement {
    * rotation: [center]
    * mirror:   [p, q]  – any two points on the axis
    * glide:    [p, q]  – on the axis; q − p is the glide vector
+   * translation: [p, q] – q is equivalent to p by a translation alone (a "wonder"); q − p is its vector
+   * (lattice: from older versions; not used by the orbifold fit)
    */
   points: Point[];
   order?: RotationOrder; // rotation only
@@ -27,6 +29,18 @@ export interface Scene {
   nextId: number;
   /** Start point p for orbit and Dirichlet domain. */
   base?: Point | null;
+  /** Ids of the elements marked with the orbifold tool (fit.ts). */
+  orbifold?: number[];
+  /** The group chosen for them (Conway symbol), if the user picked one. */
+  group?: string;
+  /** Element id → feature id of the group's orbifold (drag and drop). */
+  assign?: Record<number, string>;
+}
+
+/** The elements marked with the orbifold tool. */
+export function markedElements(scene: Scene): SceneElement[] {
+  const marked = new Set(scene.orbifold ?? []);
+  return scene.elements.filter((e) => marked.has(e.id));
 }
 
 export interface HandleRef {
@@ -46,6 +60,8 @@ export function addElement(scene: Scene, element: Omit<SceneElement, "id">): Sce
 
 export function removeElement(scene: Scene, id: number): void {
   scene.elements = scene.elements.filter((e) => e.id !== id);
+  if (scene.orbifold) scene.orbifold = scene.orbifold.filter((x) => x !== id);
+  if (scene.assign) delete scene.assign[id];
 }
 
 export function findLattice(scene: Scene): SceneElement | undefined {
@@ -67,7 +83,7 @@ export function latticeBasis(scene: Scene): { origin: Point; a1: Point; a2: Poin
 
 const SUBSCRIPTS = "₀₁₂₃₄₅₆₇₈₉";
 const subscript = (n: number) => String(n).replace(/\d/g, (d) => SUBSCRIPTS[Number(d)]);
-const PREFIX: Record<Exclude<ElementKind, "lattice">, string> = { rotation: "r", mirror: "m", glide: "g" };
+const PREFIX: Record<Exclude<ElementKind, "lattice">, string> = { rotation: "r", mirror: "m", glide: "g", translation: "v" };
 
 /** Display names: r₁, r₂, …, m₁, …, g₁, …; the lattice is "t₁, t₂". */
 export function labels(scene: Scene): Map<number, string> {
@@ -94,6 +110,8 @@ export function describe(el: SceneElement): string {
       return "Spiegelachse";
     case "glide":
       return "Gleitachse";
+    case "translation":
+      return "Verschiebung";
   }
 }
 
@@ -116,6 +134,9 @@ export function toGenerators(scene: Scene): Generator[] {
         break;
       case "glide":
         if (norm(sub(q, p)) > 1e-9) gens.push({ name: names.get(el.id)!, g: glide(p, q) });
+        break;
+      case "translation":
+        if (norm(sub(q, p)) > 1e-9) gens.push({ name: names.get(el.id)!, g: translation(sub(q, p)) });
         break;
     }
   }
@@ -191,15 +212,15 @@ export function hitHandle(scene: Scene, p: Point, radius: number): HandleRef | n
   return best;
 }
 
-/** Element under p: a handle, or else a mirror/glide axis passing within `radius`. */
+/** Element under p: a handle, or else a mirror/glide axis or a translation arrow passing within `radius`. */
 export function hitElement(scene: Scene, p: Point, radius: number): number | null {
   const handle = hitHandle(scene, p, radius);
   if (handle) return handle.id;
   let best: number | null = null;
   let bestDist = radius;
   for (const el of scene.elements) {
-    if (el.kind !== "mirror" && el.kind !== "glide") continue;
-    const d = distanceToLine(p, el.points[0], el.points[1]);
+    if (el.kind !== "mirror" && el.kind !== "glide" && el.kind !== "translation") continue;
+    const d = el.kind === "translation" ? distanceToSegment(p, el.points[0], el.points[1]) : distanceToLine(p, el.points[0], el.points[1]);
     if (d <= bestDist) {
       best = el.id;
       bestDist = d;
@@ -215,6 +236,13 @@ export const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y 
 export const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;
 export const norm = (a: Point) => Math.hypot(a.x, a.y);
 export const dist = (a: Point, b: Point) => norm(sub(a, b));
+
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const ab = sub(b, a);
+  const l2 = ab.x * ab.x + ab.y * ab.y;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2)) : 0;
+  return dist(p, { x: a.x + t * ab.x, y: a.y + t * ab.y });
+}
 
 function distanceToLine(p: Point, a: Point, b: Point): number {
   const d = sub(b, a);

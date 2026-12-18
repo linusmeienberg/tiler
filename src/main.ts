@@ -1,38 +1,49 @@
-/** UI wiring: tools, pointer/keyboard input, image loading, element list. */
+/** UI wiring: tools, pointer/keyboard input, image loading, the orbifold fit. */
 import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
-import { construct, nearestOrbitIndex, type Construction } from "./construction";
-import { CLASS_COLORS, COLORS, draw, type CoverState, type ImageMode, type Preview } from "./draw";
+import { construct, type Construction } from "./construction";
+import { COLORS, draw, drawOrbifold, type ImageMode, type Preview } from "./draw";
 import { inventory, type Inventory } from "./inventory";
 import type { Point } from "./isometry";
-import { canonicalDomain, copyContaining, type CanonicalResult, type OrbifoldDomain } from "./canonical";
+import { canonicalDomain, type CanonicalResult, type OrbifoldDomain } from "./canonical";
 import { overlayCheck, type OverlayResult } from "./overlay";
 import { realizationFromConstruction } from "./tiling";
-import { DEFAULT_PARAMS, findGroup, GROUPS, realize } from "./groups";
-import { contentRect, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
+import { findGroup } from "./groups";
+import { contentRect, MAX_PICTURE_SIDE, orbifoldOf, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
-import { drawnTraits, exclusion, TRAITS, type DrawnTraits } from "./possible";
-import { templateFor } from "./template";
+import { TRAITS } from "./possible";
+import {
+  corrected,
+  fittedDomain,
+  fittedGenerators,
+  fitTemplate,
+  incompatibility,
+  matches,
+  templateOf,
+  uniqueAssignments,
+  type Feature,
+  type FitResult,
+  type Template,
+} from "./fit";
+import type { AnalysisState } from "./feedback";
 import {
   addElement,
-  describe,
   dist,
   emptyScene,
   findLattice,
   hitElement,
   hitHandle,
   labels,
-  latticeBasis,
   removeElement,
   ROTATION_ORDERS,
   snap,
-  toGenerators,
   type HandleRef,
   type RotationOrder,
   type Scene,
+  markedElements,
 } from "./scene";
 import { fitRect, toWorld, zoomAt, type View } from "./view";
 import * as gen from "./generate";
@@ -55,7 +66,7 @@ type Mode = "analyse" | "orbifold" | "generate";
 const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
-type Tool = "select" | "lattice" | "rotation" | "mirror" | "glide";
+type Tool = "select" | "translation" | "rotation" | "mirror" | "glide" | "orbifold";
 
 const SNAP_PX = 12;
 const HIT_PX = 8;
@@ -68,7 +79,6 @@ const stage = $<HTMLDivElement>("#stage");
 const canvas = $<HTMLCanvasElement>("#canvas");
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
-const list = $<HTMLUListElement>("#elements");
 
 // --- state ----------------------------------------------------------------------
 
@@ -78,6 +88,8 @@ let tool: Tool = "select";
 let order: RotationOrder = 4;
 let selectedId: number | null = null;
 let image: HTMLImageElement | null = null;
+/** A vector image (SVG) can be rasterized at any resolution: its content is taken finer. */
+let imageIsVector = false;
 let mode: Mode = loadMode();
 let view: View = { scale: 1, ox: 0, oy: 0 };
 const views: Record<Mode, View | null> = { analyse: null, orbifold: null, generate: null };
@@ -88,14 +100,6 @@ let pointer: Point | null = null; // screen coordinates
 let spaceDown = false;
 let altDown = false;
 
-// Construction display: copies/orbit up to word length `lengthLimit`.
-let lengthLimit = 0;
-let followMax = true; // keep lengthLimit at the maximum when the construction changes
-let showCopies = true;
-/** The orbit of the internal base point is no longer shown (no user-facing start point). */
-const showOrbit = false;
-let showDerived = true;
-let playTimer: number | null = null;
 let imageMode: ImageMode = "original";
 
 type Drag =
@@ -139,8 +143,8 @@ function undo(): void {
 }
 
 function changed(): void {
+  applyFit();
   saveScene();
-  renderList();
   syncMosaicFromAnalysis();
   requestRender();
 }
@@ -178,8 +182,10 @@ interface Analysis {
   inventory: Inventory | null;
   /** The point the construction is built around (near the image centre; chosen by the app). */
   base: Point;
+  /** Radius the construction covers around base. */
+  radius: number;
 }
-let cached: Analysis = { key: "", construction: null, inventory: null, base: { x: 0, y: 0 } };
+let cached: Analysis = { key: "", construction: null, inventory: null, base: { x: 0, y: 0 }, radius: 0 };
 
 /**
  * Where the construction is built (fractions of the image size): near the image
@@ -200,24 +206,39 @@ const HELPER_POINTS = [
  * image change.
  */
 function analysis(): Analysis {
-  const generators = toGenerators(scene);
+  // The group is the fitted template's (branch "einpassen"): drawn elements need not fit together.
+  const f = fitState();
+  const generators = f.result?.status === "fitted" && f.template ? fittedGenerators(f.template, f.result.T) : [];
   // Keep elements whose copies can reach the image (or a default area without one).
   const w = image?.naturalWidth ?? 1000;
   const h = image?.naturalHeight ?? 1000;
-  const key = JSON.stringify([scene.elements, w, h]);
+  const key = JSON.stringify([generators.map((g) => g.g), w, h]);
   if (key === cached.key) return cached;
-  const candidates = HELPER_POINTS.map(([fx, fy]) => ({ x: fx * w, y: fy * h }));
-  if (generators.length === 0) return (cached = { key, construction: null, inventory: null, base: candidates[0] });
+  let candidates = HELPER_POINTS.map(([fx, fy]) => ({ x: fx * w, y: fy * h }));
+  if (generators.length === 0 || f.result?.status !== "fitted" || !f.template) {
+    return (cached = { key, construction: null, inventory: null, base: candidates[0], radius: 0 });
+  }
+  // Built around the placed orbifold, a few lattice cells wide: enough for the mosaic and
+  // for checking the neighbourhood in the photo (a sheet may hold other patterns further away),
+  // and few elements even for a small cell in a large image.
+  const T = f.result.T;
+  const placed = fittedDomain(f.template, T);
+  const middle = centroidOfPolygon(placed.polygon);
+  candidates = placed.polygon.map((v) => ({ x: 0.93 * middle.x + 0.07 * v.x, y: 0.93 * middle.y + 0.07 * v.y }));
+  candidates.unshift(middle);
+  const vec = (v: Point) => ({ x: T.a * v.x + T.b * v.y, y: T.c * v.x + T.d * v.y });
+  const cell = Math.hypot(vec(f.template.t1).x, vec(f.template.t1).y) + Math.hypot(vec(f.template.t2).x, vec(f.template.t2).y);
 
   let construction: Construction | null = null;
   let base = candidates[0];
+  let radius = 0;
   for (base of candidates) {
     const reach = Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => Math.hypot(x - base.x, y - base.y)));
-    construction = construct(generators, base, { radius: 1.2 * reach + 100 });
+    radius = Math.min(1.2 * reach + 100, 6 * cell);
+    construction = construct(generators, base, { radius });
     if (!construction.onElement) break;
   }
-  if (followMax || lengthLimit > construction!.maxLength) lengthLimit = construction!.maxLength;
-  cached = { key, construction, inventory: inventory(construction!, base), base };
+  cached = { key, construction, inventory: inventory(construction!, base), base, radius };
   return cached;
 }
 
@@ -232,6 +253,11 @@ let canonicalCache: { key: string; result: CanonicalResult | null } = { key: "",
  * centre; null until the drawn elements give a symmetry group (design doc 4.6).
  */
 function currentDomain(): ShownDomain | null {
+  const f = fitState();
+  if (f.result?.status === "fitted" && f.template) {
+    const d = fittedDomain(f.template, f.result.T);
+    return { polygon: d.polygon, orbifold: d };
+  }
   const a = analysis();
   const c = a.construction;
   if (!c || !a.inventory) return null;
@@ -242,9 +268,134 @@ function currentDomain(): ShownDomain | null {
   return "error" in r ? null : { polygon: r.domain.polygon, orbifold: r.domain };
 }
 
-/** The construction of the drawn group (null without elements). */
-function currentConstruction(): Construction | null {
-  return analysis().construction;
+// --- placing the orbifold (fit.ts): marked elements, group, assignments -------------
+
+interface FitState {
+  /** Groups that have elements of the identity of every marked one. */
+  candidates: string[];
+  /** The group: chosen by the user, or the only candidate left. */
+  group: string | null;
+  /** Why the chosen group does not fit the marked elements. */
+  reason: string | null;
+  template: Template | null;
+  /** Element id → feature id, including those that need no choice. */
+  assigned: Record<number, string>;
+  result: FitResult | null;
+}
+let fitCache: { key: string; state: FitState } | null = null;
+
+function fitState(): FitState {
+  // A lattice from older versions is not part of any orbifold: not used for the fit.
+  const marked = markedElements(scene).filter((e) => e.kind !== "lattice");
+  const key = JSON.stringify([marked, scene.group, scene.assign]);
+  if (fitCache?.key === key) return fitCache.state;
+  const candidates = TRAITS.map((t) => t.conway).filter((c) => incompatibility(c, marked) === null);
+  const group = scene.group ?? (marked.length && candidates.length === 1 ? candidates[0] : null);
+  const reason = group ? incompatibility(group, marked) : null;
+  const template = group ? templateOf(group) : null;
+  let assigned: Record<number, string> = {};
+  if (template) {
+    for (const [id, fid] of Object.entries(scene.assign ?? {})) {
+      const el = marked.find((e) => e.id === Number(id));
+      const f = template.features.find((x) => x.id === fid);
+      if (el && f && matches(el, f)) assigned[el.id] = fid;
+    }
+    assigned = uniqueAssignments(template, marked, assigned);
+  }
+  const result = template && marked.length && !reason ? fitTemplate(template, marked, assigned) : null;
+  const state = { candidates, group, reason, template, assigned, result };
+  fitCache = { key, state };
+  return state;
+}
+
+/** Once the orbifold is placed, the marked elements are moved onto it (design: the correction replaces their position). */
+function applyFit(): void {
+  const f = fitState();
+  if (f.result?.status !== "fitted" || !f.template || f.result.deviation < 1e-7) return;
+  for (const el of markedElements(scene)) {
+    const feature = f.template.features.find((x) => x.id === f.assigned[el.id]);
+    if (feature) el.points = corrected(f.template, f.result.T, el, feature);
+  }
+}
+
+/** The marked elements cannot be placed as one orbifold (design doc 9: a contradiction, red in the image). */
+function fitContradiction(): Extract<AnalysisState, { kind: "contradiction" }> | null {
+  const f = fitState();
+  const r = f.result;
+  if (r?.status !== "contradiction" || !f.template) return null;
+  const names = labels(scene);
+  const name = names.get(r.element) ?? "ein Element";
+  const feature = f.template.features.find((x) => x.id === f.assigned[r.element]);
+  const pct = Math.round((100 * r.deviation) / r.size);
+  return {
+    kind: "contradiction",
+    text: `Widerspruch: Die markierten Elemente passen nicht als Ecken und Kanten eines Orbifolds ${f.template.conway} zusammen – ${name} läge ${pct} % der Orbifold-Größe neben ${feature ? feature.label : "seiner Stelle"}.`,
+    next: "Liegen alle markierten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben, die Markierung aufheben oder anders zuordnen.",
+    culprits: [r.element],
+  };
+}
+
+/** Element id → label of the orbifold feature assigned to it. */
+function featureTags(): Map<number, string> {
+  const f = fitState();
+  const out = new Map<number, string>();
+  for (const [id, fid] of Object.entries(f.assigned)) {
+    const feature = f.template?.features.find((x) => x.id === fid);
+    if (feature) out.set(Number(id), feature.label);
+  }
+  return out;
+}
+
+/** Mark an element for the orbifold, or unmark it. */
+function toggleMarked(id: number): void {
+  checkpoint();
+  const marked = scene.orbifold ?? [];
+  scene.orbifold = marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id];
+  if (scene.assign && !scene.orbifold.includes(id)) delete scene.assign[id];
+  changed();
+}
+
+/** Assign a feature of the orbifold to an element (dropped onto it); null: take the feature's assignment back. */
+function assignFeature(f: Feature, id: number | null): void {
+  const t = fitState().template;
+  if (!t) return;
+  const el = id === null ? null : scene.elements.find((e) => e.id === id);
+  if (el && !matches(el, f)) {
+    $("#template-info").textContent = `${f.label} ist ${featureName(f)} – das passt nicht zu ${labels(scene).get(el.id) ?? "diesem Element"}.`;
+    return;
+  }
+  checkpoint();
+  const assign = { ...fitState().assigned, ...(scene.assign ?? {}) };
+  for (const k of Object.keys(assign)) if (assign[Number(k)] === f.id) delete assign[Number(k)];
+  if (el) {
+    assign[el.id] = f.id;
+    if (!(scene.orbifold ?? []).includes(el.id)) scene.orbifold = [...(scene.orbifold ?? []), el.id];
+  }
+  scene.assign = assign;
+  changed();
+}
+
+function featureName(f: Feature): string {
+  switch (f.kind) {
+    case "center":
+      return f.corner ? `eine Spiegelecke mit ${f.order}-Zentrum` : `ein ${f.order}-Zentrum`;
+    case "mirror":
+      return "eine Spiegelkante";
+    case "glide":
+      return "eine Gleitspiegelung (Achse und Gleitvektor)";
+    case "translation":
+      return "eine Verschiebung";
+  }
+}
+
+let stateCache: { key: string; state: AnalysisState } | null = null;
+
+/** State, contradiction or complete (design doc 9); cached per analysis. */
+function analysisState(): AnalysisState {
+  const a = analysis();
+  // The group comes from the fitted template and is always a wallpaper group: only empty or complete.
+  if (stateCache?.key !== a.key) stateCache = { key: a.key, state: a.construction ? { kind: "complete" } : { kind: "empty" } };
+  return stateCache.state;
 }
 
 // --- overlay check -------------------------------------------------------------------
@@ -267,22 +418,25 @@ function currentOverlay(): OverlayResult | null {
 
 function setImageMode(mode: ImageMode): void {
   imageMode = mode;
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#image-mode button")) {
-    btn.classList.toggle("active", btn.dataset.mode === mode);
-  }
   requestRender();
 }
 
-function renderCheckPanel(available: boolean, result: OverlayResult | null): void {
-  $("#check").hidden = !available;
-  $("#check-empty").hidden = available;
-  if (!available) return;
+/** Why the check views are not available now, or null. */
+function checkUnavailable(): string | null {
+  if (mode !== "analyse") return "Die Prüfung am Bild gibt es in der Analyse.";
+  if (!image) return "Braucht ein Foto.";
+  if (!currentDomain()) return "Braucht einen eingepassten Orbifold.";
+  return null;
+}
+
+/** The result of the check, on the stage (only while a check view is chosen). */
+function renderCheckInfo(available: boolean, result: OverlayResult | null): void {
+  const box = $("#check-info");
+  box.hidden = !available || imageMode === "original";
+  if (box.hidden) return;
   let text = "";
   if (!result) {
-    text =
-      imageMode === "original"
-        ? "»Aus D« baut das Bild nur aus dem Inhalt des Fundamentalbereichs auf (D in jede Kopie g(D) gelegt); »Differenz« zeigt, wo es vom Original abweicht."
-        : "wird berechnet, sobald nichts mehr gezogen wird …";
+    text = "wird berechnet, sobald nichts mehr gezogen wird …";
   } else {
     const pct = (x: number) => `${(100 * x).toFixed(1).replace(".", ",")} %`;
     text = `Mittlere Abweichung ${pct(result.mean)}`;
@@ -301,148 +455,27 @@ function renderCheckPanel(available: boolean, result: OverlayResult | null): voi
   $("#check-info").textContent = text;
 }
 
-function setLengthLimit(n: number, c: Construction): void {
-  lengthLimit = Math.max(0, Math.min(n, c.maxLength));
-  followMax = lengthLimit === c.maxLength;
-  requestRender();
-}
-
-function togglePlay(): void {
-  if (playTimer !== null) {
-    stopPlay();
-    return;
-  }
-  const c = currentConstruction();
+/** A contradiction (design doc 9): red, in the image; the elements concerned are marked there. */
+let shownContradiction = "";
+function renderContradiction(c: Extract<AnalysisState, { kind: "contradiction" }> | null): void {
+  const text = c ? `${c.text}\n${c.next}` : "";
+  if (text === shownContradiction) return;
+  shownContradiction = text;
+  const box = $("#stage-contradiction");
+  box.hidden = !c;
   if (!c) return;
-  setLengthLimit(0, c);
-  playTimer = window.setInterval(() => {
-    const now = currentConstruction();
-    if (!now || lengthLimit >= now.maxLength) return stopPlay();
-    setLengthLimit(lengthLimit + 1, now);
-  }, 450);
-  $("#play").textContent = "■";
+  const title = document.createElement("b");
+  title.textContent = c.text;
+  const next = document.createElement("span");
+  next.textContent = c.next;
+  box.replaceChildren(title, next);
 }
 
-function stopPlay(): void {
-  if (playTimer !== null) window.clearInterval(playTimer);
-  playTimer = null;
-  $("#play").textContent = "▶";
-}
-
-function renderCoverPanel(c: Construction | null, hovered: number | null, domain: ShownDomain | null): void {
-  $("#cover").hidden = !c;
-  $("#cover-empty").hidden = !!c;
-  if (!c) return;
-
-  const slider = $<HTMLInputElement>("#length");
-  slider.max = String(c.maxLength);
-  slider.value = String(lengthLimit);
-  $("#length-value").textContent = `${lengthLimit} / ${c.maxLength}`;
-
-  const corners = domain?.polygon.length ?? c.domain.length;
-  const info = [`${c.elements.length} Gruppenelemente`, `${domain?.orbifold ? "Orbifold" : "Voronoi-Bereich"} mit ${corners} Ecken`];
-  if (c.copiesPerCell !== null) {
-    info.push(`${formatNumber(c.copiesPerCell)} Bereiche pro primitiver Gitterzelle`);
-    const drawn = latticeBasis(scene);
-    if (drawn && c.translations) {
-      const ratio =
-        Math.abs(drawn.a1.x * drawn.a2.y - drawn.a1.y * drawn.a2.x) /
-        Math.abs(c.translations.t1.x * c.translations.t2.y - c.translations.t1.y * c.translations.t2.x);
-      if (Math.abs(ratio - 1) > 1e-3) info.push(`die gezeichnete Zelle umfasst ${formatNumber(ratio)} primitive Zellen`);
-    }
-  }
-  $("#cover-info").textContent = info.join(" · ");
-
-  let hoverText = "";
-  if (hovered !== null && c.elements[hovered].length <= lengthLimit) {
-    const e = c.elements[hovered];
-    hoverText =
-      hovered === 0
-        ? "Unter dem Zeiger: der Fundamentalbereich D selbst (Wortlänge 0)"
-        : `Unter dem Zeiger: g(D) mit g = ${e.word.join(" · ")} (Wortlänge ${e.length})`;
-  }
-  $("#cover-hover").textContent = hoverText;
-
-  // The standardized domain does not depend on a start point; only a degenerate case is worth a word.
-  renderWarnings("#cover-warnings", domain && c.onElement ? c.pointWarnings : []);
-}
-
-function renderGroupWarnings(warnings: string[]): void {
-  renderWarnings("#group-warnings", warnings);
-}
-
-const shownWarnings = new Map<string, string>();
-function renderWarnings(sel: string, warnings: string[]): void {
-  const joined = warnings.join("\n");
-  if (shownWarnings.get(sel) === joined) return;
-  shownWarnings.set(sel, joined);
-  $(sel).replaceChildren(
-    ...warnings.map((w) => {
-      const li = document.createElement("li");
-      li.textContent = w;
-      return li;
-    }),
-  );
-}
-
-let shownInventory: Inventory | null | undefined;
-function renderInventoryPanel(inv: Inventory | null): void {
-  if (inv === shownInventory) return;
-  shownInventory = inv;
-  $("#inv").hidden = !inv;
-  $("#inv-empty").hidden = !!inv;
-  if (!inv) return;
-
-  $("#inv-conway").textContent = inv.symbol;
-  $("#inv-name").textContent = inv.name ? `(${inv.name})` : "";
-  const row = (cells: (string | Node)[], className = "") => {
-    const tr = document.createElement("tr");
-    tr.className = className;
-    for (const cell of cells) {
-      const td = document.createElement("td");
-      td.append(cell);
-      tr.append(td);
-    }
-    return tr;
-  };
-  $("#inv-table").replaceChildren(
-    ...inv.items.map((item) => {
-      const feature = document.createElement("span");
-      if (item.classIndex !== undefined) {
-        const swatch = document.createElement("span");
-        swatch.className = "swatch";
-        swatch.style.background = CLASS_COLORS[item.classIndex % CLASS_COLORS.length];
-        feature.append(swatch);
-      }
-      feature.append(item.feature);
-      return row([feature, item.label, fraction(item.cost)]);
-    }),
-    row(["", "Summe", `${fraction(inv.total)} ${Math.abs(inv.total - 2) < 1e-9 ? "✓" : "✗"}`], "sum"),
-  );
-  $("#inv-check").textContent =
-    inv.expectedCopies !== null && inv.problems.length === 0
-      ? `Flächenprobe: ${inv.expectedCopies} Bereiche pro primitiver Zelle – passt zu ${inv.symbol} ✓`
-      : "";
-  $("#inv-problems").replaceChildren(
-    ...inv.problems.map((text) => {
-      const li = document.createElement("li");
-      li.textContent = text;
-      return li;
-    }),
-  );
-}
-
-/** 3/8 instead of 0.375 (denominators up to 24). */
-function fraction(x: number): string {
-  for (let den = 1; den <= 24; den++) {
-    const num = Math.round(x * den);
-    if (Math.abs(num / den - x) < 1e-9) return den === 1 ? String(num) : `${num}/${den}`;
-  }
-  return x.toFixed(3);
-}
-
-function formatNumber(x: number): string {
-  return Math.abs(x - Math.round(x)) < 1e-6 ? String(Math.round(x)) : x.toFixed(2);
+/** A system error (design doc 9): a message over the stage, until closed or replaced. */
+function showMessage(text: string | null): void {
+  const box = $("#message");
+  box.hidden = text === null;
+  $("#message-text").textContent = text ?? "";
 }
 
 // --- orbifold view ------------------------------------------------------------------
@@ -473,16 +506,27 @@ function analysisToMosaic(): AppMosaic | null {
   const img = image;
   if (!r || !img || !a.inventory) return null;
   const inv = a.inventory;
+  // The mosaic shows exactly the orbifold placed into the photo (not a copy or shape of its own choosing).
+  const placed = currentDomain();
+  const middle = placed ? centroidOfPolygon(placed.polygon) : a.base;
   const group: MosaicGroup = {
     label: `${inv.symbol}${inv.name ? ` (${inv.name})` : ""}`,
     symbol: inv.symbol,
     realization: r,
-    base: a.base,
+    base: middle,
     reference: scene.elements[0]?.points[0] ?? a.base,
     origin: "analyse",
+    ...(placed ? { domain: placed.orbifold } : {}),
   };
   const rect = contentRect(group);
-  return rect ? withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0), rect)) : null;
+  if (!rect) return null;
+  // A photo has its own resolution (1 pixel per unit); a vector image is taken as fine as the mosaic allows.
+  const density = imageIsVector ? MAX_PICTURE_SIDE / Math.max(rect.w, rect.h) : 1;
+  return withGroup(group, pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, density));
+}
+
+function centroidOfPolygon(points: Point[]): Point {
+  return { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
 }
 
 /** The generation shows the current mosaic (pure output, L6); rebuilt when the mosaic changes. */
@@ -493,7 +537,11 @@ function syncGeneration(): void {
   const fresh = generated === null || generated.group !== m.group;
   generated = m;
   const shot = snapshot(m);
-  gen.show(shot && m.group ? { realization: m.group.realization, label: m.group.label, symbol: m.group.symbol, base: m.group.base, ...shot } : null);
+  gen.show(
+    shot && m.group
+      ? { realization: m.group.realization, label: m.group.label, symbol: m.group.symbol, base: m.group.base, orbifold: orbifoldOf(m), ...shot }
+      : null,
+  );
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
 }
 
@@ -552,30 +600,21 @@ function buildGroupGrid(): void {
   }
 }
 
-let traitsCache: { key: string; traits: DrawnTraits } | null = null;
-
-/** What the drawn elements show (cached per analysis). */
-function drawnGroupTraits(): DrawnTraits {
-  const a = analysis();
-  if (traitsCache?.key !== a.key) traitsCache = { key: a.key, traits: drawnTraits(a.construction?.elements.map((e) => e.g) ?? []) };
-  return traitsCache.traits;
-}
-
-/** Highlight the current group; in the analysis, fade the groups the drawn elements exclude. */
+/** Highlight the current group; in the analysis, fade the groups the marked elements exclude (by identity). */
 function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
-  const current = inAnalysis ? (analysis().inventory?.symbol ?? null) : (mosaic.current.group?.symbol ?? null);
-  const traits = inAnalysis ? drawnGroupTraits() : null;
+  const current = inAnalysis ? fitState().group : (mosaic.current.group?.symbol ?? null);
+  const marked = inAnalysis ? markedElements(scene) : [];
   for (const t of TRAITS) {
     const b = groupButtons.get(t.conway)!;
-    const reason = traits ? exclusion(t, traits) : null;
+    const reason = inAnalysis ? incompatibility(t.conway, marked) : null;
     b.classList.toggle("current", t.conway === current);
     b.classList.toggle("excluded", reason !== null);
     b.disabled = inAnalysis && !image;
     b.title = b.disabled
-      ? `${b.dataset.label}: erst ein Foto öffnen, dann setzt ein Klick die Elemente der Gruppe ins Bild`
-      : `${b.dataset.label}${t.conway === current ? " – die eingezeichnete Gruppe" : ""}${reason ? ` – ausgeschlossen: ${reason}` : ""}\n` +
-        (inAnalysis ? "Klick: ihre Elemente ins Bild setzen (ersetzt die eingezeichneten; ⌘Z nimmt es zurück)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
+      ? `${b.dataset.label}: erst ein Foto öffnen`
+      : `${b.dataset.label}${t.conway === current ? " – die gewählte Gruppe" : ""}${reason ? ` – passt nicht zu den markierten Elementen: ${reason}` : ""}\n` +
+        (inAnalysis ? "Klick: diese Gruppe wählen, um ihren Orbifold ins Bild zu legen (noch einmal: Wahl aufheben)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
   }
 }
 
@@ -587,13 +626,10 @@ function renderGroupGrid(): void {
 function chooseGroup(conway: string): void {
   if (mode === "analyse") {
     if (!image) return;
-    const middle = toWorld(view, { x: size.width / 2, y: size.height / 2 });
-    const extent = Math.min(size.width, size.height) / view.scale;
     checkpoint();
-    scene.elements = [];
-    selectedId = null;
-    for (const e of templateFor(conway, middle, extent / 3.5)) addElement(scene, e);
-    setTool("select");
+    scene.group = scene.group === conway ? undefined : conway;
+    scene.assign = {};
+    setTool("orbifold");
     changed();
     return;
   }
@@ -602,20 +638,179 @@ function chooseGroup(conway: string): void {
   requestRender();
 }
 
+// --- the chosen group's orbifold, to drag its elements onto the image ---------------
+
+const TEMPLATE_W = 236;
+const TEMPLATE_H = 160;
+/** Where each feature sits on the template canvas (CSS pixels), for picking it up. */
+let templateHits: { f: Feature; x: number; y: number }[] = [];
+let shownTemplate = "";
+
+function renderTemplate(): void {
+  const f = fitState();
+  const clear = $<HTMLButtonElement>("#group-clear");
+  clear.hidden = mode !== "analyse" || !image || !scene.group;
+  clear.textContent = `Gruppenwahl ${scene.group ?? ""} aufheben`;
+  const box = $("#orbifold-template");
+  const t = mode === "analyse" && image ? f.template : null;
+  box.hidden = !t;
+  if (!t) return;
+  const names = labels(scene);
+  const holder = new Map(Object.entries(f.assigned).map(([id, fid]) => [fid, names.get(Number(id)) ?? "?"]));
+  const key = JSON.stringify([t.conway, [...holder]]);
+  if (key !== shownTemplate) {
+    shownTemplate = key;
+    drawTemplate(t, holder);
+  }
+  $("#template-info").textContent =
+    f.result?.status === "fitted"
+      ? `Eingepasst: ${t.conway} liegt im Bild, die markierten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
+      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
+}
+
+function drawTemplate(t: Template, holder: Map<string, string>): void {
+  const canvas = $<HTMLCanvasElement>("#template-canvas");
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = TEMPLATE_W * dpr;
+  canvas.height = TEMPLATE_H * dpr;
+  canvas.style.width = `${TEMPLATE_W}px`;
+  canvas.style.height = `${TEMPLATE_H}px`;
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, TEMPLATE_W, TEMPLATE_H);
+  const P = t.domain.polygon;
+  const xs = P.map((v) => v.x);
+  const ys = P.map((v) => v.y);
+  const pad = 30;
+  const k = Math.min((TEMPLATE_W - 2 * pad) / (Math.max(...xs) - Math.min(...xs)), (TEMPLATE_H - 2 * pad) / (Math.max(...ys) - Math.min(...ys)));
+  const ox = (TEMPLATE_W - k * (Math.max(...xs) + Math.min(...xs))) / 2;
+  const oy = (TEMPLATE_H - k * (Math.max(...ys) + Math.min(...ys))) / 2;
+  const S = (p: Point) => ({ x: ox + k * p.x, y: oy + k * p.y });
+  ctx.fillStyle = "#fafaf9";
+  ctx.beginPath();
+  P.forEach((v, i) => (i ? ctx.lineTo(S(v).x, S(v).y) : ctx.moveTo(S(v).x, S(v).y)));
+  ctx.closePath();
+  ctx.fill();
+  drawOrbifold(ctx, S, t.domain);
+  const c = S({ x: xs.reduce((a, b) => a + b, 0) / xs.length, y: ys.reduce((a, b) => a + b, 0) / ys.length });
+  templateHits = [];
+  const chip = (f: Feature, at: Point, held: string | undefined) => {
+    const text = held ? `${f.label} → ${held}` : f.label;
+    ctx.font = "bold 12px system-ui, sans-serif";
+    const w = ctx.measureText(text).width + 12;
+    // Keep the whole chip on the canvas.
+    at = { x: Math.min(Math.max(at.x, w / 2 + 2), TEMPLATE_W - w / 2 - 2), y: Math.min(Math.max(at.y, 11), TEMPLATE_H - 11) };
+    ctx.fillStyle = held ? "#15803d" : "#292524";
+    ctx.beginPath();
+    ctx.roundRect(at.x - w / 2, at.y - 9, w, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, at.x, at.y + 0.5);
+    templateHits.push({ f, x: at.x, y: at.y });
+  };
+  // Glide axes inside the orbifold (they need not be edges, e.g. 22x), dashed.
+  for (const f of t.features.filter((x) => x.kind === "glide")) {
+    const [a, b] = f.points.map(S);
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+    ctx.save();
+    ctx.beginPath();
+    P.forEach((v, i) => (i ? ctx.lineTo(S(v).x, S(v).y) : ctx.moveTo(S(v).x, S(v).y)));
+    ctx.closePath();
+    ctx.clip();
+    ctx.strokeStyle = COLORS.glide;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(a.x - 400 * u.x, a.y - 400 * u.y);
+    ctx.lineTo(a.x + 400 * u.x, a.y + 400 * u.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const outside = (p: Point) => {
+    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+    return { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 };
+  };
+  const edgeMiddle = (k: number) => S({ x: (P[k].x + P[(k + 1) % P.length].x) / 2, y: (P[k].y + P[(k + 1) % P.length].y) / 2 });
+  for (const f of t.features) {
+    // Centers just outside their vertex; mirrors at their edge; glides and translations at both edges they glue.
+    if (f.kind === "center") chip(f, outside(S(f.points[0])), holder.get(f.id));
+    else for (const k of f.edges ?? []) chip(f, outside(edgeMiddle(k)), holder.get(f.id));
+  }
+}
+
+/** Undo the choice of a group in the table (the assignments go with it). */
+$("#group-clear").addEventListener("click", () => {
+  if (!scene.group) return;
+  checkpoint();
+  scene.group = undefined;
+  scene.assign = {};
+  changed();
+});
+
+/** Drag and drop: a feature picked up on the template canvas, dropped onto an element in the image. */
+let carried: { f: Feature; ghost: HTMLElement } | null = null;
+
+$("#template-canvas").addEventListener("pointerdown", (e) => {
+  const r = (e.target as HTMLElement).getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  let best: (typeof templateHits)[number] | null = null;
+  for (const h of templateHits) if (Math.hypot(h.x - x, h.y - y) < 16 && (!best || Math.hypot(h.x - x, h.y - y) < Math.hypot(best.x - x, best.y - y))) best = h;
+  if (!best) return;
+  e.preventDefault();
+  const ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: best.f.label });
+  document.body.append(ghost);
+  carried = { f: best.f, ghost };
+  moveGhost(e);
+});
+
+function moveGhost(e: PointerEvent): void {
+  if (!carried) return;
+  carried.ghost.style.left = `${e.clientX + 8}px`;
+  carried.ghost.style.top = `${e.clientY + 8}px`;
+}
+
+window.addEventListener("pointermove", (e) => {
+  if (!carried) return;
+  moveGhost(e);
+  // Show which element it would go to.
+  const r = canvas.getBoundingClientRect();
+  pointer = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
+  requestRender();
+});
+
+window.addEventListener("pointerup", (e) => {
+  if (!carried) return;
+  const { f, ghost } = carried;
+  carried = null;
+  ghost.remove();
+  const r = canvas.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  const w = toWorld(view, { x: e.clientX - r.left, y: e.clientY - r.top });
+  assignFeature(f, hitElement(scene, w, (2 * HIT_PX) / view.scale));
+});
+
 /** The mosaic panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the mosaic changes. */
 let shownMosaic: AppMosaic | null = null;
+let shownState = "";
 function renderMosaicPanel(): void {
   renderGroupGrid();
+  renderTemplate();
   const m = mosaic.current;
-  if (m === shownMosaic) return;
-  shownMosaic = m;
-  const thumb = $("#mosaic-thumb");
-  const canvas = m.group ? thumbnail(m, 236, 150) : null;
-  if (canvas) thumb.replaceChildren(canvas);
-  else thumb.textContent = m.group ? "" : "leer – noch keine Symmetriegruppe";
+  const pending = analysisPending();
+  if (m !== shownMosaic) {
+    shownMosaic = m;
+    const thumb = $("#mosaic-thumb");
+    const canvas = m.group ? thumbnail(m, 236, 150) : null;
+    if (canvas) thumb.replaceChildren(canvas);
+    else thumb.textContent = m.group ? "" : "leer – noch keine Symmetriegruppe";
+  }
   const origin = m.group?.origin;
   const content = m.content || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
-  $("#mosaic-state").textContent = !m.group
+  const text = !m.group
     ? "Wähle eine Gruppe oder bestimme sie in der Analyse."
     : origin === "analyse"
       ? `${m.group.label} · aus der Analyse · ${content}`
@@ -624,6 +819,43 @@ function renderMosaicPanel(): void {
         : origin === "file"
           ? `${m.group.label} · aus einer Datei · ${content}`
           : `${m.group.label} · gewählt · ${content}`;
+  // While the analysis has no complete group, its state comes first (neutral, design doc 9);
+  // the mosaic stays as it was and is shown faded.
+  const state = pending ? `${pending}\nDas Mosaik bleibt ${m.group ? m.group.label : "leer"}.` : text;
+  if (state === shownState) return;
+  shownState = state;
+  $("#mosaic-state").textContent = state;
+  $("#mosaic-state").classList.toggle("pending", !!pending);
+  $("#mosaic-thumb").classList.toggle("stale", !!pending);
+}
+
+/** In the analysis with a photo: what is still missing before the mosaic follows (null: nothing). */
+function analysisPending(): string | null {
+  if (mode !== "analyse" || !image) return null;
+  const f = fitState();
+  const names = labels(scene);
+  const marked = markedElements(scene);
+  if (scene.elements.length === 0) return "Noch keine Elemente eingezeichnet: Symmetrieelemente einzeichnen, dann mit dem Orbifold-Werkzeug (O) markieren.";
+  if (!f.group) {
+    return marked.length === 0
+      ? "Mit dem Orbifold-Werkzeug (O) die Elemente markieren, die den Orbifold bestimmen – oder eine Gruppe in der Tabelle wählen."
+      : `Noch ${f.candidates.length} Gruppen möglich: eine in der Tabelle wählen oder weitere Elemente markieren.`;
+  }
+  if (f.reason) return `${f.group} passt nicht zu den markierten Elementen: ${f.reason}.`;
+  const r = f.result;
+  if (!r) return `${f.group} gewählt: die Elemente, die den Orbifold bestimmen, mit dem Orbifold-Werkzeug (O) markieren.`;
+  switch (r.status) {
+    case "unassigned":
+      return `Zuordnen: für ${r.elements.map((id) => names.get(id) ?? "?").join(", ")} das passende Element des Orbifolds (unten) auf das Element im Bild ziehen.`;
+    case "underdetermined":
+      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => `${x.label} (${featureName(x)})`).join(", ")} – einzeichnen, markieren und zuordnen.`;
+    case "failed":
+      return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
+    case "contradiction":
+      return "Die markierten Elemente passen nicht zusammen – siehe Bild.";
+    case "fitted":
+      return null;
+  }
 }
 
 function renderOrbifold(): void {
@@ -683,7 +915,8 @@ function render(): void {
   // Empty analysis (8.1): only the two ways in; the sidebar has nothing to show yet.
   const empty = mode === "analyse" && !image;
   $("#empty-start").hidden = !empty;
-  $("#side-analyse").hidden = mode !== "analyse" || empty;
+  $("#photo-credit").classList.toggle("off", mode !== "analyse" || empty);
+  if (mode !== "analyse") renderContradiction(null);
   if (mode === "orbifold") {
     renderOrbifold();
     return;
@@ -710,29 +943,10 @@ function render(): void {
     if (tool === "rotation") ghost = { center: s.point, order };
   }
 
-  const a = analysis();
-  const construction = a.construction;
-  let cover: CoverState | null = null;
-  let hovered: number | null = null;
   const domain = currentDomain();
-  if (construction && domain) {
-    if (pointer) {
-      hovered = copyContaining(construction, domain.polygon, toWorld(view, pointer));
-      if (hovered < 0) hovered = null;
-    }
-    cover = {
-      construction,
-      domain: domain.polygon,
-      orbifold: domain.orbifold,
-      base: a.base,
-      maxLength: lengthLimit,
-      showCopies,
-      showOrbit,
-      hovered,
-    };
-  }
-
   const overlay = currentOverlay();
+  const st = analysisState();
+  const contradiction = fitContradiction() ?? (st.kind === "contradiction" ? st : null);
   draw(ctx, {
     view,
     ...size,
@@ -742,24 +956,26 @@ function render(): void {
     preview,
     ghost,
     snapIndicator,
-    cover,
-    derived: showDerived ? a.inventory : null,
+    orbifold: domain?.orbifold ?? null,
+    culprits: contradiction?.culprits ?? [],
+    marked: new Set(scene.orbifold ?? []),
+    marking: tool === "orbifold",
+    tags: featureTags(),
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
-  renderGroupWarnings(a.construction?.groupWarnings ?? []);
-  renderCoverPanel(domain ? construction : null, hovered, domain);
-  renderInventoryPanel(a.inventory);
-  renderCheckPanel(!!(image && domain), overlay);
+  renderContradiction(image ? contradiction : null);
+  renderCheckInfo(!!(image && domain), overlay);
   renderStatus();
 }
 
 function renderStatus(): void {
   const hints: Record<Tool, string> = {
     select: "Element anklicken zum Auswählen · Griffe ziehen · Leerfläche ziehen verschiebt die Ansicht · Entf löscht",
-    lattice: latticeHint(),
+    translation: "Von einem Punkt zu einem gleichwertigen Punkt ziehen, der nur durch Verschieben (ohne Drehen oder Spiegeln) entsteht",
     rotation: `Klicken setzt ein Drehzentrum der Ordnung ${order} (Tasten 2/3/4/6 wechseln)`,
     mirror: "Entlang der Spiegelachse ziehen",
     glide: "Entlang der Gleitachse ziehen – die Länge ist der Gleitvektor (meist ½ Gittertranslation)",
+    orbifold: "Elemente anklicken, um sie für den Orbifold zu markieren (noch einmal: Markierung aufheben) · Elemente des Orbifolds aus der Mosaik-Leiste auf sie ziehen",
   };
   let coords = "";
   if (pointer) {
@@ -768,44 +984,6 @@ function renderStatus(): void {
   }
   status.textContent =
     hints[tool] + " · Alt: ohne Einrasten · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
-}
-
-function latticeHint(): string {
-  const lat = findLattice(scene);
-  if (!lat || lat.points.length >= 3) return "Vom Gitterursprung aus den ersten Gittervektor a₁ ziehen" + (lat ? " (ersetzt das Gitter)" : "");
-  return "Jetzt den zweiten Gittervektor a₂ ziehen (vom Ursprung aus)";
-}
-
-function renderList(): void {
-  const names = labels(scene);
-  list.replaceChildren(
-    ...scene.elements.map((el) => {
-      const li = document.createElement("li");
-      li.classList.toggle("selected", el.id === selectedId);
-      li.style.borderLeft = `4px solid ${COLORS[el.kind]}`;
-      const name = document.createElement("span");
-      name.className = "name";
-      name.textContent = names.get(el.id) ?? "";
-      const desc = document.createElement("span");
-      desc.className = "desc";
-      desc.textContent = describe(el);
-      const del = document.createElement("button");
-      del.textContent = "×";
-      del.title = "Löschen";
-      del.addEventListener("click", (e) => {
-        e.stopPropagation();
-        deleteElement(el.id);
-      });
-      li.append(name, desc, del);
-      li.addEventListener("click", () => {
-        selectedId = el.id;
-        renderList();
-        requestRender();
-      });
-      return li;
-    }),
-  );
-  $("#no-elements").hidden = scene.elements.length > 0;
 }
 
 let analysisTools: ToolList | null = null;
@@ -909,15 +1087,22 @@ function fitView(): void {
 }
 
 /** Load a photo into the analysis. */
-function loadImage(url: string): void {
+function loadImage(url: string, credit: string | null = null, vector = /\.svg$/i.test(url)): void {
   const img = new Image();
   img.onload = () => {
+    imageIsVector = vector;
+    showMessage(null);
+    // Example photos name their author and licence on the stage.
+    $("#photo-credit").textContent = credit ?? "";
+    $("#photo-credit").hidden = !credit;
     image = img;
     fitView();
+    applyFit(); // a restored placement: its elements are corrected as after any change
+    saveScene();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
   };
   img.onerror = () => {
-    status.textContent = "Das Bild konnte nicht geladen werden.";
+    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP)? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
   };
   img.src = url;
 }
@@ -952,7 +1137,12 @@ canvas.addEventListener("pointerdown", (e) => {
       } else if (hitId === null) {
         drag = { type: "pan", start: s, startView: view };
       }
-      renderList();
+      break;
+    }
+    case "orbifold": {
+      const hitId = hitElement(scene, w, HIT_PX / view.scale);
+      if (hitId !== null) toggleMarked(hitId);
+      else drag = { type: "pan", start: s, startView: view };
       break;
     }
     case "rotation": {
@@ -985,7 +1175,7 @@ canvas.addEventListener("pointermove", (e) => {
     }
     moveHandle(drag.ref, drag.last);
   } else if (drag?.type === "create") {
-    drag.to = drag.kind === "lattice" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
+    drag.to = drag.kind === "translation" || drag.kind === "lattice" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
   }
   requestRender();
 });
@@ -1077,12 +1267,7 @@ window.addEventListener("keydown", (e) => {
     drag = null;
     selectedId = null;
     setTool("select");
-    renderList();
   } else if (e.key === "f" || e.key === "F") fitView();
-  else if (e.key === "[" || e.key === "]") {
-    const c = currentConstruction();
-    if (c) setLengthLimit(lengthLimit + (e.key === "]" ? 1 : -1), c);
-  }
   else if (e.key === "+" || e.key === "=") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 1.25);
   else if (e.key === "-") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 0.8);
   else if (e.key === " ") {
@@ -1114,7 +1299,7 @@ window.addEventListener("blur", () => {
 // Image: file picker, drag & drop, example.
 $<HTMLInputElement>("#file").addEventListener("change", (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];
-  if (file) loadImage(URL.createObjectURL(file));
+  if (file) loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
 });
 stage.addEventListener("dragover", (e) => {
   e.preventDefault();
@@ -1129,36 +1314,29 @@ stage.addEventListener("drop", (e) => {
   if (isMosaicFile(file)) void openMosaic(file);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
-    loadImage(URL.createObjectURL(file));
+    loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
   }
 });
 // --- menu bar (L5) ------------------------------------------------------------------
-
-/** A problem with a mosaic file, shown in the mosaic panel (null clears it). */
-function mosaicError(message: string | null): void {
-  const error = $("#mosaic-error");
-  error.textContent = message ?? "";
-  error.hidden = message === null;
-}
 
 /** Open a saved mosaic (".tiling.png", or an older ".tiler.json") and show it on its body. */
 async function openMosaic(file: File): Promise<void> {
   try {
     mosaic.apply(await openMosaicFile(file));
-    mosaicError(null);
+    showMessage(null);
     if (mode !== "orbifold") setMode("orbifold");
     orb?.resetCamera();
   } catch (err) {
-    mosaicError(`${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert.`);
+    showMessage(`${err instanceof Error ? err.message : String(err)} Das bisherige Mosaik bleibt unverändert – eine andere Datei öffnen: Datei → Mosaik öffnen ….`);
   }
 }
 
 async function saveMosaic(): Promise<void> {
   try {
     await saveMosaicFile(mosaic.current);
-    mosaicError(null);
+    showMessage(null);
   } catch (err) {
-    mosaicError(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    showMessage(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)} Erst eine Gruppe wählen oder in der Analyse bestimmen, dann noch einmal speichern.`);
   }
 }
 
@@ -1173,15 +1351,24 @@ function openPhoto(): void {
   $<HTMLInputElement>("#file").click();
 }
 
-function loadExample(): void {
+/** Example photos (free licences, see public/beispiele/NACHWEIS.md) and the drawn test pattern. */
+const EXAMPLES = [
+  { label: "Die 17 Ornamentgruppen", file: "beispiele/ornamentgruppen.svg", credit: null },
+  { label: "Alhambra: Alicatado mit Stern", file: "beispiele/alhambra-alicatado.jpg", credit: "Foto: Patrick.charpiat, CC BY 3.0, Wikimedia Commons" },
+  { label: "Alhambra: Dreiecksmuster", file: "beispiele/alhambra-p3.jpg", credit: "Foto: Dmharvey, CC BY-SA 3.0, Wikimedia Commons" },
+  { label: "Alhambra: Flechtband an der Wand", file: "beispiele/alhambra-wand.jpg", credit: "Foto: michael clarke stuff, CC BY-SA 2.0, Wikimedia Commons (verkleinert)" },
+  { label: "Testmuster (gezeichnet)", file: "beispiel.svg", credit: null },
+];
+
+function loadExample(example = EXAMPLES[0]): void {
   if (mode !== "analyse") setMode("analyse");
-  loadImage(import.meta.env.BASE_URL + "beispiel.svg");
+  loadImage(import.meta.env.BASE_URL + example.file, example.credit);
 }
 
 async function exportTiling(): Promise<void> {
   const out = await gen.exportView(view, size.width, size.height);
   if (!out) {
-    status.textContent = "Export nicht möglich (zu weit herausgezoomt?)";
+    showMessage("Export nicht möglich: Ist das Mosaik leer oder zu weit herausgezoomt? Eine Gruppe wählen oder »Einpassen« (F), dann noch einmal exportieren.");
     return;
   }
   const a = document.createElement("a");
@@ -1192,14 +1379,34 @@ async function exportTiling(): Promise<void> {
 }
 
 const README = "https://github.com/linusmeienberg/tiler#readme";
+const CREDITS = "https://github.com/linusmeienberg/tiler/blob/main/public/beispiele/NACHWEIS.md";
+
+/** Datei → Neu: no photo, no elements, an empty mosaic (the mosaic's undo keeps the old one). */
+function newWorkspace(): void {
+  checkpoint();
+  scene = emptyScene();
+  selectedId = null;
+  image = null;
+  imageMode = "original";
+  overlayCache = null;
+  $("#photo-credit").hidden = true;
+  showMessage(null);
+  mosaic.apply(withGroup(null));
+  setMode("analyse");
+  setTool("select");
+  changed();
+}
 
 $("#start-photo").addEventListener("click", openPhoto);
-$("#start-example").addEventListener("click", loadExample);
+$("#start-example").addEventListener("click", () => loadExample());
+$("#message-close").addEventListener("click", () => showMessage(null));
 
 createMenubar($("#menubar"), [
   {
     label: "Datei",
     items: [
+      { label: "Neu", hint: "Einen neuen, leeren Arbeitsbereich: ohne Foto, ohne Elemente, ohne Mosaik", action: newWorkspace },
+      SEPARATOR,
       { label: "Foto öffnen …", shortcut: "⌘O", hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
       { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
@@ -1226,7 +1433,9 @@ createMenubar($("#menubar"), [
   {
     label: "Beispiele",
     items: [
-      { label: "Fliesenmuster zum Analysieren", hint: "Ein Testmuster mit der Symmetrie *442 in die Analyse laden", action: loadExample },
+      ...EXAMPLES.map((e) => ({ label: e.label, hint: e.credit ? `In die Analyse laden – ${e.credit}` : "Ein gezeichnetes Testmuster mit der Symmetrie *442 in die Analyse laden", action: () => loadExample(e) })),
+      SEPARATOR,
+      { label: "Bildnachweise", hint: "Urheber und Lizenzen der Beispielfotos (öffnet GitHub)", action: () => window.open(CREDITS, "_blank", "noopener") },
     ],
   },
   {
@@ -1241,6 +1450,20 @@ createMenubar($("#menubar"), [
           requestRender();
         },
       },
+      SEPARATOR,
+      ...(
+        [
+          ["original", "Bild: Original", "Das Foto, wie es ist"],
+          ["reconstruction", "Bild: aus dem Orbifold", "Das Bild nur aus dem Inhalt des Orbifolds aufbauen, in jede Kopie gelegt"],
+          ["difference", "Bild: Abweichung", "Wo das aufgebaute Bild vom Original abweicht"],
+        ] as const
+      ).map(([m, label, hint]) => ({
+        label,
+        hint,
+        checked: () => imageMode === m,
+        unavailable: m === "original" ? undefined : checkUnavailable,
+        action: () => setImageMode(m),
+      })),
     ],
   },
   {
@@ -1248,40 +1471,19 @@ createMenubar($("#menubar"), [
     items: [{ label: "Anleitung (öffnet GitHub)", hint: "Anwendungsbeispiele und Hintergrund im README", action: () => window.open(README, "_blank", "noopener") }],
   },
 ]);
-$<HTMLInputElement>("#length").addEventListener("input", (e) => {
-  stopPlay();
-  const c = currentConstruction();
-  if (c) setLengthLimit(Number((e.target as HTMLInputElement).value), c);
-});
-$("#play").addEventListener("click", (e) => {
-  e.preventDefault(); // the button sits inside a <label>
-  togglePlay();
-});
-$<HTMLInputElement>("#show-copies").addEventListener("change", (e) => {
-  showCopies = (e.target as HTMLInputElement).checked;
-  requestRender();
-});
-$<HTMLInputElement>("#show-derived").addEventListener("change", (e) => {
-  showDerived = (e.target as HTMLInputElement).checked;
-  requestRender();
-});
-for (const btn of document.querySelectorAll<HTMLButtonElement>("#image-mode button")) {
-  btn.addEventListener("click", () => setImageMode(btn.dataset.mode as ImageMode));
-}
-$("#clear").addEventListener("click", () => {
-  if (scene.elements.length === 0) return;
-  checkpoint();
-  scene = emptyScene();
-  selectedId = null;
-  changed();
-});
-
 // Tool lists (L2, L7).
 const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
 analysisTools = createToolList(
   $("#tools-analyse"),
   [
-    { id: "lattice", label: "Gitter", icon: ICONS.lattice, key: "T", hint: "vom Gitterursprung aus zwei Translationen ziehen", unavailable: NEEDS_PHOTO },
+    {
+      id: "translation",
+      label: "Verschiebung",
+      icon: ICONS.translation,
+      key: "T",
+      hint: "von einem Punkt zu einem gleichwertigen ziehen, der nur durch Verschieben entsteht",
+      unavailable: NEEDS_PHOTO,
+    },
     {
       id: "rotation",
       label: "Drehzentrum",
@@ -1306,6 +1508,14 @@ analysisTools = createToolList(
     },
     { id: "mirror", label: "Spiegelachse", icon: ICONS.mirror, key: "S", hint: "entlang einer Linie ziehen, an der das Muster gespiegelt ist", unavailable: NEEDS_PHOTO },
     { id: "glide", label: "Gleitachse", icon: ICONS.glide, key: "G", hint: "entlang der Achse ziehen; die Länge ist die Verschiebung", unavailable: NEEDS_PHOTO },
+    {
+      id: "orbifold",
+      label: "Orbifold",
+      icon: ICONS.orbifold,
+      key: "O",
+      hint: "eingezeichnete Elemente markieren, die den Orbifold bestimmen; die Tabelle zeigt, welche Gruppen dazu passen",
+      unavailable: () => NEEDS_PHOTO() ?? (scene.elements.length ? null : "Erst Symmetrieelemente einzeichnen, dann die markieren, die den Orbifold bestimmen."),
+    },
   ],
   () => (tool === "select" ? null : tool),
   (id) => setTool((id ?? "select") as Tool),
@@ -1361,13 +1571,13 @@ function setMode(m: Mode): void {
     /* ignore */
   }
   drag = null;
-  stopPlay();
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
   $("#tools-area").hidden = m === "generate"; // the generation has no tools (pure output, L6)
   $("#tools-analyse").hidden = m !== "analyse";
   $("#tools-orbifold").hidden = m !== "orbifold";
+  $("#panel").hidden = m === "analyse"; // the analysis has nothing beside the mosaic panel
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
   canvas.hidden = m === "orbifold";
@@ -1426,6 +1636,5 @@ $<HTMLInputElement>("#orb-inflate").addEventListener("input", (e) => {
 });
 
 renderToolbar();
-renderList();
 setImageMode("original");
 setMode(mode);

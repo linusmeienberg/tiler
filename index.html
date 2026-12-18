@@ -41,14 +41,27 @@
         <button id="start-example">Beispiel laden</button>
         <p>oder ein Foto hierher ziehen</p>
       </div>
+      <!-- Feedback (design doc 9): a contradiction in the image, a system error as a message. -->
+      <p id="photo-credit" class="photo-credit" hidden></p>
+      <p id="check-info" class="check-info" hidden></p>
+      <div id="stage-contradiction" class="stage-contradiction" role="alert" hidden></div>
+      <div id="message" class="message" role="alert" hidden>
+        <span id="message-text"></span>
+        <button id="message-close" title="Schließen" aria-label="Schließen">×</button>
+      </div>
     </main>
     <!-- The mosaic (L1): always visible, in every view. -->
     <section id="mosaic-panel" aria-label="Mosaik">
       <h2>Mosaik</h2>
       <div id="mosaic-thumb" class="mosaic-thumb"></div>
       <div id="mosaic-groups" class="group-grid" role="group" aria-label="Die 17 Symmetriegruppen"></div>
+      <button id="group-clear" class="group-clear" hidden title="Die gewählte Gruppe abwählen; die Tabelle grenzt dann wieder nach den markierten Elementen ein"></button>
+      <!-- The chosen group's orbifold: its elements are dragged onto the marked ones in the image (fit.ts). -->
+      <div id="orbifold-template" class="orbifold-template" hidden>
+        <canvas id="template-canvas"></canvas>
+        <p id="template-info" class="info"></p>
+      </div>
       <p id="mosaic-state" class="info"></p>
-      <p id="mosaic-error" class="message-error" hidden></p>
     </section>
       <aside id="panel">
         <div id="side-orbifold">
@@ -59,7 +72,6 @@
             <label class="slider" id="orb-inflate-row" title="Flach ist der Körper exakt; aufgebläht wird die Textur leicht gedehnt">Aufblähen <span id="orb-inflate-value"></span><input type="range" id="orb-inflate" min="0" max="1" step="0.01" value="0.35" /></label>
           </div>
           <label class="row" title="Spiegelkanten, verklebte Kanten mit Pfeilen, Drehzentren und Spiegelecken"><input type="checkbox" id="orb-marks" checked /> Markierungen</label>
-        </div>
         </div>
 
         <div id="side-generate">
@@ -74,46 +86,6 @@
           <label class="row" title="Nur auf dem Bildschirm, nie im Export"><input type="checkbox" id="gen-show-domain" /> Fundamentalbereich zeigen</label>
         </div>
 
-        <div id="side-analyse">
-        <h2>Erzeuger</h2>
-        <ul id="elements"></ul>
-        <p class="empty" id="no-elements">Noch keine Elemente.</p>
-        <ul id="group-warnings" class="warnings"></ul>
-        <button id="clear">Alle löschen</button>
-
-        <h2>Aufbau</h2>
-        <div id="cover-empty" class="empty">Erscheint, sobald die eingezeichneten Elemente eine Symmetriegruppe ergeben.</div>
-        <div id="cover">
-          <label class="row">
-            Wortlänge ≤ <b id="length-value">0</b>
-            <button id="play" title="Schrittweise aufbauen">▶</button>
-          </label>
-          <input type="range" id="length" min="0" max="0" value="0" />
-          <label class="row"><input type="checkbox" id="show-copies" checked /> Kopien des Bereichs</label>
-          <p id="cover-info"></p>
-          <p id="cover-hover"></p>
-          <ul id="cover-warnings" class="warnings"></ul>
-        </div>
-
-        <h2>Inventur</h2>
-        <div id="inv-empty" class="empty">Erscheint, sobald die Elemente eine Ornamentgruppe erzeugen (zwei unabhängige Translationen).</div>
-        <div id="inv">
-          <div id="inv-symbol"><span id="inv-conway"></span> <span id="inv-name"></span></div>
-          <table id="inv-table"></table>
-          <p id="inv-check"></p>
-          <ul id="inv-problems" class="warnings"></ul>
-          <label class="row"><input type="checkbox" id="show-derived" checked /> Alle Symmetrieelemente der Gruppe</label>
-        </div>
-
-        <h2>Prüfung am Bild</h2>
-        <div id="check-empty" class="empty">Braucht ein Foto und eine vollständig bestimmte Symmetriegruppe.</div>
-        <div id="check">
-          <div class="segmented" id="image-mode">
-            <button data-mode="original">Original</button><button data-mode="reconstruction">Aus D</button><button data-mode="difference">Differenz</button>
-          </div>
-          <p id="check-info"></p>
-        </div>
-        </div>
       </aside>
     <footer id="status"></footer>
     <script type="module" src="/src/main.ts"></script>
