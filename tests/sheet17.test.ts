@@ -1,13 +1,13 @@
 /**
  * The analysis played through on all 17 patterns of the example sheet
- * (public/beispiele/wallpaper-groups.svg). The fixture holds, per pattern, the
- * elements a user would mark – corners and edges of the orbifold and the
- * lattice, measured in the picture (where the group's generators map the
- * picture onto itself), with up to ±0.3 units of clicking noise – and how
+ * (public/beispiele/ornamentgruppen.svg, drawn by scripts/ornamentgruppen.ts).
+ * The fixture holds, per pattern, the elements a user would mark – corners,
+ * mirrors, glides with their glide vector and translations of the orbifold,
+ * where the sheet has them, with up to ±0.3 units of clicking noise – and how
  * they are assigned to the orbifold.
  */
 import { describe, expect, it } from "vitest";
-import fixture from "./fixtures/wallpaper-groups.json";
+import fixture from "./fixtures/ornamentgruppen.json";
 import { construct } from "../src/construction";
 import { applyA, fitTemplate, fittedGenerators, templateOf } from "../src/fit";
 import { findGroup } from "../src/groups";
