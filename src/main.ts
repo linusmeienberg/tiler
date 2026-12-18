@@ -664,7 +664,7 @@ function renderTemplate(): void {
   $("#template-info").textContent =
     f.result?.status === "fitted"
       ? `Eingepasst: ${t.conway} liegt im Bild, die markierten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel bzw. Gleitachsen, »Gitter« auf das Gitter.";
+      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel bzw. Gleitachsen. Ein markiertes Gitter wird von selbst zugeordnet.";
 }
 
 function drawTemplate(t: Template, holder: Map<string, string>): void {
@@ -681,9 +681,9 @@ function drawTemplate(t: Template, holder: Map<string, string>): void {
   const xs = P.map((v) => v.x);
   const ys = P.map((v) => v.y);
   const pad = 30;
-  const k = Math.min((TEMPLATE_W - 2 * pad) / (Math.max(...xs) - Math.min(...xs)), (TEMPLATE_H - 2 * pad - 18) / (Math.max(...ys) - Math.min(...ys)));
+  const k = Math.min((TEMPLATE_W - 2 * pad) / (Math.max(...xs) - Math.min(...xs)), (TEMPLATE_H - 2 * pad) / (Math.max(...ys) - Math.min(...ys)));
   const ox = (TEMPLATE_W - k * (Math.max(...xs) + Math.min(...xs))) / 2;
-  const oy = (TEMPLATE_H - 18 - k * (Math.max(...ys) + Math.min(...ys))) / 2;
+  const oy = (TEMPLATE_H - k * (Math.max(...ys) + Math.min(...ys))) / 2;
   const S = (p: Point) => ({ x: ox + k * p.x, y: oy + k * p.y });
   ctx.fillStyle = "#fafaf9";
   ctx.beginPath();
@@ -708,10 +708,9 @@ function drawTemplate(t: Template, holder: Map<string, string>): void {
     templateHits.push({ f, x: at.x, y: at.y });
   };
   for (const f of t.features) {
-    if (f.kind === "lattice") {
-      chip(f, { x: TEMPLATE_W / 2, y: TEMPLATE_H - 11 }, holder.get(f.id));
-      continue;
-    }
+    // The lattice is not part of the orbifold, and there is only one: a marked lattice is assigned
+    // without dragging; where it is needed (o, **, xx, *x), the panel text asks for it.
+    if (f.kind === "lattice") continue;
     // Centers just outside their vertex, edges just outside their middle.
     const p = f.kind === "center" ? S(f.points[0]) : S({ x: (f.points[0].x + f.points[1].x) / 2, y: (f.points[0].y + f.points[1].y) / 2 });
     const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
@@ -826,7 +825,7 @@ function analysisPending(): string | null {
     case "unassigned":
       return `Zuordnen: für ${r.elements.map((id) => names.get(id) ?? "?").join(", ")} das passende Element des Orbifolds (unten) auf das Element im Bild ziehen.`;
     case "underdetermined":
-      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => `${x.label} (${featureName(x)})`).join(", ")} – einzeichnen, markieren und zuordnen.`;
+      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => (x.kind === "lattice" ? "das Gitter (Werkzeug T)" : `${x.label} (${featureName(x)})`)).join(", ")} – einzeichnen, markieren und zuordnen.`;
     case "failed":
       return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
     case "contradiction":
