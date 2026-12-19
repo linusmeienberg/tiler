@@ -1,5 +1,5 @@
 /**
- * The orbifold as a body in space, built from the canonical domain D by rolling
+ * The orbifold as a body in space, built from the orbifold patch D by rolling
  * or folding – without three.js, as plain triangle data:
  *
  * - Kaleidoscopes (*2222, *442, *333, *632): D itself, flat.
@@ -28,7 +28,7 @@
  *   projective plane, shown as a cross-cap. Coordinates: "display" = (x, −y) of the image, so that
  * the pattern keeps its orientation when seen from outside.
  */
-import type { OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain } from "./groups/domain";
 import type { Line } from "./groups/patch";
 import type { Point } from "./isometry";
 
@@ -60,7 +60,7 @@ export interface BodyMesh {
   place?: (w: Point) => Vec3;
 }
 
-/** Symmetry elements and lattice, for the bodies cut from the pattern rather than from D. */
+/** Symmetry elements and translations, for the bodies cut from the pattern rather than from D. */
 export interface GroupLines {
   mirrors: Line[];
   glides: Line[];
@@ -73,8 +73,8 @@ export interface GroupLines {
 export interface BodyOptions {
   inflate?: number; // 0…1, pillows only
   detail?: number; // subdivisions per fan triangle
-  /** Needed for 2222 (the tetrahedron is cut from the lattice, not from D). */
-  lattice?: { t1: Point; t2: Point };
+  /** Needed for 2222 (the tetrahedron is cut from the pattern's translations, not from D). */
+  translations?: { t1: Point; t2: Point };
   /** Needed for *x, xx, 22x. */
   lines?: GroupLines;
 }
@@ -96,7 +96,7 @@ export function buildBody(symbol: string, d: OrbifoldDomain, opts: BodyOptions =
   const kind = bodyKind(symbol);
   if (!kind) return null;
   const detail = opts.detail ?? 16;
-  if (kind === "tetrahedron") return opts.lattice ? tetrahedron(d, opts.lattice) : null;
+  if (kind === "tetrahedron") return opts.translations ? tetrahedron(d, opts.translations) : null;
   if (kind === "moebius" || kind === "klein" || kind === "crosscap") return opts.lines ? immersion(kind, opts.lines) : null;
 
   // Work in display coordinates, counter-clockwise.
@@ -236,11 +236,11 @@ export function buildBody(symbol: string, d: OrbifoldDomain, opts: BodyOptions =
 
 // --- 2222: tetrahedron ------------------------------------------------------------------
 
-function tetrahedron(d: OrbifoldDomain, lattice: { t1: Point; t2: Point }): BodyMesh | null {
+function tetrahedron(d: OrbifoldDomain, translations: { t1: Point; t2: Point }): BodyMesh | null {
   const P = d.singular[0];
   if (!P) return null;
-  // A non-obtuse lattice triangle (always exists: reduce the basis, then pick b, b−a or b+a).
-  let [a, b] = reduce(lattice.t1, lattice.t2);
+  // A non-obtuse triangle of translations (always exists: reduce the basis, then pick b, b−a or b+a).
+  let [a, b] = reduce(translations.t1, translations.t2);
   for (const c of [b, sub(b, a), add(b, a)]) {
     if (dot(a, c) >= -1e-9 && dot(scale(a, -1), sub(c, a)) >= -1e-9 && dot(scale(c, -1), sub(a, c)) >= -1e-9) {
       b = c;
@@ -276,10 +276,10 @@ function tetrahedron(d: OrbifoldDomain, lattice: { t1: Point; t2: Point }): Body
   const netWorld = [N0, N1, N2].map(undisp);
   const region = boxRegion(netWorld);
   const planar = faces.flatMap((f) => f.map(([q]) => undisp(q)));
-  // Classes of the four vertices: match against D's singular points modulo the lattice.
+  // Classes of the four vertices: match against D's singular points modulo the translations.
   const classOf = (q: Point) => {
     const w = undisp(q);
-    const s = d.singular.find((v) => latticeEquivalent(v.point, w, lattice.t1, lattice.t2));
+    const s = d.singular.find((v) => equivalentByTranslation(v.point, w, translations.t1, translations.t2));
     return s ?? P;
   };
   const mesh: BodyMesh = {
@@ -378,7 +378,7 @@ function clip(poly: Point[], A: Point, B: Point, sign: number): Point[] {
 }
 
 function reduce(a: Point, b: Point): [Point, Point] {
-  // Lagrange–Gauss reduction: shortest basis of the lattice.
+  // Lagrange–Gauss reduction: shortest basis of the translations.
   for (let k = 0; k < 50; k++) {
     if (dot(b, b) < dot(a, a)) [a, b] = [b, a];
     const m = Math.round(dot(a, b) / dot(a, a));
@@ -388,7 +388,7 @@ function reduce(a: Point, b: Point): [Point, Point] {
   return [a, b];
 }
 
-function latticeEquivalent(z: Point, w: Point, t1: Point, t2: Point): boolean {
+function equivalentByTranslation(z: Point, w: Point, t1: Point, t2: Point): boolean {
   const det = cross(t1, t2);
   const d = sub(w, z);
   const u = cross(d, t2) / det;
@@ -576,7 +576,7 @@ const unit = (a: Point) => scale(a, 1 / norm(a));
 const norm = (a: Point) => Math.hypot(a.x, a.y);
 const len3 = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** Shortest nonzero lattice vector parallel to u. */
+/** Shortest nonzero translation parallel to u. */
 function shortestAlong(u: Point, t1: Point, t2: Point): Point {
   let best: Point | null = null;
   for (let m = -8; m <= 8; m++) {

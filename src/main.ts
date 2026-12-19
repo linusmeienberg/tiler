@@ -6,16 +6,14 @@ import { createToolList, ICONS, type ToolList } from "./toollist";
 import { COLORS, draw, drawOrbifold, type ImageMode, type Preview } from "./draw";
 import type { Patch } from "./groups/patch";
 import type { Point } from "./isometry";
-import type { OrbifoldDomain } from "./canonical";
+import { domainOf, type OrbifoldDomain } from "./groups/domain";
 import { overlayCheck, type OverlayResult } from "./overlay";
-import { findGroup } from "./groups";
 import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
 import { History, labelOf, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
-import { TRAITS } from "./possible";
+import { GROUPS } from "./groups/table";
 import {
   corrected,
-  domainOf,
   fittedPatch,
   fitTemplate,
   incompatibility,
@@ -223,7 +221,7 @@ function fitState(): FitState {
   const marked = markedElements(scene);
   const key = JSON.stringify([marked, scene.group, scene.assign]);
   if (fitCache?.key === key) return fitCache.state;
-  const candidates = TRAITS.map((t) => t.conway).filter((c) => incompatibility(c, marked) === null);
+  const candidates = GROUPS.map((g) => g.conway).filter((c) => incompatibility(c, marked) === null);
   const group = scene.group ?? (marked.length && candidates.length === 1 ? candidates[0] : null);
   const reason = group ? incompatibility(group, marked) : null;
   const template = group ? templateOf(group) : null;
@@ -489,7 +487,8 @@ function buildGroupGrid(): void {
   separator.style.gridRow = "4";
   grid.append(separator);
   const mirrorRow = new Map<number, number>();
-  for (const t of TRAITS) {
+  for (const g of GROUPS) {
+    const t = g.traits;
     const col = COLUMNS.indexOf(t.maxOrder) + 1;
     let row: number;
     if (!t.reflections) row = 2;
@@ -498,13 +497,12 @@ function buildGroupGrid(): void {
       row = 5 + (mirrorRow.get(col) ?? 0);
       mirrorRow.set(col, row - 4);
     }
-    const g = findGroup(t.conway);
-    const b = Object.assign(document.createElement("button"), { textContent: t.conway });
+    const b = Object.assign(document.createElement("button"), { textContent: g.conway });
     b.style.gridColumn = String(col);
     b.style.gridRow = String(row);
-    b.dataset.label = `${t.conway} (${g.iuc})`;
-    b.addEventListener("click", () => chooseGroup(t.conway));
-    groupButtons.set(t.conway, b);
+    b.dataset.label = `${g.conway} (${g.iuc})`;
+    b.addEventListener("click", () => chooseGroup(g.conway));
+    groupButtons.set(g.conway, b);
     grid.append(b);
   }
 }
@@ -514,7 +512,7 @@ function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
   const current = inAnalysis ? fitState().group : (mosaic.current.group?.patch.conway ?? null);
   const marked = inAnalysis ? markedElements(scene) : [];
-  for (const t of TRAITS) {
+  for (const t of GROUPS) {
     const b = groupButtons.get(t.conway)!;
     const reason = inAnalysis ? incompatibility(t.conway, marked) : null;
     b.classList.toggle("current", t.conway === current);
@@ -884,7 +882,7 @@ function renderStatus(): void {
     translation: "Von einem Punkt zu einem gleichwertigen Punkt ziehen, der nur durch Verschieben (ohne Drehen oder Spiegeln) entsteht",
     rotation: `Klicken setzt ein Drehzentrum der Ordnung ${order} (Tasten 2/3/4/6 wechseln)`,
     mirror: "Entlang der Spiegelachse ziehen",
-    glide: "Entlang der Gleitachse ziehen – die Länge ist der Gleitvektor (meist ½ Gittertranslation)",
+    glide: "Entlang der Gleitachse ziehen – die Länge ist der Gleitvektor (meist eine halbe Verschiebung)",
     orbifold: "Elemente anklicken, um sie für den Orbifold zu markieren (noch einmal: Markierung aufheben) · Elemente des Orbifolds aus der Mosaik-Leiste auf sie ziehen",
   };
   let coords = "";

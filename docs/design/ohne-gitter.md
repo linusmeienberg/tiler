@@ -141,7 +141,7 @@ interface GroupEntry {
 | `groups.ts` | Namen nach `groups/table.ts`. Gitterarten, Parameter und Vertreter entfallen. |
 | `possible.ts` | `TRAITS` nach `traits` in der Tabelle; der Rest ist tot. |
 | `orbifold.ts` | wird `groups/notation.ts` |
-| `canonical.ts` | Patches sind Daten; der Typ wird `Patch` |
+| `canonical.ts` | Patches sind Daten. Die Zeichenform (`OrbifoldDomain`: Kantenpaare, Pfeilrichtung, Klassen der Ecken) bleibt als aus dem Patch abgeleitete Sicht in `groups/domain.ts`, für 2D-Markierungen und 3D-Körper. |
 | `inventory.ts` | `vertexCycles`, `elementsIn` |
 | `construction.ts`, `group.ts`, `tiling.ts` | `copies`, `translations` |
 | `template.ts`, `feedback.ts` | schon jetzt tot |

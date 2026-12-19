@@ -3,23 +3,23 @@
  *
  * 1. Narrowing: the marked elements are compared with the groups by their
  *    identity only – kind and rotation order –, never by their position.
- * 2. Template: for the chosen group, the canonical orbifold of its standard
- *    realization. Its features – rotation centers at vertices, mirror edges,
- *    edges glued by glide reflections, the lattice – are what the user
+ * 2. Template: for the chosen group, its standard patch from the table of the
+ *    17 groups. Its features – rotation centers at vertices, mirror edges,
+ *    edges glued by glide reflections or translations – are what the user
  *    assigns the marked elements to (drag and drop; nothing is guessed, only
  *    a feature that is the single one of its identity is assigned directly).
  * 3. Fit: a transformation S (image → template) that keeps the group's
- *    required properties – a similarity for square and hexagonal lattices,
- *    plus independent stretching along the mirror axes for rectangular and
- *    centered ones, any affine map for oblique ones – minimizing the
+ *    required properties (the table's `family`) – a similarity for groups
+ *    with 3-, 4- or 6-fold rotations, plus independent stretching along two
+ *    perpendicular axes for **, xx, *x, *2222, 22*, 22x and 2*22, any affine
+ *    map for o and 2222 – minimizing the
  *    deviation of the assigned elements. If the assignments do not fix S,
  *    the features that would are reported.
  * 4. Correction: the marked elements are moved onto the fitted template.
  *
  * No DOM.
  */
-import type { OrbifoldDomain, OrbifoldEdge, OrbifoldVertex } from "./canonical";
-import type { Generator } from "./group";
+import { domainOf, type OrbifoldDomain } from "./groups/domain";
 import { elementsIn, gluing, sizeOf, transformed, translations, vertexCycles, type Patch } from "./groups/patch";
 import { groupOf, type GroupEntry } from "./groups/table";
 import type { Isometry, Point } from "./isometry";
@@ -92,34 +92,6 @@ export function templateOf(conway: string): Template | null {
   const t: Template = { conway: g.conway, family: g.family, patch: p, domain: domainOf(p), features };
   cache.set(conway, t);
   return t;
-}
-
-/**
- * A patch in the drawing format of the orbifold (canonical.ts): edges with pair
- * numbers and arrow directions, rotation centers with their class. Transitional,
- * until drawing works on patches.
- */
-export function domainOf(p: Patch): OrbifoldDomain {
-  let pair = 0;
-  const edges: OrbifoldEdge[] = p.edges.map(() => ({ kind: "open" }));
-  p.edges.forEach((e, i) => {
-    if (e.kind === "mirror") edges[i] = { kind: "mirror" };
-    else if (e.partner > i) {
-      // Orientation-preserving gluings join the edges running opposite ways round the polygon.
-      edges[i] = { kind: "glued", partner: e.partner, pair, via: e.via, forward: true };
-      edges[e.partner] = { kind: "glued", partner: i, pair, via: e.via, forward: e.via === "glide" };
-      pair++;
-    }
-  });
-  const singular: OrbifoldVertex[] = [];
-  vertexCycles(p)
-    .filter((z) => Math.round(z.order) >= 2)
-    .sort((a, b) => Number(a.corner) - Number(b.corner) || b.order - a.order)
-    .forEach((z, classIndex) => {
-      for (const v of z.vertices) singular.push({ point: p.polygon[v], order: Math.round(z.order), corner: z.corner, classIndex });
-    });
-  singular.sort((a, b) => p.polygon.indexOf(a.point) - p.polygon.indexOf(b.point));
-  return { polygon: p.polygon, edges, singular };
 }
 
 /** Unit vector along a template edge, and its normal. */
@@ -582,22 +554,6 @@ export function corrected(t: Template, T: Affine, el: SceneElement, f: Feature):
 /** The template's patch carried into the image (T: template → image). */
 export function fittedPatch(t: Template, T: Affine): Patch {
   return transformed(t.patch, T);
-}
-
-/** The motions laying the fitted patch against itself: they generate the group. */
-export function fittedGenerators(t: Template, T: Affine): Generator[] {
-  const p = fittedPatch(t, T);
-  return p.edges.map((_, i) => ({ name: `g${i}`, g: gluing(p, i) }));
-}
-
-/** The fitted patch in the drawing format of the orbifold. */
-export function fittedDomain(t: Template, T: Affine): OrbifoldDomain {
-  return domainOf(fittedPatch(t, T));
-}
-
-/** The group's two shortest translations in the template (derived from the patch). */
-export function templateTranslations(t: Template): { t1: Point; t2: Point } {
-  return translations(t.patch);
 }
 
 export { applyA };

@@ -4,9 +4,9 @@
  * hand to the generation as a motif).
  */
 import type { GroupLines } from "./bodies";
-import type { OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain } from "./groups/domain";
 import { cellSize, renderCell } from "./cell";
-import { domainOf } from "./fit";
+import { domainOf } from "./groups/domain";
 import { boundingBox, grow, norm } from "./geometry/polygon";
 import { copies, elementsIn, sizeOf, translations, type Patch } from "./groups/patch";
 import type { Isometry, Point } from "./isometry";
@@ -201,7 +201,7 @@ export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanv
 
 /**
  * The mosaic as a picture for saving (design doc O5): one rectangular period
- * of the pattern where the lattice has one (a seamless tile), otherwise the
+ * of the pattern where it has one (a seamless tile), otherwise the
  * content region. Painting baked in, no marks. Resolution: that of the
  * content, at least 2 pixels per unit, at most MAX_PICTURE_SIDE.
  */
@@ -212,7 +212,7 @@ export function tileOf(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect; s
   if (!source || !g || !region) return null;
   const { t1, t2 } = groupData(g);
   const period = rectangularPeriod(t1, t2);
-  // A tile starts at the lattice origin: then the file name alone says where it lies (fallback when the data is lost).
+  // A tile starts at the origin (the patch's centre): then the file name alone says where it lies (fallback when the data is lost).
   const rect = period ? { x: 0, y: 0, w: period.w, h: period.h } : region;
   const density = m.content ? m.content.image.width / m.content.rect.w : 0;
   const k = Math.min(Math.max(density, 4), MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));

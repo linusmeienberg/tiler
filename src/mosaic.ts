@@ -261,7 +261,7 @@ const isEdge = (e: unknown): e is PatchEdge =>
 
 /**
  * A mosaic saved as a picture (design doc O5): the PNG shows the pattern – a
- * seamless tile where the lattice allows one – with the painting baked in.
+ * seamless tile where the translations allow one – with the painting baked in.
  * The exact group and where the picture lies in the pattern are kept as text
  * inside the PNG (key PNG_KEY). The file name repeats the group for people.
  */
@@ -296,7 +296,7 @@ export function readPictureMeta(text: string): { group: MosaicGroup; rect: Rect;
 }
 
 /**
- * The shortest horizontal and vertical lattice vectors, if the lattice has both
+ * The shortest horizontal and vertical translations, if the group has both
  * (then an axis-parallel rectangle of that size is a period of the pattern).
  */
 export function rectangularPeriod(a1: Point, a2: Point, maxCoefficient = 4): { w: number; h: number } | null {

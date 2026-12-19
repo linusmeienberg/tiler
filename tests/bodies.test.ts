@@ -1,22 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { buildBody, bodyKind } from "../src/bodies";
-import { canonicalDomain } from "../src/canonical";
-import { construct } from "../src/construction";
-import { findGroup, GROUPS, realize } from "../src/groups";
+import { domainOf } from "../src/groups/domain";
+import { copies, copiesPerCell, elementsIn, normalized, transformed, translations, type Affine } from "../src/groups/patch";
+import { GROUPS, groupOf } from "../src/groups/table";
 import { apply, inverse } from "../src/isometry";
-import { inventory } from "../src/inventory";
 
-const params = { size: 100, ratio: 1.3, angleDeg: 74 };
-const p = { x: 21.37, y: 13.12 };
+/** A deformation each family allows: not the table's standard shape. */
+const DEFORM: Record<string, Affine> = {
+  affine: { a: 1.1, b: 0.35, c: -0.1, d: 1.3, tx: 0, ty: 0 },
+  stretch: { a: 1.1, b: 0, c: 0, d: 1.43, tx: 0, ty: 0 },
+  similarity: { a: 0.9, b: -0.4, c: 0.4, d: 0.9, tx: 0, ty: 0 },
+};
 
+/** As the 3D view gets it (orbsource.ts): the patch in normal form, its lines, copies and translations. */
 function setup(conway: string) {
-  const c = construct(realize(findGroup(conway), params).generators, p, { radius: 800 });
-  const inv = inventory(c, p)!;
-  const r = canonicalDomain(c, inv, p, { x: 0, y: 0 });
-  if ("error" in r) throw new Error(r.error);
-  const { t1, t2 } = c.translations!;
+  const g = groupOf(conway);
+  const patch = normalized(transformed(g.patch, DEFORM[g.family]));
+  const { t1, t2 } = translations(patch);
+  const box = { x0: -800, y0: -800, x1: 800, y1: 800 };
+  const inv = elementsIn(patch, box);
   const lines = { mirrors: inv.mirrors, glides: inv.glides, centers: inv.centers, t1, t2, reference: { x: 0, y: 0 } };
-  return { c, d: r.domain, lines };
+  const c = {
+    translations: { t1, t2 },
+    copiesPerCell: copiesPerCell(patch),
+    elements: copies(patch, box)!.map((h) => ({ g: h })),
+  };
+  return { c, d: domainOf(patch), lines };
 }
 
 const len3 = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -81,11 +90,14 @@ describe("orbifold bodies", () => {
     "%s is isometric: small steps keep their length",
     (symbol) => {
       const { c, d } = setup(symbol);
-      const body = buildBody(symbol, d, { lattice: c.translations! })!;
+      const body = buildBody(symbol, d, { translations: c.translations! })!;
       const n = d.polygon.length;
       const g = { x: d.polygon.reduce((s, v) => s + v.x, 0) / n, y: d.polygon.reduce((s, v) => s + v.y, 0) / n };
-      for (const [fx, fy] of [[0.3, 0.2], [0.6, 0.5], [0.1, 0.8]]) {
-        const q = { x: g.x + (d.polygon[0].x - g.x) * fx, y: g.y + (d.polygon[1].y - g.y) * fy };
+      // Inside the patch: between the centroid and two neighbouring vertices.
+      for (const [k, f0, f1] of [[0, 0.3, 0.2], [1, 0.4, 0.3], [n - 1, 0.1, 0.6]]) {
+        const v0 = d.polygon[k];
+        const v1 = d.polygon[(k + 1) % n];
+        const q = { x: g.x + (v0.x - g.x) * f0 + (v1.x - g.x) * f1, y: g.y + (v0.y - g.y) * f0 + (v1.y - g.y) * f1 };
         for (const angle of [0, 1, 2.5]) {
           const h = 1e-3;
           const r = { x: q.x + h * Math.cos(angle), y: q.y + h * Math.sin(angle) };
@@ -97,7 +109,7 @@ describe("orbifold bodies", () => {
 
   it.each(BUILT.filter((s) => !["cylinder", "cone"].includes(bodyKind(s)!)).map((s) => [s] as const))("%s is isometric: every mesh edge keeps its length", (symbol) => {
     const { c, d } = setup(symbol);
-    const body = buildBody(symbol, d, { inflate: 0, lattice: c.translations! })!;
+    const body = buildBody(symbol, d, { inflate: 0, translations: c.translations! })!;
     expect(body).not.toBeNull();
     const P = (i: number) => body.positions.slice(3 * i, 3 * i + 3);
     for (let t = 0; t < body.indices.length; t += 3) {
@@ -113,7 +125,7 @@ describe("orbifold bodies", () => {
 
   it.each(BUILT.filter((s) => s !== "2222").map((s) => [s] as const))("%s: glued edges meet in space", (symbol) => {
     const { c, d } = setup(symbol);
-    const body = buildBody(symbol, d, { inflate: 0, lattice: c.translations! })!;
+    const body = buildBody(symbol, d, { inflate: 0, translations: c.translations! })!;
     const n = d.polygon.length;
     d.edges.forEach((e, i) => {
       if (e.kind !== "glued") return;
@@ -134,15 +146,15 @@ describe("orbifold bodies", () => {
 
   it("2222: the tetrahedron has its four 2-fold centers as vertices, one of each class", () => {
     const { c, d } = setup("2222");
-    const body = buildBody("2222", d, { lattice: c.translations! })!;
+    const body = buildBody("2222", d, { translations: c.translations! })!;
     expect(body.markers).toHaveLength(4);
     expect(new Set(body.markers.map((m) => m.classIndex)).size).toBe(4);
   });
 
   it("inflating a pillow moves the two layers apart", () => {
     const { c, d } = setup("442");
-    const flat = buildBody("442", d, { inflate: 0, lattice: c.translations! })!;
-    const puffed = buildBody("442", d, { inflate: 1, lattice: c.translations! })!;
+    const flat = buildBody("442", d, { inflate: 0, translations: c.translations! })!;
+    const puffed = buildBody("442", d, { inflate: 1, translations: c.translations! })!;
     const zRange = (b: typeof flat) => {
       const zs = b.positions.filter((_, k) => k % 3 === 2);
       return Math.max(...zs) - Math.min(...zs);

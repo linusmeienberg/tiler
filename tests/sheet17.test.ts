@@ -8,13 +8,11 @@
  */
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ornamentgruppen.json";
-import { construct } from "../src/construction";
-import { applyA, fitTemplate, fittedGenerators, templateOf, templateTranslations } from "../src/fit";
-import { findGroup } from "../src/groups";
-import { inventory } from "../src/inventory";
+import { applyA, fitTemplate, fittedPatch, templateOf } from "../src/fit";
+import { check } from "../src/groups/patch";
+import { groupOf } from "../src/groups/table";
 import type { Point } from "../src/isometry";
 import type { SceneElement } from "../src/scene";
-import { realizationFromConstruction } from "../src/tiling";
 
 interface Case {
   conway: string;
@@ -26,7 +24,7 @@ interface Case {
 describe("the 17 patterns of the example sheet", () => {
   for (const [iuc, c] of Object.entries(fixture as unknown as Record<string, Case>)) {
     it(`${iuc} (${c.conway}): placed where the picture has its symmetry, and taken over as ${c.conway}`, () => {
-      expect(findGroup(c.conway).iuc).toBe(iuc);
+      expect(groupOf(c.conway).iuc).toBe(iuc);
       const t = templateOf(c.conway)!;
       const r = fitTemplate(t, c.elements, Object.fromEntries(Object.entries(c.assign).map(([k, v]) => [Number(k), v])));
       expect(r.status).toBe("fitted");
@@ -40,15 +38,8 @@ describe("the 17 patterns of the example sheet", () => {
           expect(Math.hypot(q.x - c.orbifold[i].x, q.y - c.orbifold[i].y)).toBeLessThan(0.6);
         });
       }
-      // As the analysis builds it: a few cells around the orbifold, never at the element limit.
-      const gens = fittedGenerators(t, r.T);
-      const P = t.domain.polygon.map((p) => applyA(r.T, p));
-      const base = { x: P.reduce((s, p) => s + p.x, 0) / P.length, y: P.reduce((s, p) => s + p.y, 0) / P.length };
-      const len = (v: Point) => Math.hypot(r.T.a * v.x + r.T.b * v.y, r.T.c * v.x + r.T.d * v.y);
-      const construction = construct(gens, base, { radius: 6 * (len(templateTranslations(t).t1) + len(templateTranslations(t).t2)) });
-      expect(construction.elements.length).toBeLessThan(20_000);
-      expect(inventory(construction, base)?.symbol).toBe(c.conway);
-      expect(realizationFromConstruction(construction)).not.toBeNull();
+      // Taken over: the fitted patch is an orbifold of its group.
+      expect(check(fittedPatch(t, r.T))).toEqual([]);
     });
   }
 });
