@@ -25,7 +25,7 @@ import {
   sub,
   type Box,
 } from "../geometry/polygon";
-import { apply, compose, identity, kind, reflection, type Isometry, type Point } from "../isometry";
+import { apply, compose, identity, kind, reflection, type Isometry, type Point } from "../geometry/isometry";
 
 export type Via = "rotation" | "translation" | "glide";
 export type PatchEdge = { kind: "mirror" } | { kind: "glued"; partner: number; via: Via };

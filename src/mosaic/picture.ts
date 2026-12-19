@@ -3,19 +3,54 @@
  * PatternSource, and pictures of the content (to store in the mosaic, or to
  * hand to the generation as a motif).
  */
-import type { GroupLines } from "./bodies";
-import type { OrbifoldDomain } from "./groups/domain";
+import type { GroupLines, OrbifoldDomain } from "../groups/domain";
 import { cellSize, renderCell } from "./cell";
-import { domainOf } from "./groups/domain";
-import { boundingBox, grow, norm } from "./geometry/polygon";
-import { copies, elementsIn, sizeOf, translations, type Patch } from "./groups/patch";
-import type { Isometry, Point } from "./isometry";
+import { domainOf } from "../groups/domain";
+import { boundingBox, grow, norm } from "../geometry/polygon";
+import { copies, elementsIn, sizeOf, translations, type Patch } from "../groups/patch";
+import type { Isometry, Point } from "../geometry/isometry";
 import { labelOf, rectangularPeriod, type Mosaic, type MosaicContent, type MosaicGroup, type Rect } from "./mosaic";
-import type { PatternSource } from "./orbifold3d";
+import type { Stroke } from "./cell";
 
 /** Pictures in the browser are canvases. */
 export type Picture = HTMLCanvasElement;
 export type AppMosaic = Mosaic<Picture>;
+
+/** A periodic pattern: renders the parallelogram origin + [0,1)·a + [0,1)·b (default: a cell around p). */
+export interface PatternSource {
+  key: string; // changes when the content changes
+  label: string;
+  symbol: string; // Conway symbol
+  t1: Point;
+  t2: Point;
+  /** The orbifold patch as drawn, for the orbifold body (null if not available). */
+  orbifold: OrbifoldDomain | null;
+  /** Mirrors, glide axes, centers and the reference point – for *x, xx, 22x. */
+  lines: GroupLines | null;
+  /** p: the torus cell is centered on it. */
+  base: Point;
+  /** Changes exactly when the symmetry group changes (then the painting is cleared). */
+  groupKey: string;
+  /** Group elements near the pattern region (for replicating strokes). */
+  copies(): Isometry[];
+  render(a: Point, b: Point, options: RenderOptions): HTMLCanvasElement;
+}
+
+export interface RenderOptions {
+  origin: Point;
+  /** Orbifold edge roles and gluing marks (and, if `centers`, the center symbols). */
+  marks?: MarkOptions | null;
+  strokes?: Stroke[];
+  /** Pixel size of the result (default: at most 1024 on the longer side). */
+  size?: { width: number; height: number };
+}
+
+export interface MarkOptions {
+  /** Just inside the edges (bodies made from D itself). */
+  inset: boolean;
+  /** Symbols for cone points and mirror corners (on bodies the coloured balls show them instead). */
+  centers: boolean;
+}
 
 const WHITE = "#ffffff";
 export const MAX_PICTURE_SIDE = 2048;

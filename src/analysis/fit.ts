@@ -19,10 +19,10 @@
  *
  * No DOM.
  */
-import { domainOf, type OrbifoldDomain } from "./groups/domain";
-import { elementsIn, gluing, sizeOf, transformed, translations, vertexCycles, type Patch } from "./groups/patch";
-import { groupOf, type GroupEntry } from "./groups/table";
-import type { Isometry, Point } from "./isometry";
+import { domainOf, type OrbifoldDomain } from "../groups/domain";
+import { elementsIn, sizeOf, transformed, type Patch } from "../groups/patch";
+import { groupOf, type GroupEntry } from "../groups/table";
+import type { Isometry, Point } from "../geometry/isometry";
 import type { SceneElement } from "./scene";
 
 export type FeatureKind = "center" | "mirror" | "glide" | "translation";

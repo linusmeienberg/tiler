@@ -4,7 +4,7 @@
  * it are those the patch implies.
  */
 import { describe, expect, it } from "vitest";
-import { apply, equals, glide, kind } from "../../src/isometry";
+import { apply, equals, glide, kind } from "../../src/geometry/isometry";
 import { check, copiesPerCell, elementsIn, gluing, parseConway, vertexCycles } from "../../src/groups/patch";
 import { GROUPS } from "../../src/groups/table";
 

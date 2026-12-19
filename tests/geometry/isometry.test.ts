@@ -13,7 +13,7 @@ import {
   rotationOrder,
   translation,
   type Isometry,
-} from "../src/isometry";
+} from "../../src/geometry/isometry";
 
 function power(g: Isometry, n: number): Isometry {
   let result = identity;

@@ -7,12 +7,12 @@
  * they are assigned to the orbifold.
  */
 import { describe, expect, it } from "vitest";
-import fixture from "./fixtures/ornamentgruppen.json";
-import { applyA, fitTemplate, fittedPatch, templateOf } from "../src/fit";
-import { check } from "../src/groups/patch";
-import { groupOf } from "../src/groups/table";
-import type { Point } from "../src/isometry";
-import type { SceneElement } from "../src/scene";
+import fixture from "../fixtures/ornamentgruppen.json";
+import { applyA, fitTemplate, fittedPatch, templateOf } from "../../src/analysis/fit";
+import { check } from "../../src/groups/patch";
+import { groupOf } from "../../src/groups/table";
+import type { Point } from "../../src/geometry/isometry";
+import type { SceneElement } from "../../src/analysis/scene";
 
 interface Case {
   conway: string;

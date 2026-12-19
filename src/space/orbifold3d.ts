@@ -17,47 +17,11 @@
  */
 import * as THREE from "three";
 import { ArcballControls } from "three/examples/jsm/controls/ArcballControls.js";
-import { buildBody, bodyKind, type BodyKind, type BodyMesh, type GroupLines } from "./bodies";
-import type { OrbifoldDomain } from "./groups/domain";
-import { cellTransform, drawStrokes, type Stroke } from "./cell";
-import { CLASS_COLORS, COLORS } from "./draw";
-import type { Isometry, Point } from "./isometry";
-
-/** A periodic pattern: renders the parallelogram origin + [0,1)·a + [0,1)·b (default: a cell around p). */
-export interface PatternSource {
-  key: string; // changes when the content changes
-  label: string;
-  symbol: string; // Conway symbol
-  t1: Point;
-  t2: Point;
-  /** The orbifold patch as drawn, for the orbifold body (null if not available). */
-  orbifold: OrbifoldDomain | null;
-  /** Mirrors, glide axes, centers and the reference point – for *x, xx, 22x. */
-  lines: GroupLines | null;
-  /** p: the torus cell is centered on it. */
-  base: Point;
-  /** Changes exactly when the symmetry group changes (then the painting is cleared). */
-  groupKey: string;
-  /** Group elements near the pattern region (for replicating strokes). */
-  copies(): Isometry[];
-  render(a: Point, b: Point, options: RenderOptions): HTMLCanvasElement;
-}
-
-export interface RenderOptions {
-  origin: Point;
-  /** Orbifold edge roles and gluing marks (and, if `centers`, the center symbols). */
-  marks?: MarkOptions | null;
-  strokes?: Stroke[];
-  /** Pixel size of the result (default: at most 1024 on the longer side). */
-  size?: { width: number; height: number };
-}
-
-export interface MarkOptions {
-  /** Just inside the edges (bodies made from D itself). */
-  inset: boolean;
-  /** Symbols for cone points and mirror corners (on bodies the coloured balls show them instead). */
-  centers: boolean;
-}
+import { buildBody, bodyKind, type BodyKind, type BodyMesh } from "./bodies";
+import { cellTransform, drawStrokes, type Stroke } from "../mosaic/cell";
+import type { PatternSource } from "../mosaic/picture";
+import { CLASS_COLORS, COLORS } from "../groups/marks";
+import type { Point } from "../geometry/isometry";
 
 export interface TorusSettings {
   view: "torus" | "orbifold";

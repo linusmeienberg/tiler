@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyA, fitTemplate, fittedPatch, incompatibility, templateOf, uniqueAssignments } from "../src/fit";
-import { domainOf } from "../src/groups/domain";
-import { elementsIn, gluing } from "../src/groups/patch";
-import { GROUPS } from "../src/groups/table";
-import { kind, type Isometry, type Point } from "../src/isometry";
-import type { SceneElement } from "../src/scene";
+import { applyA, fitTemplate, fittedPatch, incompatibility, templateOf, uniqueAssignments } from "../../src/analysis/fit";
+import { domainOf } from "../../src/groups/domain";
+import { elementsIn, gluing } from "../../src/groups/patch";
+import { GROUPS } from "../../src/groups/table";
+import { kind, type Isometry, type Point } from "../../src/geometry/isometry";
+import type { SceneElement } from "../../src/analysis/scene";
 
 /** A transformation of the group's family (template → image). */
 function sample(family: string): Isometry {

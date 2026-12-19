@@ -6,9 +6,9 @@
  * For comparison, the same measure between the image and a copy of itself
  * shifted by a generic (non-symmetry) vector: what "no symmetry at all" scores.
  */
-import { boundingBox, centroid, grow as growBox, norm } from "./geometry/polygon";
-import { copies, translations, type Patch } from "./groups/patch";
-import type { Point } from "./isometry";
+import { boundingBox, centroid, grow as growBox, norm } from "../geometry/polygon";
+import { copies, translations, type Patch } from "../groups/patch";
+import type { Point } from "../geometry/isometry";
 
 export interface OverlayResult {
   /** Working resolution: canvas pixel = world pixel · scale. */

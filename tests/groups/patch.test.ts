@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { area, centroid, clipToBox, insideConvex, type Box } from "../../src/geometry/polygon";
-import { apply, inverse, kind, rotationCenter, rotationOrder, type Isometry, type Point } from "../../src/isometry";
+import { apply, inverse, kind, rotationCenter, rotationOrder, type Isometry, type Point } from "../../src/geometry/isometry";
 import {
   check,
   copies,

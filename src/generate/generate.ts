@@ -5,12 +5,12 @@
  *
  * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
-import { drawOrbifold } from "./draw";
-import { domainOf } from "./groups/domain";
-import { centroid as centroidOf, norm } from "./geometry/polygon";
-import { copies as copiesOf, translations, type Patch } from "./groups/patch";
-import type { Point } from "./isometry";
-import { toScreen, toWorld, type View } from "./view";
+import { drawOrbifold } from "../groups/marks";
+import { domainOf } from "../groups/domain";
+import { centroid as centroidOf, norm } from "../geometry/polygon";
+import { copies as copiesOf, translations, type Patch } from "../groups/patch";
+import type { Point } from "../geometry/isometry";
+import { toScreen, toWorld, type View } from "../geometry/view";
 
 /** Above this many copies on screen, ask to zoom in. */
 const MAX_COPIES = 6000;

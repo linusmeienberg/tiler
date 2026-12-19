@@ -3,15 +3,17 @@ import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
-import { COLORS, draw, drawOrbifold, type ImageMode, type Preview } from "./draw";
-import type { Patch } from "./groups/patch";
-import type { Point } from "./isometry";
-import { domainOf, type OrbifoldDomain } from "./groups/domain";
-import { overlayCheck, type OverlayResult } from "./overlay";
-import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
-import { History, labelOf, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "./mosaic";
-import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
-import { GROUPS } from "./groups/table";
+import { draw, type ImageMode, type Preview } from "../analysis/draw";
+import type { Patch } from "../groups/patch";
+import type { Point } from "../geometry/isometry";
+import { domainOf, type OrbifoldDomain } from "../groups/domain";
+import { overlayCheck, type OverlayResult } from "../analysis/deviation";
+import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "../mosaic/picture";
+import { History, labelOf, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
+import { autosave, openMosaicFile, restore, saveMosaicFile } from "../mosaic/mosaicio";
+import { GROUPS } from "../groups/table";
+import { buildGroupGrid, mosaicState, showGroupGrid } from "./mosaic-ui";
+import { drawTemplate, templateHitAt, type TemplateHit } from "./analysis-ui";
 import {
   corrected,
   fittedPatch,
@@ -23,7 +25,7 @@ import {
   type Feature,
   type FitResult,
   type Template,
-} from "./fit";
+} from "../analysis/fit";
 import {
   addElement,
   withoutUnknown,
@@ -39,17 +41,17 @@ import {
   type RotationOrder,
   type Scene,
   markedElements,
-} from "./scene";
-import { fitRect, toWorld, zoomAt, type View } from "./view";
-import * as gen from "./generate";
-import type { TorusSettings } from "./orbifold3d";
+} from "../analysis/scene";
+import { fitRect, toWorld, zoomAt, type View } from "../geometry/view";
+import * as gen from "../generate/generate";
+import type { TorusSettings } from "../space/orbifold3d";
 
 // The 3D view (three.js) is loaded only when the orbifold mode is first opened.
-type Orb = typeof import("./orbifold3d");
+type Orb = typeof import("../space/orbifold3d");
 let orb: Orb | null = null;
 let orbLoading: Promise<Orb> | null = null;
 function loadOrb(): Promise<Orb> {
-  orbLoading ??= import("./orbifold3d").then((m) => {
+  orbLoading ??= import("../space/orbifold3d").then((m) => {
     m.init(stage, (pieces) => mosaic.apply(withStrokes(mosaic.current, pieces)));
     orb = m;
     return m;
@@ -464,65 +466,20 @@ const BODY_NAMES: Record<string, string> = {
   crosscap: "Kreuzhaube",
 };
 
-// --- the 17 groups in the mosaic panel (Phase 2) ---------------------------------------
+// --- the 17 groups in the mosaic panel -------------------------------------------------
 
-/** Grid position of each group: column = highest rotation order, row = kind of reflections. */
-const COLUMNS = [1, 2, 3, 4, 6];
-const groupButtons = new Map<string, HTMLButtonElement>();
-
-function buildGroupGrid(): void {
-  const grid = $("#mosaic-groups");
-  for (const [i, n] of COLUMNS.entries()) {
-    const head = Object.assign(document.createElement("div"), {
-      className: "col-head",
-      textContent: String(n),
-      title: n === 1 ? "ohne Drehungen" : `höchste Drehung: Ordnung ${n}`,
-    });
-    head.style.gridColumn = String(i + 1);
-    head.style.gridRow = "1";
-    grid.append(head);
-  }
-  // Rows: 2 no reflections, 3 glide reflections only, (separator) 5.. mirrors.
-  const separator = Object.assign(document.createElement("div"), { className: "row-gap" });
-  separator.style.gridRow = "4";
-  grid.append(separator);
-  const mirrorRow = new Map<number, number>();
-  for (const g of GROUPS) {
-    const t = g.traits;
-    const col = COLUMNS.indexOf(t.maxOrder) + 1;
-    let row: number;
-    if (!t.reflections) row = 2;
-    else if (!t.mirrors) row = 3;
-    else {
-      row = 5 + (mirrorRow.get(col) ?? 0);
-      mirrorRow.set(col, row - 4);
-    }
-    const b = Object.assign(document.createElement("button"), { textContent: g.conway });
-    b.style.gridColumn = String(col);
-    b.style.gridRow = String(row);
-    b.dataset.label = `${g.conway} (${g.iuc})`;
-    b.addEventListener("click", () => chooseGroup(g.conway));
-    groupButtons.set(g.conway, b);
-    grid.append(b);
-  }
-}
+let groupButtons = new Map<string, HTMLButtonElement>();
 
 /** Highlight the current group; in the analysis, fade the groups the marked elements exclude (by identity). */
 function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
-  const current = inAnalysis ? fitState().group : (mosaic.current.group?.patch.conway ?? null);
   const marked = inAnalysis ? markedElements(scene) : [];
-  for (const t of GROUPS) {
-    const b = groupButtons.get(t.conway)!;
-    const reason = inAnalysis ? incompatibility(t.conway, marked) : null;
-    b.classList.toggle("current", t.conway === current);
-    b.classList.toggle("excluded", reason !== null);
-    b.disabled = inAnalysis && !image;
-    b.title = b.disabled
-      ? `${b.dataset.label}: erst ein Foto öffnen`
-      : `${b.dataset.label}${t.conway === current ? " – die gewählte Gruppe" : ""}${reason ? ` – passt nicht zu den markierten Elementen: ${reason}` : ""}\n` +
-        (inAnalysis ? "Klick: diese Gruppe wählen, um ihren Orbifold ins Bild zu legen (noch einmal: Wahl aufheben)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
-  }
+  showGroupGrid(groupButtons, {
+    current: inAnalysis ? fitState().group : (mosaic.current.group?.patch.conway ?? null),
+    inAnalysis,
+    disabled: inAnalysis && !image,
+    reason: (conway) => (inAnalysis ? incompatibility(conway, marked) : null),
+  });
 }
 
 /**
@@ -547,10 +504,8 @@ function chooseGroup(conway: string): void {
 
 // --- the chosen group's orbifold, to drag its elements onto the image ---------------
 
-const TEMPLATE_W = 236;
-const TEMPLATE_H = 160;
 /** Where each feature sits on the template canvas (CSS pixels), for picking it up. */
-let templateHits: { f: Feature; x: number; y: number }[] = [];
+let templateHits: TemplateHit[] = [];
 let shownTemplate = "";
 
 function renderTemplate(): void {
@@ -567,85 +522,12 @@ function renderTemplate(): void {
   const key = JSON.stringify([t.conway, [...holder]]);
   if (key !== shownTemplate) {
     shownTemplate = key;
-    drawTemplate(t, holder);
+    templateHits = drawTemplate($<HTMLCanvasElement>("#template-canvas"), t, holder);
   }
   $("#template-info").textContent =
     f.result?.status === "fitted"
       ? `Eingepasst: ${t.conway} liegt im Bild, die markierten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
       : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
-}
-
-function drawTemplate(t: Template, holder: Map<string, string>): void {
-  const canvas = $<HTMLCanvasElement>("#template-canvas");
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = TEMPLATE_W * dpr;
-  canvas.height = TEMPLATE_H * dpr;
-  canvas.style.width = `${TEMPLATE_W}px`;
-  canvas.style.height = `${TEMPLATE_H}px`;
-  const ctx = canvas.getContext("2d")!;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, TEMPLATE_W, TEMPLATE_H);
-  const P = t.domain.polygon;
-  const xs = P.map((v) => v.x);
-  const ys = P.map((v) => v.y);
-  const pad = 30;
-  const k = Math.min((TEMPLATE_W - 2 * pad) / (Math.max(...xs) - Math.min(...xs)), (TEMPLATE_H - 2 * pad) / (Math.max(...ys) - Math.min(...ys)));
-  const ox = (TEMPLATE_W - k * (Math.max(...xs) + Math.min(...xs))) / 2;
-  const oy = (TEMPLATE_H - k * (Math.max(...ys) + Math.min(...ys))) / 2;
-  const S = (p: Point) => ({ x: ox + k * p.x, y: oy + k * p.y });
-  ctx.fillStyle = "#fafaf9";
-  ctx.beginPath();
-  P.forEach((v, i) => (i ? ctx.lineTo(S(v).x, S(v).y) : ctx.moveTo(S(v).x, S(v).y)));
-  ctx.closePath();
-  ctx.fill();
-  drawOrbifold(ctx, S, t.domain);
-  const c = S({ x: xs.reduce((a, b) => a + b, 0) / xs.length, y: ys.reduce((a, b) => a + b, 0) / ys.length });
-  templateHits = [];
-  const chip = (f: Feature, at: Point, held: string | undefined) => {
-    const text = held ? `${f.label} → ${held}` : f.label;
-    ctx.font = "bold 12px system-ui, sans-serif";
-    const w = ctx.measureText(text).width + 12;
-    // Keep the whole chip on the canvas.
-    at = { x: Math.min(Math.max(at.x, w / 2 + 2), TEMPLATE_W - w / 2 - 2), y: Math.min(Math.max(at.y, 11), TEMPLATE_H - 11) };
-    ctx.fillStyle = held ? "#15803d" : "#292524";
-    ctx.beginPath();
-    ctx.roundRect(at.x - w / 2, at.y - 9, w, 18, 9);
-    ctx.fill();
-    ctx.fillStyle = "white";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, at.x, at.y + 0.5);
-    templateHits.push({ f, x: at.x, y: at.y });
-  };
-  // Glide axes inside the orbifold (they need not be edges, e.g. 22x), dashed.
-  for (const f of t.features.filter((x) => x.kind === "glide")) {
-    const [a, b] = f.points.map(S);
-    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
-    ctx.save();
-    ctx.beginPath();
-    P.forEach((v, i) => (i ? ctx.lineTo(S(v).x, S(v).y) : ctx.moveTo(S(v).x, S(v).y)));
-    ctx.closePath();
-    ctx.clip();
-    ctx.strokeStyle = COLORS.glide;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(a.x - 400 * u.x, a.y - 400 * u.y);
-    ctx.lineTo(a.x + 400 * u.x, a.y + 400 * u.y);
-    ctx.stroke();
-    ctx.restore();
-  }
-  const outside = (p: Point) => {
-    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
-    return { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 };
-  };
-  const edgeMiddle = (k: number) => S({ x: (P[k].x + P[(k + 1) % P.length].x) / 2, y: (P[k].y + P[(k + 1) % P.length].y) / 2 });
-  for (const f of t.features) {
-    // Centers just outside their vertex; mirrors at their edge; glides and translations at both edges they glue.
-    if (f.kind === "center") chip(f, outside(S(f.points[0])), holder.get(f.id));
-    else for (const k of f.edges ?? []) chip(f, outside(edgeMiddle(k)), holder.get(f.id));
-  }
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
@@ -664,8 +546,7 @@ $("#template-canvas").addEventListener("pointerdown", (e) => {
   const r = (e.target as HTMLElement).getBoundingClientRect();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
-  let best: (typeof templateHits)[number] | null = null;
-  for (const h of templateHits) if (Math.hypot(h.x - x, h.y - y) < 16 && (!best || Math.hypot(h.x - x, h.y - y) < Math.hypot(best.x - x, best.y - y))) best = h;
+  const best = templateHitAt(templateHits, x, y);
   if (!best) return;
   e.preventDefault();
   const ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: best.f.label });
@@ -715,21 +596,7 @@ function renderMosaicPanel(): void {
     if (canvas) thumb.replaceChildren(canvas);
     else thumb.textContent = m.group ? "" : "leer – noch keine Symmetriegruppe";
   }
-  const origin = m.group?.origin;
-  const content = m.content || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
-  const label = m.group ? labelOf(m.group) : "";
-  const text = !m.group
-    ? "Wähle eine Gruppe oder bestimme sie in der Analyse."
-    : origin === "analyse"
-      ? `${label} · aus der Analyse · ${content}`
-      : origin === "generate"
-        ? `${label} · aus der Generierung · ${content}`
-        : origin === "file"
-          ? `${label} · aus einer Datei · ${content}`
-          : `${label} · gewählt · ${content}`;
-  // While the analysis has no complete group, its state comes first (neutral, design doc 9);
-  // the mosaic stays as it was and is shown faded.
-  const state = pending ? `${pending}\nDas Mosaik bleibt ${m.group ? label : "leer"}.` : text;
+  const state = mosaicState(m, pending);
   if (state === shownState) return;
   shownState = state;
   $("#mosaic-state").textContent = state;
@@ -1487,7 +1354,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[dat
   btn.addEventListener("click", () => setMode(btn.dataset.mode as Mode));
 }
 gen.setupPanel(requestRender, () => void exportTiling());
-buildGroupGrid();
+groupButtons = buildGroupGrid($("#mosaic-groups"), chooseGroup);
 // Painting on the 3D body.
 const brushFromPanel = () => {
   orb?.setBrush({

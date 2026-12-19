@@ -11,12 +11,12 @@
  *   npm run beispiele
  */
 import { writeFileSync } from "node:fs";
-import { applyA, templateOf, type Affine } from "../src/fit";
+import { applyA, templateOf, type Affine } from "../src/analysis/fit";
 import { centroid as polygonCentroid } from "../src/geometry/polygon";
 import { copies as copiesOf, translations } from "../src/groups/patch";
 import { GROUPS } from "../src/groups/table";
-import type { Isometry, Point } from "../src/isometry";
-import type { SceneElement } from "../src/scene";
+import type { Isometry, Point } from "../src/geometry/isometry";
+import type { SceneElement } from "../src/analysis/scene";
 
 const ORDER = ["p1", "p2", "pm", "pg", "cm", "pmm", "pmg", "pgg", "cmm", "p4", "p4m", "p4g", "p3", "p3m1", "p31m", "p6", "p6m"];
 const COLS = 5;

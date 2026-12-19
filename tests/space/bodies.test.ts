@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildBody, bodyKind } from "../src/bodies";
-import { domainOf } from "../src/groups/domain";
-import { copies, copiesPerCell, elementsIn, normalized, transformed, translations, type Affine } from "../src/groups/patch";
-import { GROUPS, groupOf } from "../src/groups/table";
-import { apply, inverse } from "../src/isometry";
+import { buildBody, bodyKind } from "../../src/space/bodies";
+import { domainOf } from "../../src/groups/domain";
+import { copies, copiesPerCell, elementsIn, normalized, transformed, translations, type Affine } from "../../src/groups/patch";
+import { GROUPS, groupOf } from "../../src/groups/table";
+import { apply, inverse } from "../../src/geometry/isometry";
 
 /** A deformation each family allows: not the table's standard shape. */
 const DEFORM: Record<string, Affine> = {

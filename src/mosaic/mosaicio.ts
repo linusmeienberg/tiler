@@ -8,8 +8,8 @@
  * group and tile are derived from the file name and the picture's size.
  * Older ".tiler.json" files still open.
  */
-import { normalized, transformed, translations } from "./groups/patch";
-import { groupOf } from "./groups/table";
+import { normalized, transformed, translations } from "../groups/patch";
+import { groupOf } from "../groups/table";
 import {
   baseName,
   fromFile,
@@ -24,7 +24,7 @@ import {
   type MosaicGroup,
   type Rect,
 } from "./mosaic";
-import { contentFromPicture, tileOf, type AppMosaic, type Picture } from "./orbsource";
+import { contentFromPicture, tileOf, type AppMosaic, type Picture } from "./picture";
 import { isPng, readText, withText } from "./pngtext";
 
 const AUTOSAVE_KEY = "tiler.mosaic";

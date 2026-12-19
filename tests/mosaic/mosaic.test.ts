@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { check } from "../src/groups/patch";
-import { GROUPS } from "../src/groups/table";
+import { check } from "../../src/groups/patch";
+import { GROUPS } from "../../src/groups/table";
 import {
   EMPTY_MOSAIC,
   fromFile,
@@ -12,7 +12,7 @@ import {
   withStrokes,
   tableGroup,
   type Mosaic,
-} from "../src/mosaic";
+} from "../../src/mosaic/mosaic";
 
 const group = tableGroup;
 

@@ -4,8 +4,8 @@
  * cone points and mirror corners with the class each belongs to. Derived from a
  * patch; the patch is the state, this is only for drawing (2D marks, 3D bodies).
  */
-import type { Point } from "../isometry";
-import { vertexCycles, type Patch, type Via } from "./patch";
+import type { Point } from "../geometry/isometry";
+import { vertexCycles, type Line, type Patch, type Via } from "./patch";
 
 export interface OrbifoldEdge {
   /** Edge i runs from polygon[i] to polygon[i + 1]. */
@@ -56,4 +56,14 @@ export function domainOf(p: Patch): OrbifoldDomain {
     });
   singular.sort((a, b) => p.polygon.indexOf(a.point) - p.polygon.indexOf(b.point));
   return { polygon: p.polygon, edges, singular };
+}
+
+/** Symmetry elements and translations, for the bodies cut from the pattern rather than from D. */
+export interface GroupLines {
+  mirrors: Line[];
+  glides: Line[];
+  centers: { point: Point; order: number; classIndex: number }[];
+  t1: Point;
+  t2: Point;
+  reference: Point;
 }

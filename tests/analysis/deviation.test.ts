@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareRGBA } from "../src/overlay";
+import { compareRGBA } from "../../src/analysis/deviation";
 
 const rgba = (...pixels: number[][]) => new Uint8ClampedArray(pixels.flat());
 

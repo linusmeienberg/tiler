@@ -24,7 +24,7 @@
  * Generated once (by a script, since removed) from the earlier lattice tables; maintained
  * by hand since.
  */
-import type { Point } from "../isometry";
+import type { Point } from "../geometry/isometry";
 import type { Patch } from "./patch";
 
 export interface GroupEntry {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addElement, emptyScene, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../src/scene";
+import { addElement, emptyScene, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
 
 /** Three mirrors of a *442 cell whose corner is at (37, 23). */
 function sampleScene(): Scene {
