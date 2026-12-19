@@ -24,6 +24,8 @@ export interface DrawState {
   culprits: number[];
   /** The selected elements: they decide the orbifold (glow, large handles). */
   selected: Set<number>;
+  /** What a click of the selection tool would pick (thin highlight), with a label at the pointer (screen coordinates). */
+  hover: { id: number; text: string; at: Point } | null;
   /** The selection rectangle being drawn (screen coordinates), or null. */
   selectionRect: { a: Point; b: Point } | null;
   /** Element id → the orbifold feature assigned to it (shown as a tag). */
@@ -78,6 +80,8 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     drawElement(ctx, st, el, COLORS[el.kind], names.get(el.id) ?? "", selected);
   }
   ctx.globalAlpha = 1;
+  const hovered = st.hover && st.scene.elements.find((e) => e.id === st.hover!.id);
+  if (hovered) selectionGlow(ctx, st, hovered, { color: COLORS.hover, alpha: 0.7, width: 3 });
   for (const el of st.scene.elements) {
     const tag = st.tags.get(el.id);
     if (tag) featureTag(ctx, toScreen(view, el.points[0]), tag);
@@ -102,6 +106,8 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     ctx.strokeRect(Math.min(a.x, b.x) + 0.5, Math.min(a.y, b.y) + 0.5, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
     ctx.restore();
   }
+
+  if (st.hover) pointerLabel(ctx, st.hover.at, st.hover.text);
 
   if (st.snapIndicator) {
     const s = toScreen(view, st.snapIndicator);
@@ -147,12 +153,12 @@ function drawElement(
 }
 
 /** A soft amber band under a selected element. */
-function selectionGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+function selectionGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement, style = { color: "#f59e0b", alpha: 0.45, width: 9 }): void {
   const s = el.points.map((p) => toScreen(st.view, p));
   ctx.save();
-  ctx.strokeStyle = "#f59e0b";
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 9;
+  ctx.strokeStyle = style.color;
+  ctx.globalAlpha = style.alpha;
+  ctx.lineWidth = style.width;
   ctx.lineCap = "round";
   ctx.beginPath();
   if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 14, 0, 2 * Math.PI);
@@ -163,6 +169,26 @@ function selectionGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneEl
     }
   else infiniteLine(ctx, s[0], s[1], st);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** A small light label below-right of the pointer. */
+function pointerLabel(ctx: CanvasRenderingContext2D, at: Point, text: string): void {
+  ctx.save();
+  ctx.font = "12px system-ui, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  const x = at.x + 14;
+  const y = at.y + 16;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.strokeStyle = COLORS.hover;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 18, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#1c1917";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 5, y + 9.5);
   ctx.restore();
 }
 
