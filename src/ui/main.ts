@@ -40,7 +40,8 @@ import {
   type HandleRef,
   type RotationOrder,
   type Scene,
-  markedElements,
+  selectedElements,
+  elementsInRect,
 } from "../analysis/scene";
 import { fitRect, toWorld, zoomAt, type View } from "../geometry/view";
 import * as gen from "../generate/generate";
@@ -63,7 +64,7 @@ type Mode = "analyse" | "orbifold" | "generate";
 const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
-type Tool = "select" | "translation" | "rotation" | "mirror" | "glide" | "orbifold";
+type Tool = "select" | "translation" | "rotation" | "mirror" | "glide";
 
 const SNAP_PX = 12;
 const HIT_PX = 8;
@@ -83,7 +84,6 @@ let scene: Scene = loadScene();
 const history: string[] = [];
 let tool: Tool = "select";
 let order: RotationOrder = 4;
-let selectedId: number | null = null;
 let image: HTMLImageElement | null = null;
 /** A vector image (SVG) can be rasterized at any resolution: its content is taken finer. */
 let imageIsVector = false;
@@ -101,8 +101,11 @@ let imageMode: ImageMode = "original";
 
 type Drag =
   | { type: "pan"; start: Point; startView: View }
-  | { type: "handle"; ref: HandleRef; last: Point }
-  | { type: "create"; kind: Preview["kind"]; from: Point; to: Point };
+  /** `moved`: false while it is still a click (which selects the element). */
+  | { type: "handle"; ref: HandleRef; last: Point; start: Point; moved: boolean }
+  | { type: "create"; kind: Preview["kind"]; from: Point; to: Point }
+  /** Selection rectangle, in screen coordinates; with Shift it adds to the selection. */
+  | { type: "rect"; from: Point; to: Point; additive: boolean };
 let drag: Drag | null = null;
 
 // --- persistence & undo -----------------------------------------------------------
@@ -135,7 +138,6 @@ function undo(): void {
   const prev = history.pop();
   if (!prev) return;
   scene = withoutUnknown(JSON.parse(prev));
-  if (selectedId !== null && !scene.elements.some((e) => e.id === selectedId)) selectedId = null;
   changed();
 }
 
@@ -144,6 +146,42 @@ function changed(): void {
   saveScene();
   syncMosaicFromAnalysis();
   requestRender();
+}
+
+// --- selection: it decides which groups fit and where the orbifold lies ---------------
+
+function isSelected(id: number): boolean {
+  return (scene.selected ?? []).includes(id);
+}
+
+/** Select exactly these elements (undoable: the selection decides the orbifold). */
+function setSelection(ids: number[]): void {
+  const next = [...new Set(ids)];
+  const now = scene.selected ?? [];
+  if (next.length === now.length && next.every((id) => now.includes(id))) return;
+  checkpoint();
+  scene.selected = next;
+  changed();
+}
+
+/** Delete the selected elements. */
+function deleteSelected(): void {
+  const ids = scene.selected ?? [];
+  if (ids.length === 0) return;
+  checkpoint();
+  for (const id of ids) removeElement(scene, id);
+  changed();
+}
+
+/** Bearbeiten → Alle Elemente löschen: elements, selection, group choice and assignments (undoable). */
+function deleteAllElements(): void {
+  if (scene.elements.length === 0) return;
+  checkpoint();
+  scene.elements = [];
+  scene.selected = [];
+  scene.group = undefined;
+  scene.assign = {};
+  changed();
 }
 
 /**
@@ -220,7 +258,7 @@ interface FitState {
 let fitCache: { key: string; state: FitState } | null = null;
 
 function fitState(): FitState {
-  const marked = markedElements(scene);
+  const marked = selectedElements(scene);
   const key = JSON.stringify([marked, scene.group, scene.assign]);
   if (fitCache?.key === key) return fitCache.state;
   const candidates = GROUPS.map((g) => g.conway).filter((c) => incompatibility(c, marked) === null);
@@ -242,17 +280,17 @@ function fitState(): FitState {
   return state;
 }
 
-/** Once the orbifold is placed, the marked elements are moved onto it (design: the correction replaces their position). */
+/** Once the orbifold is placed, the selected elements are moved onto it (design: the correction replaces their position). */
 function applyFit(): void {
   const f = fitState();
   if (f.result?.status !== "fitted" || !f.template || f.result.deviation < 1e-7) return;
-  for (const el of markedElements(scene)) {
+  for (const el of selectedElements(scene)) {
     const feature = f.template.features.find((x) => x.id === f.assigned[el.id]);
     if (feature) el.points = corrected(f.template, f.result.T, el, feature);
   }
 }
 
-/** The marked elements cannot be placed as one orbifold (design doc 9: a contradiction, red in the image). */
+/** The selected elements cannot be placed as one orbifold (design doc 9: a contradiction, red in the image). */
 function fitContradiction(): Extract<AnalysisState, { kind: "contradiction" }> | null {
   const f = fitState();
   const r = f.result;
@@ -263,8 +301,8 @@ function fitContradiction(): Extract<AnalysisState, { kind: "contradiction" }> |
   const pct = Math.round((100 * r.deviation) / r.size);
   return {
     kind: "contradiction",
-    text: `Widerspruch: Die markierten Elemente passen nicht als Ecken und Kanten eines Orbifolds ${f.template.conway} zusammen – ${name} läge ${pct} % der Orbifold-Größe neben ${feature ? feature.label : "seiner Stelle"}.`,
-    next: "Liegen alle markierten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben, die Markierung aufheben oder anders zuordnen.",
+    text: `Widerspruch: Die ausgewählten Elemente passen nicht als Ecken und Kanten eines Orbifolds ${f.template.conway} zusammen – ${name} läge ${pct} % der Orbifold-Größe neben ${feature ? feature.label : "seiner Stelle"}.`,
+    next: "Liegen alle ausgewählten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben, es aus der Auswahl nehmen (Shift-Klick) oder anders zuordnen.",
     culprits: [r.element],
   };
 }
@@ -278,15 +316,6 @@ function featureTags(): Map<number, string> {
     if (feature) out.set(Number(id), feature.label);
   }
   return out;
-}
-
-/** Mark an element for the orbifold, or unmark it. */
-function toggleMarked(id: number): void {
-  checkpoint();
-  const marked = scene.orbifold ?? [];
-  scene.orbifold = marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id];
-  if (scene.assign && !scene.orbifold.includes(id)) delete scene.assign[id];
-  changed();
 }
 
 /** Assign a feature of the orbifold to an element (dropped onto it); null: take the feature's assignment back. */
@@ -303,7 +332,7 @@ function assignFeature(f: Feature, id: number | null): void {
   for (const k of Object.keys(assign)) if (assign[Number(k)] === f.id) delete assign[Number(k)];
   if (el) {
     assign[el.id] = f.id;
-    if (!(scene.orbifold ?? []).includes(el.id)) scene.orbifold = [...(scene.orbifold ?? []), el.id];
+    if (!isSelected(el.id)) scene.selected = [...(scene.selected ?? []), el.id];
   }
   scene.assign = assign;
   changed();
@@ -473,7 +502,7 @@ let groupButtons = new Map<string, HTMLButtonElement>();
 /** Highlight the current group; in the analysis, fade the groups the marked elements exclude (by identity). */
 function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
-  const marked = inAnalysis ? markedElements(scene) : [];
+  const marked = inAnalysis ? selectedElements(scene) : [];
   showGroupGrid(groupButtons, {
     current: inAnalysis ? fitState().group : (mosaic.current.group?.patch.conway ?? null),
     inAnalysis,
@@ -493,7 +522,7 @@ function chooseGroup(conway: string): void {
     checkpoint();
     scene.group = scene.group === conway ? undefined : conway;
     scene.assign = {};
-    setTool("orbifold");
+    setTool("select");
     changed();
     return;
   }
@@ -526,8 +555,8 @@ function renderTemplate(): void {
   }
   $("#template-info").textContent =
     f.result?.status === "fitted"
-      ? `Eingepasst: ${t.conway} liegt im Bild, die markierten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die markierten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
+      ? `Eingepasst: ${t.conway} liegt im Bild, die ausgewählten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
+      : "Die Buchstaben auf die ausgewählten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
@@ -609,16 +638,16 @@ function analysisPending(): string | null {
   if (mode !== "analyse" || !image) return null;
   const f = fitState();
   const names = labels(scene);
-  const marked = markedElements(scene);
-  if (scene.elements.length === 0) return "Noch keine Elemente eingezeichnet: Symmetrieelemente einzeichnen, dann mit dem Orbifold-Werkzeug (O) markieren.";
+  const marked = selectedElements(scene);
+  if (scene.elements.length === 0) return "Noch keine Elemente eingezeichnet: Symmetrieelemente einzeichnen, dann die auswählen, die den Orbifold bestimmen.";
   if (!f.group) {
     return marked.length === 0
-      ? "Mit dem Orbifold-Werkzeug (O) die Elemente markieren, die den Orbifold bestimmen – oder eine Gruppe in der Tabelle wählen."
+      ? "Die Elemente auswählen, die den Orbifold bestimmen (Auswahlwerkzeug V: Klick, Shift-Klick oder Rechteck aufziehen) – oder eine Gruppe in der Tabelle wählen."
       : `Noch ${f.candidates.length} Gruppen möglich: eine in der Tabelle wählen oder weitere Elemente markieren.`;
   }
-  if (f.reason) return `${f.group} passt nicht zu den markierten Elementen: ${f.reason}.`;
+  if (f.reason) return `${f.group} passt nicht zu den ausgewählten Elementen: ${f.reason}.`;
   const r = f.result;
-  if (!r) return `${f.group} gewählt: die Elemente, die den Orbifold bestimmen, mit dem Orbifold-Werkzeug (O) markieren.`;
+  if (!r) return `${f.group} gewählt: die Elemente auswählen, die den Orbifold bestimmen (Klick, Shift-Klick oder Rechteck aufziehen).`;
   switch (r.status) {
     case "unassigned":
       return `Zuordnen: für ${r.elements.map((id) => names.get(id) ?? "?").join(", ")} das passende Element des Orbifolds (unten) auf das Element im Bild ziehen.`;
@@ -627,7 +656,7 @@ function analysisPending(): string | null {
     case "failed":
       return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
     case "contradiction":
-      return "Die markierten Elemente passen nicht zusammen – siehe Bild.";
+      return "Die ausgewählten Elemente passen nicht zusammen – siehe Bild.";
     case "fitted":
       return null;
   }
@@ -727,14 +756,13 @@ function render(): void {
     ...size,
     image,
     scene,
-    selectedId,
     preview,
     ghost,
     snapIndicator,
     orbifold: domain?.orbifold ?? null,
     culprits: contradiction?.culprits ?? [],
-    marked: new Set(scene.orbifold ?? []),
-    marking: tool === "orbifold",
+    selected: new Set(scene.selected ?? []),
+    selectionRect: drag?.type === "rect" ? { a: drag.from, b: drag.to } : null,
     tags: featureTags(),
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
@@ -745,12 +773,11 @@ function render(): void {
 
 function renderStatus(): void {
   const hints: Record<Tool, string> = {
-    select: "Element anklicken zum Auswählen · Griffe ziehen · Leerfläche ziehen verschiebt die Ansicht · Entf löscht",
+    select: "Klick wählt aus, Shift-Klick ergänzt · Leerfläche ziehen: Auswahlrechteck · die Auswahl bestimmt den Orbifold · Griffe ziehen · Entf löscht die Auswahl · Leertaste+Ziehen verschiebt",
     translation: "Von einem Punkt zu einem gleichwertigen Punkt ziehen, der nur durch Verschieben (ohne Drehen oder Spiegeln) entsteht",
     rotation: `Klicken setzt ein Drehzentrum der Ordnung ${order} (Tasten 2/3/4/6 wechseln)`,
     mirror: "Entlang der Spiegelachse ziehen",
     glide: "Entlang der Gleitachse ziehen – die Länge ist der Gleitvektor (meist eine halbe Verschiebung)",
-    orbifold: "Elemente anklicken, um sie für den Orbifold zu markieren (noch einmal: Markierung aufheben) · Elemente des Orbifolds aus der Mosaik-Leiste auf sie ziehen",
   };
   let coords = "";
   if (pointer) {
@@ -784,7 +811,8 @@ function setOrder(n: RotationOrder): void {
   order = n;
   // In the select tool, the order keys edit the selected rotation center;
   // in the rotation tool they only choose the order of the next one.
-  const el = tool === "select" ? scene.elements.find((e) => e.id === selectedId) : undefined;
+  const chosen = selectedElements(scene);
+  const el = tool === "select" && chosen.length === 1 ? chosen[0] : undefined;
   if (el?.kind === "rotation" && el.order !== n) {
     checkpoint();
     el.order = n;
@@ -794,17 +822,10 @@ function setOrder(n: RotationOrder): void {
   requestRender();
 }
 
-function deleteElement(id: number): void {
-  checkpoint();
-  removeElement(scene, id);
-  if (selectedId === id) selectedId = null;
-  changed();
-}
-
 function finishCreate(d: Extract<Drag, { type: "create" }>): void {
   if (dist(d.from, d.to) * view.scale < 4) return; // just a click
   checkpoint();
-  selectedId = addElement(scene, { kind: d.kind, points: [d.from, d.to] }).id;
+  addElement(scene, { kind: d.kind, points: [d.from, d.to] });
   changed();
 }
 
@@ -825,6 +846,17 @@ function constrainAxis(from: Point, to: Point, excludeId?: number): Point {
   const u = { x: Math.cos(angle), y: Math.sin(angle) };
   const along = dx * u.x + dy * u.y;
   return { x: from.x + along * u.x, y: from.y + along * u.y };
+}
+
+/** The selection rectangle released: select what it touches (Shift: add); a mere click clears the selection. */
+function finishRect(d: Extract<Drag, { type: "rect" }>): void {
+  const clicked = dist(d.from, d.to) < 4;
+  if (clicked) {
+    if (!d.additive) setSelection([]);
+    return;
+  }
+  const inside = elementsInRect(scene, toWorld(view, d.from), toWorld(view, d.to));
+  setSelection(d.additive ? [...(scene.selected ?? []), ...inside] : inside);
 }
 
 function moveHandle(ref: HandleRef, to: Point): void {
@@ -884,24 +916,24 @@ canvas.addEventListener("pointerdown", (e) => {
     case "select": {
       const ref = hitHandle(scene, w, HIT_PX / view.scale);
       const hitId = ref?.id ?? hitElement(scene, w, HIT_PX / view.scale);
-      selectedId = hitId;
-      if (ref) {
+      if (hitId === null) {
+        // Empty area: a selection rectangle (a mere click clears the selection, see pointerup).
+        drag = { type: "rect", from: s, to: s, additive: e.shiftKey };
+      } else if (e.shiftKey) {
+        const now = scene.selected ?? [];
+        setSelection(isSelected(hitId) ? now.filter((id) => id !== hitId) : [...now, hitId]);
+      } else if (ref) {
+        // Dragging a handle leaves the selection (and with it the orbifold) as it is; a click selects.
         checkpoint();
-        drag = { type: "handle", ref, last: w };
-      } else if (hitId === null) {
-        drag = { type: "pan", start: s, startView: view };
+        drag = { type: "handle", ref, last: w, start: s, moved: false };
+      } else if (!isSelected(hitId)) {
+        setSelection([hitId]);
       }
-      break;
-    }
-    case "orbifold": {
-      const hitId = hitElement(scene, w, HIT_PX / view.scale);
-      if (hitId !== null) toggleMarked(hitId);
-      else drag = { type: "pan", start: s, startView: view };
       break;
     }
     case "rotation": {
       checkpoint();
-      selectedId = addElement(scene, { kind: "rotation", points: [snapped(s).point], order }).id;
+      addElement(scene, { kind: "rotation", points: [snapped(s).point], order });
       changed();
       break;
     }
@@ -921,6 +953,8 @@ canvas.addEventListener("pointermove", (e) => {
   } else if (mode === "generate") {
     return;
   } else if (drag?.type === "handle") {
+    drag.moved ||= dist(s, drag.start) >= 4;
+    if (!drag.moved) return;
     drag.last = snapped(s, drag.ref).point;
     const ref = drag.ref;
     const el = scene.elements.find((e) => e.id === ref.id);
@@ -930,13 +964,22 @@ canvas.addEventListener("pointermove", (e) => {
     moveHandle(drag.ref, drag.last);
   } else if (drag?.type === "create") {
     drag.to = drag.kind === "translation" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
+  } else if (drag?.type === "rect") {
+    drag.to = s;
   }
   requestRender();
 });
 
 canvas.addEventListener("pointerup", () => {
   if (drag?.type === "create") finishCreate(drag);
-  if (drag?.type === "handle") changed();
+  if (drag?.type === "handle") {
+    if (drag.moved) changed();
+    else {
+      history.pop(); // nothing moved
+      if (!isSelected(drag.ref.id)) setSelection([drag.ref.id]);
+    }
+  }
+  if (drag?.type === "rect") finishRect(drag);
   drag = null;
   requestRender();
 });
@@ -980,6 +1023,11 @@ window.addEventListener("keydown", (e) => {
     openPhoto();
     return;
   }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && mode === "analyse") {
+    e.preventDefault();
+    setSelection(scene.elements.map((x) => x.id));
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     // Analysis: its own history (drawn elements). Elsewhere: the mosaic's.
@@ -1016,10 +1064,10 @@ window.addEventListener("keydown", (e) => {
   if (analysisTools?.handleKey(e)) {
     // a tool key (toggles, or activates while held)
   } else if (ROTATION_ORDERS.includes(Number(e.key) as RotationOrder)) setOrder(Number(e.key) as RotationOrder);
-  else if ((e.key === "Delete" || e.key === "Backspace") && selectedId !== null) deleteElement(selectedId);
+  else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
   else if (e.key === "Escape") {
     drag = null;
-    selectedId = null;
+    setSelection([]);
     setTool("select");
   } else if (e.key === "f" || e.key === "F") fitView();
   else if (e.key === "+" || e.key === "=") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 1.25);
@@ -1139,7 +1187,6 @@ const CREDITS = "https://github.com/linusmeienberg/tiler/blob/main/public/beispi
 function newWorkspace(): void {
   checkpoint();
   scene = emptyScene();
-  selectedId = null;
   image = null;
   imageMode = "original";
   overlayCache = null;
@@ -1181,6 +1228,32 @@ createMenubar($("#menubar"), [
               ? "Das Mosaik ist leer: erst eine Symmetriegruppe wählen oder bestimmen."
               : null,
         action: () => void exportTiling(),
+      },
+    ],
+  },
+  {
+    label: "Bearbeiten",
+    items: [
+      {
+        label: "Alle auswählen",
+        shortcut: "⌘A",
+        hint: "Alle eingezeichneten Elemente auswählen: sie bestimmen dann den Orbifold",
+        unavailable: () => (mode !== "analyse" ? "Ausgewählt wird in der Analyse." : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        action: () => setSelection(scene.elements.map((x) => x.id)),
+      },
+      {
+        label: "Auswahl löschen",
+        shortcut: "Entf",
+        hint: "Die ausgewählten Elemente löschen",
+        unavailable: () => (mode !== "analyse" ? "Gelöscht wird in der Analyse." : scene.selected?.length ? null : "Nichts ausgewählt."),
+        action: deleteSelected,
+      },
+      SEPARATOR,
+      {
+        label: "Alle Elemente löschen",
+        hint: "Alle eingezeichneten Symmetrieelemente löschen, mit Auswahl, Gruppenwahl und Zuordnungen (⌘Z nimmt es zurück)",
+        unavailable: () => (mode !== "analyse" ? "Gelöscht wird in der Analyse." : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        action: deleteAllElements,
       },
     ],
   },
@@ -1231,6 +1304,13 @@ analysisTools = createToolList(
   $("#tools-analyse"),
   [
     {
+      id: "select",
+      label: "Auswahl",
+      icon: ICONS.select,
+      key: "V",
+      hint: "Elemente auswählen (Klick, Shift-Klick, Rechteck aufziehen) und ihre Griffe ziehen; die Auswahl bestimmt den Orbifold, die Tabelle zeigt, welche Gruppen dazu passen",
+    },
+    {
       id: "translation",
       label: "Verschiebung",
       icon: ICONS.translation,
@@ -1262,16 +1342,8 @@ analysisTools = createToolList(
     },
     { id: "mirror", label: "Spiegelachse", icon: ICONS.mirror, key: "S", hint: "entlang einer Linie ziehen, an der das Muster gespiegelt ist", unavailable: NEEDS_PHOTO },
     { id: "glide", label: "Gleitachse", icon: ICONS.glide, key: "G", hint: "entlang der Achse ziehen; die Länge ist die Verschiebung", unavailable: NEEDS_PHOTO },
-    {
-      id: "orbifold",
-      label: "Orbifold",
-      icon: ICONS.orbifold,
-      key: "O",
-      hint: "eingezeichnete Elemente markieren, die den Orbifold bestimmen; die Tabelle zeigt, welche Gruppen dazu passen",
-      unavailable: () => NEEDS_PHOTO() ?? (scene.elements.length ? null : "Erst Symmetrieelemente einzeichnen, dann die markieren, die den Orbifold bestimmen."),
-    },
   ],
-  () => (tool === "select" ? null : tool),
+  () => tool,
   (id) => setTool((id ?? "select") as Tool),
 );
 orbifoldTools = createToolList(

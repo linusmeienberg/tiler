@@ -24,18 +24,25 @@ export interface SceneElement {
 export interface Scene {
   elements: SceneElement[];
   nextId: number;
-  /** Ids of the elements marked with the orbifold tool (fit.ts). */
-  orbifold?: number[];
+  /** Ids of the selected elements: they decide which groups fit and where the orbifold lies (fit.ts). */
+  selected?: number[];
   /** The group chosen for them (Conway symbol), if the user picked one. */
   group?: string;
   /** Element id → feature id of the group's orbifold (drag and drop). */
   assign?: Record<number, string>;
 }
 
-/** The elements marked with the orbifold tool. */
-export function markedElements(scene: Scene): SceneElement[] {
-  const marked = new Set(scene.orbifold ?? []);
-  return scene.elements.filter((e) => marked.has(e.id));
+/** The selected elements, in drawing order. */
+export function selectedElements(scene: Scene): SceneElement[] {
+  const selected = new Set(scene.selected ?? []);
+  return scene.elements.filter((e) => selected.has(e.id));
+}
+
+/** Elements with at least one of their points in the rectangle spanned by a and b. */
+export function elementsInRect(scene: Scene, a: Point, b: Point): number[] {
+  const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+  const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  return scene.elements.filter((e) => e.points.some((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)).map((e) => e.id);
 }
 
 export interface HandleRef {
@@ -55,7 +62,7 @@ export function addElement(scene: Scene, element: Omit<SceneElement, "id">): Sce
 
 export function removeElement(scene: Scene, id: number): void {
   scene.elements = scene.elements.filter((e) => e.id !== id);
-  if (scene.orbifold) scene.orbifold = scene.orbifold.filter((x) => x !== id);
+  if (scene.selected) scene.selected = scene.selected.filter((x) => x !== id);
   if (scene.assign) delete scene.assign[id];
 }
 
@@ -84,7 +91,7 @@ export function withoutUnknown(scene: Scene): Scene {
   return {
     ...scene,
     elements,
-    ...(scene.orbifold ? { orbifold: scene.orbifold.filter((id) => ids.has(id)) } : {}),
+    ...(scene.selected ? { selected: scene.selected.filter((id) => ids.has(id)) } : {}),
     ...(scene.assign ? { assign: Object.fromEntries(Object.entries(scene.assign).filter(([id]) => ids.has(Number(id)))) } : {}),
   };
 }

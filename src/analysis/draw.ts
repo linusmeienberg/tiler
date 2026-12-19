@@ -22,9 +22,10 @@ export interface DrawState {
   orbifold: OrbifoldDomain | null;
   /** Drawn elements involved in a contradiction (marked red). */
   culprits: number[];
-  /** Elements marked with the orbifold tool, and whether that tool is active (others fade). */
-  marked: Set<number>;
-  marking: boolean;
+  /** The selected elements: they decide the orbifold (glow, large handles). */
+  selected: Set<number>;
+  /** The selection rectangle being drawn (screen coordinates), or null. */
+  selectionRect: { a: Point; b: Point } | null;
   /** Element id → the orbifold feature assigned to it (shown as a tag). */
   tags: Map<number, string>;
   /** Replaces the plain image in the overlay check. */
@@ -35,7 +36,6 @@ export interface DrawState {
   dpr: number;
   image: HTMLImageElement | null;
   scene: Scene;
-  selectedId: number | null;
   preview: Preview | null;
   ghost: { center: Point; order: RotationOrder } | null;
   snapIndicator: Point | null;
@@ -73,11 +73,9 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   for (const el of st.scene.elements) if (st.culprits.includes(el.id)) markContradiction(ctx, st, el);
   const sorted = [...st.scene.elements].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
   for (const el of sorted) {
-    const selected = el.id === st.selectedId;
-    const marked = st.marked.has(el.id);
-    ctx.globalAlpha = st.marking && !marked ? 0.4 : 1;
-    if (marked) markedGlow(ctx, st, el);
-    drawElement(ctx, st, el, selected ? COLORS.selected : COLORS[el.kind], names.get(el.id) ?? "", selected);
+    const selected = st.selected.has(el.id);
+    if (selected) selectionGlow(ctx, st, el);
+    drawElement(ctx, st, el, COLORS[el.kind], names.get(el.id) ?? "", selected);
   }
   ctx.globalAlpha = 1;
   for (const el of st.scene.elements) {
@@ -92,6 +90,18 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   }
   if (st.ghost) glyph(ctx, toScreen(view, st.ghost.center), st.ghost.order, COLORS.rotation);
   ctx.globalAlpha = 1;
+
+  if (st.selectionRect) {
+    const { a, b } = st.selectionRect;
+    ctx.save();
+    ctx.fillStyle = "rgba(245, 158, 11, 0.12)";
+    ctx.strokeStyle = COLORS.selected;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 3]);
+    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.strokeRect(Math.min(a.x, b.x) + 0.5, Math.min(a.y, b.y) + 0.5, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.restore();
+  }
 
   if (st.snapIndicator) {
     const s = toScreen(view, st.snapIndicator);
@@ -136,8 +146,8 @@ function drawElement(
   if (el.kind !== "rotation") for (const p of s) handle(ctx, p, color, selected);
 }
 
-/** A soft amber band under an element marked for the orbifold. */
-function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+/** A soft amber band under a selected element. */
+function selectionGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
   const s = el.points.map((p) => toScreen(st.view, p));
   ctx.save();
   ctx.strokeStyle = "#f59e0b";
