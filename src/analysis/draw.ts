@@ -1,0 +1,265 @@
+/** Rendering of image, symmetry elements and the fitted orbifold onto the canvas. */
+import type { OrbifoldDomain } from "../groups/domain";
+import { COLORS, drawOrbifold, glyph, haloStroke } from "../groups/marks";
+import type { Point } from "../geometry/isometry";
+import type { OverlayResult } from "./deviation";
+import { labels, type RotationOrder, type Scene, type SceneElement } from "./scene";
+import { toScreen, type View } from "../geometry/view";
+
+
+export interface Preview {
+  kind: "mirror" | "glide" | "translation";
+  from: Point;
+  to: Point;
+}
+
+
+
+export type ImageMode = "original" | "reconstruction" | "difference";
+
+export interface DrawState {
+  /** The orbifold placed into the image (fit.ts), or null. */
+  orbifold: OrbifoldDomain | null;
+  /** Drawn elements involved in a contradiction (marked red). */
+  culprits: number[];
+  /** Elements marked with the orbifold tool, and whether that tool is active (others fade). */
+  marked: Set<number>;
+  marking: boolean;
+  /** Element id → the orbifold feature assigned to it (shown as a tag). */
+  tags: Map<number, string>;
+  /** Replaces the plain image in the overlay check. */
+  overlay: { mode: ImageMode; result: OverlayResult } | null;
+  view: View;
+  width: number; // CSS pixels
+  height: number;
+  dpr: number;
+  image: HTMLImageElement | null;
+  scene: Scene;
+  selectedId: number | null;
+  preview: Preview | null;
+  ghost: { center: Point; order: RotationOrder } | null;
+  snapIndicator: Point | null;
+}
+
+const KIND_ORDER = { mirror: 1, glide: 2, translation: 3, rotation: 4 };
+
+export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
+  const { view, width, height, dpr } = st;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#e7e5e4";
+  ctx.fillRect(0, 0, width, height);
+
+  if (st.image) {
+    ctx.save();
+    ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
+    ctx.imageSmoothingQuality = "high";
+    const overlay = st.overlay?.mode === "original" ? null : st.overlay;
+    if (overlay) {
+      // Faded original underneath, so uncovered parts stay recognizable.
+      ctx.globalAlpha = overlay.mode === "difference" ? 0.35 : 0.25;
+      ctx.drawImage(st.image, 0, 0);
+      ctx.globalAlpha = 1;
+      const layer = overlay.mode === "reconstruction" ? overlay.result.reconstruction : overlay.result.difference;
+      ctx.drawImage(layer, 0, 0, layer.width / overlay.result.scale, layer.height / overlay.result.scale);
+    } else {
+      ctx.drawImage(st.image, 0, 0);
+    }
+    ctx.restore();
+  }
+
+  if (st.orbifold) drawOrbifold(ctx, (w) => toScreen(st.view, w), st.orbifold);
+
+  const names = labels(st.scene);
+  for (const el of st.scene.elements) if (st.culprits.includes(el.id)) markContradiction(ctx, st, el);
+  const sorted = [...st.scene.elements].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+  for (const el of sorted) {
+    const selected = el.id === st.selectedId;
+    const marked = st.marked.has(el.id);
+    ctx.globalAlpha = st.marking && !marked ? 0.4 : 1;
+    if (marked) markedGlow(ctx, st, el);
+    drawElement(ctx, st, el, selected ? COLORS.selected : COLORS[el.kind], names.get(el.id) ?? "", selected);
+  }
+  ctx.globalAlpha = 1;
+  for (const el of st.scene.elements) {
+    const tag = st.tags.get(el.id);
+    if (tag) featureTag(ctx, toScreen(view, el.points[0]), tag);
+  }
+
+  ctx.globalAlpha = 0.6;
+  if (st.preview) {
+    const { kind, from, to } = st.preview;
+    drawElement(ctx, st, { id: -1, kind, points: [from, to] }, COLORS[kind], "", false);
+  }
+  if (st.ghost) glyph(ctx, toScreen(view, st.ghost.center), st.ghost.order, COLORS.rotation);
+  ctx.globalAlpha = 1;
+
+  if (st.snapIndicator) {
+    const s = toScreen(view, st.snapIndicator);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 7, 0, 2 * Math.PI);
+    ctx.strokeStyle = "#111";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+}
+
+function drawElement(
+  ctx: CanvasRenderingContext2D,
+  st: DrawState,
+  el: SceneElement,
+  color: string,
+  name: string,
+  selected: boolean,
+): void {
+  const s = el.points.map((p) => toScreen(st.view, p));
+  switch (el.kind) {
+    case "mirror":
+      haloStroke(ctx, () => infiniteLine(ctx, s[0], s[1], st), color, 2.5);
+      label(ctx, name, s[1], color);
+      break;
+    case "glide":
+      haloStroke(ctx, () => infiniteLine(ctx, s[0], s[1], st), color, 2, [10, 6]);
+      arrow(ctx, s[0], s[1], color, 2.5);
+      label(ctx, name, s[1], color);
+      break;
+    case "translation":
+      // A "wonder": an arrow from a point to an equivalent one.
+      arrow(ctx, s[0], s[1], color, 2.5);
+      label(ctx, name, s[1], color);
+      break;
+    case "rotation":
+      glyph(ctx, s[0], el.order ?? 2, color);
+      label(ctx, name, s[0], color);
+      break;
+  }
+  if (el.kind !== "rotation") for (const p of s) handle(ctx, p, color, selected);
+}
+
+/** A soft amber band under an element marked for the orbifold. */
+function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+  const s = el.points.map((p) => toScreen(st.view, p));
+  ctx.save();
+  ctx.strokeStyle = "#f59e0b";
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 14, 0, 2 * Math.PI);
+  else if (el.kind === "translation")
+    for (const q of s.slice(1)) {
+      ctx.moveTo(s[0].x, s[0].y);
+      ctx.lineTo(q.x, q.y);
+    }
+  else infiniteLine(ctx, s[0], s[1], st);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The label of the orbifold feature assigned to an element, in a dark pill below-left of it. */
+function featureTag(ctx: CanvasRenderingContext2D, at: Point, text: string): void {
+  ctx.save();
+  ctx.font = "bold 12px system-ui, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  const x = at.x - 14 - w / 2;
+  const y = at.y + 16;
+  ctx.fillStyle = "#15803d";
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - 9, w, 18, 9);
+  ctx.fill();
+  ctx.fillStyle = "white";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+/** A wide translucent red band under a drawn element, plus an exclamation mark at its label. */
+function markContradiction(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+  const s = el.points.map((p) => toScreen(st.view, p));
+  ctx.save();
+  ctx.strokeStyle = COLORS.contradiction;
+  ctx.globalAlpha = 0.3;
+  ctx.lineWidth = 12;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 16, 0, 2 * Math.PI);
+  else if (el.kind === "translation") for (const q of s.slice(1)) {
+    ctx.moveTo(s[0].x, s[0].y);
+    ctx.lineTo(q.x, q.y);
+  }
+  else infiniteLine(ctx, s[0], s[1], st);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  const at = el.kind === "rotation" ? { x: s[0].x - 16, y: s[0].y + 16 } : { x: s[s.length - 1].x + 14, y: s[s.length - 1].y + 14 };
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, 8, 0, 2 * Math.PI);
+  ctx.fillStyle = COLORS.contradiction;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "white";
+  ctx.stroke();
+  ctx.fillStyle = "white";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("!", at.x, at.y + 0.5);
+  ctx.restore();
+}
+
+// --- primitives (all in screen coordinates) -------------------------------------------
+
+
+function infiniteLine(ctx: CanvasRenderingContext2D, a: Point, b: Point, st: DrawState): void {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return;
+  const reach = 2 * (st.width + st.height);
+  ctx.moveTo(a.x - (dx / len) * reach, a.y - (dy / len) * reach);
+  ctx.lineTo(a.x + (dx / len) * reach, a.y + (dy / len) * reach);
+}
+
+function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, color: string, width: number): void {
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  const head = 11;
+  const wing = (sign: number) => ({
+    x: b.x - head * Math.cos(angle + sign * 0.45),
+    y: b.y - head * Math.sin(angle + sign * 0.45),
+  });
+  haloStroke(
+    ctx,
+    () => {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      const l = wing(1);
+      const r = wing(-1);
+      ctx.moveTo(l.x, l.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(r.x, r.y);
+    },
+    color,
+    width,
+  );
+}
+
+
+function handle(ctx: CanvasRenderingContext2D, p: Point, color: string, selected: boolean): void {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, selected ? 5.5 : 4, 0, 2 * Math.PI);
+  ctx.fillStyle = "white";
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+export function label(ctx: CanvasRenderingContext2D, text: string, p: Point, color: string): void {
+  if (!text) return;
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "white";
+  ctx.strokeText(text, p.x + 10, p.y - 10);
+  ctx.fillStyle = color;
+  ctx.fillText(text, p.x + 10, p.y - 10);
+}

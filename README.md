@@ -84,10 +84,10 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    Zuordnung, erscheint ein roter Hinweis im Bild, und das betroffene Element
    ist rot markiert. »Gruppenwahl aufheben« beginnt die Zuordnung neu.
 
-Eingepasst wird mit einer Ähnlichkeitsabbildung (quadratische und
-hexagonale Gitter), zusätzlich gestreckt entlang der Achsen (rechteckige und
-rautenförmige Gitter) oder affin (schiefe Gitter), also immer so, dass die
-Gruppe erhalten bleibt.
+Eingepasst wird mit einer Ähnlichkeitsabbildung (Gruppen mit Drehungen um
+120°, 90° oder 60°), zusätzlich gestreckt entlang zweier senkrechter Achsen
+(\*\*, xx, \*x, \*2222, 22\*, 22x, 2\*22) oder affin (o, 2222), also immer
+so, dass die Gruppe erhalten bleibt.
 
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
@@ -137,7 +137,7 @@ Kachel des Musters mit der Malerei, die jeder Bildbetrachter zeigt und die
 sich als Hintergrund aneinanderreihen lässt. Die genaue Symmetriegruppe steckt
 zusätzlich als Text in der Datei. Geht der verloren, etwa nach dem Bearbeiten
 in einem Bildprogramm, liest tiler die Gruppe aus dem Dateinamen (nicht bei
-schiefen Gittern). »Mosaik öffnen …« oder Hineinziehen lädt es wieder. Jede
+o und 2222, deren Kachel schief ist). »Mosaik öffnen …« oder Hineinziehen lädt es wieder. Jede
 Änderung am Mosaik, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig
 machen.
 
@@ -164,8 +164,8 @@ Ausschnitt als PNG.
 
 ### Symmetriegruppen und Conway-Notation
 
-Ein periodisches Muster hat Verschiebungen in zwei Richtungen als Symmetrie
-(ein **Gitter**), dazu je nach Muster **Drehungen** um 180°, 120°, 90° oder
+Ein periodisches Muster hat Verschiebungen in zwei Richtungen als Symmetrie,
+dazu je nach Muster **Drehungen** um 180°, 120°, 90° oder
 60°, **Spiegelungen** und **Gleitspiegelungen** (spiegeln und dabei
 verschieben). Die Gesamtheit dieser Symmetrien ist die Symmetriegruppe. Es gibt
 genau 17 Möglichkeiten.
@@ -221,8 +221,8 @@ Für die anderen gibt es im Raum keine unverzerrte Form, beim Torus etwa wäre
 außen zu wenig und innen zu viel Fläche. tiler zeigt sie trotzdem und nennt
 den Dehnungsbereich der Textur.
 
-**Torus:** Bei der Gruppe o (nur Verschiebungen) ist der Orbifold eine
-Gitterzelle, deren gegenüberliegende Seiten verklebt sind – ein Torus, wie
+**Torus:** Bei der Gruppe o (nur Verschiebungen) ist der Orbifold ein
+Parallelogramm, dessen gegenüberliegende Seiten verklebt sind – ein Torus, wie
 eine Spielwelt, in der man rechts hinaus- und links wieder hineinläuft.
 
 **Freiheitsgrade:** Stetig verschieben lässt sich die Textur nur, wo eine
@@ -232,58 +232,56 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
 
 ### Wie tiler rechnet
 
-- **Isometrien** sind affine Abbildungen p ↦ M·p + t (`src/isometry.ts`).
-- **Gruppe aus Erzeugern** (`src/group.ts`): Breitensuche über Wörter in den
-  Erzeugern und ihren Inversen. Doppelte Elemente erkennt ein räumlicher Hash,
-  und die Suche endet in einem Radius um den Startpunkt.
-- **Einpassen** (`src/fit.ts`): Jede Gruppe hat eine Vorlage, ihren Orbifold
-  in einer Standardlage, mit zuordenbaren Merkmalen: Ecken (Drehzentren),
-  Spiegelkanten, und je Paar verklebter Kanten die Gleitspiegelung (Achse und
-  Gleitvektor) bzw. die Verschiebung, die es verklebt. Welche Gruppen zu den
-  markierten Elementen passen, entscheidet nur deren Art (Drehordnung,
-  Spiegel, Gleitachse, Verschiebung), nie die Lage. Die Abbildung von der
-  Vorlage ins Bild ist eine Ausgleichsrechnung über die Zuordnung: Punkte auf
-  Punkte, Geraden auf Geraden, Vektoren auf Vektoren. Ob sie festliegt, zeigt
-  der Rang der Jacobi-Matrix; Verschiebungen, die die Gruppe nicht ändern
+- **Isometrien** sind affine Abbildungen p ↦ M·p + t (`src/geometry/isometry.ts`).
+- **Der Orbifold-Patch ist der Zustand** (`src/groups/patch.ts`): ein
+  Vieleck, dessen Kanten Spiegel sind oder paarweise verklebt (durch Drehung,
+  Verschiebung oder Gleitspiegelung). Nach dem Polygonsatz von Poincaré
+  erzeugen diese Verklebungen die Gruppe; `check` prüft das (Partner, Längen,
+  Winkelsummen der Eckenzyklen, Conway-Symbol, Euler-Charakteristik). Ein
+  Gitter braucht es dafür nicht:
+  - **Kopien** entstehen durch Fluten: von der Kopie unter einem Punkt aus
+    über die Kanten in die Nachbarkopien, so weit ein Ausschnitt reicht.
+  - **Symmetrieelemente** in einem Ausschnitt sind die Bilder der Ecken
+    (Drehzentren), Spiegelkanten und Gleitachsen des Patches unter den Kopien.
+  - **Verschiebungen** werden nur abgeleitet, wo man sie braucht: Torus,
+    nahtlose Kachel, Tetraeder und Maßstab der Prüfung.
+  - **Normalform:** Schwerpunkt im Ursprung, Beginn an einer Ecke höchster
+    Ordnung. Wo der Orbifold im Foto lag, gehört nicht zum Mosaik.
+- **Die 17 Gruppen** (`src/groups/table.ts`): je Name, Standard-Patch und
+  ausdrücklich die Symmetrieelemente (Drehzentren an Ecken, Spiegelkanten,
+  Gleitachsen, Verschiebungen), dazu die erlaubte Verformung. Tests prüfen,
+  dass die Angaben zum Patch passen. Conway-Notation und Preisprobe stehen in
+  `src/groups/notation.ts`.
+- **Einpassen** (`src/analysis/fit.ts`): Die Vorlage einer Gruppe ist ihr Patch aus der
+  Tabelle, mit zuordenbaren Merkmalen: Ecken (Drehzentren), Spiegelkanten, und
+  je Paar verklebter Kanten die Gleitspiegelung (Achse und Gleitvektor) bzw.
+  die Verschiebung, die es verklebt. Welche Gruppen zu den markierten
+  Elementen passen, entscheidet nur deren Art (Drehordnung, Spiegel,
+  Gleitachse, Verschiebung), nie die Lage. Die Abbildung von der Vorlage ins
+  Bild ist eine Ausgleichsrechnung über die Zuordnung: Punkte auf Punkte,
+  Geraden auf Geraden, Vektoren auf Vektoren. Ob sie festliegt, zeigt der
+  Rang der Jacobi-Matrix; Verschiebungen, die die Gruppe nicht ändern
   (o, \*\*, xx, \*x), werden festgehalten. Müsste ein Element um mehr als
-  10 % der Orbifoldgröße wandern, ist es ein Widerspruch.
-- **Voronoi-Bereich** (`src/construction.ts`): Halbebenen-Schnitt mit den
-  Mittelsenkrechten zu den Kopien von p. Die Kopie unter einem Punkt ist die
-  mit dem nächsten Bahnpunkt.
-- **Inventur** (`src/inventory.ts`, für Generierung und Tests):
-  - Drehzentren werden per Union-Find in Klassen zusammengefasst. Gehen
-    Spiegel durch ein Zentrum, ist es eine Spiegelecke, sonst eine Kegelspitze.
-  - Spiegel ergeben einen Rand, wenn sie sich schneiden, sonst einen pro Klasse
-    paralleler Spiegel.
-  - Ein x gibt es, wenn eine Gleitspiegelung die spiegelfreie Kammer von p auf
-    sich abbildet. Wie viele, folgt aus der Preisprobe.
-- **Kanonischer Bereich** (`src/canonical.ts`): eine Konstruktion für alle 17
-  Gruppen.
-  - Mit Spiegeln: eine Spiegelkammer, bei einer Kegelspitze darin ein 1/n-Keil,
-    bei parallelen Spiegeln eine Periode des Streifens.
-  - Ohne Spiegel: die Voronoi-Zelle eines Zentrums höchster Ordnung unter
-    seiner eigenen Bahn, in n Keile geschnitten. Bei 442 ergibt das das
-    Viereck 4-2-4-2.
-  - Partnerkanten werden unter den Gruppenelementen gesucht.
-- **Körper** (`src/bodies.ts`): Rollen und Falten des kanonischen Bereichs.
-  Für \*x, xx und 22x werden Standardformen über einem Rechteck verwendet, das
-  so aus dem Muster geschnitten ist, dass seine Kanten passend verklebt sind.
-- **Die 17 Gruppen** (`src/groups.ts`) sind als Gittertyp plus
-  Nebenklassenvertreter abgelegt. Für die Generierung werden die Kopien als
-  Gitterverschiebung ∘ Nebenklasse aufgezählt (`src/tiling.ts`).
-- **Prüfung am Bild** (`src/overlay.ts`): Kopien von D in einer Canvas
-  zusammensetzen und die mittlere Farbdifferenz zum Original bilden. Als
-  Maßstab dient das gegen sich selbst verschobene Bild.
-- **Malen** (`src/orbifold3d.ts`): Ein Strahl vom Mauszeiger trifft den
+  10 % der Orbifoldgröße wandern, ist es ein Widerspruch. Ergebnis ist der
+  Patch, ins Bild abgebildet.
+- **Körper** (`src/space/bodies.ts`): Rollen und Falten des Patches. Für \*x, xx und
+  22x werden Standardformen über einem Rechteck verwendet, das so aus dem
+  Muster geschnitten ist, dass seine Kanten passend verklebt sind.
+- **Prüfung am Bild** (`src/analysis/deviation.ts`): den Inhalt des Patches in seine
+  Kopien legen (geflutet, bis sechs Perioden um den Patch) und die mittlere
+  Farbdifferenz zum Original bilden. Als Maßstab dient das gegen sich selbst
+  verschobene Bild.
+- **Malen** (`src/space/orbifold3d.ts`): Ein Strahl vom Mauszeiger trifft den
   Körper, und über die Texturkoordinate kommt man zurück zum Punkt im Muster.
   Striche werden in Musterkoordinaten gespeichert und unter allen
   Gruppenelementen gezeichnet.
 
 Getestet wird u. a. für alle 17 Gruppen, dass der Orbifold aus der
 Zuordnung wiedergefunden wird, auch auf dem Beispielblatt mit Klickrauschen, dass die
-Fundamentalbereiche die Ebene genau einmal pflastern, dass die Körper unverzerrt
-sind (bzw. verklebte Kanten im Raum aufeinanderliegen) und dass die Form des
-Orbifolds nicht von p abhängt.
+Kopien eines Patches die Ebene lückenlos und ohne Überlappung pflastern, dass
+die Tabelle mit ihren Patches übereinstimmt, dass die Körper unverzerrt sind
+(bzw. verklebte Kanten im Raum aufeinanderliegen) und dass das Mosaik nicht
+davon abhängt, wo der Orbifold im Foto lag.
 
 ## Entwicklung
 
@@ -301,20 +299,22 @@ npm run beispiele # Beispielblatt der 17 Gruppen und Testdaten neu zeichnen
 
 Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 
+Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
+`groups` → `analysis`, `mosaic`, `generate` → `space` → `ui`. Bis
+einschließlich `groups` und die Logik in `analysis` und `mosaic` ist alles
+ohne DOM; die Tests liegen in denselben Ordnern.
+
 | Datei | Inhalt |
 |---|---|
-| `src/isometry.ts`, `src/group.ts` | Isometrien, Gruppenerzeugung |
-| `src/construction.ts` | Bahn, Voronoi-Bereich, Warnungen |
-| `src/inventory.ts`, `src/orbifold.ts` | Conway-Notation, Preisprobe |
-| `src/canonical.ts` | kanonischer Bereich (Orbifold) mit Verklebungen |
-| `src/fit.ts` | Einpassen: Vorlagen, Eingrenzen der Gruppen, Ausgleichsrechnung |
-| `src/overlay.ts` | Prüfung am Bild |
-| `src/groups.ts`, `src/tiling.ts` | die 17 Gruppen, Pflasterung |
-| `src/scene.ts`, `src/view.ts`, `src/draw.ts`, `src/main.ts` | Analyse: Elemente, Ansicht, Zeichnen, Bedienung |
-| `src/mosaic.ts`, `src/mosaicio.ts` | das Mosaik: Zustand, Verlauf, Dateiformat, Speichern |
-| `src/bodies.ts`, `src/cell.ts`, `src/orbifold3d.ts`, `src/orbsource.ts` | Orbifold-Modus: Körper, Texturen, 3D-Ansicht, Malen |
-| `src/generate.ts` | Generierung (reine Ausgabe) und Export |
-| `src/menu.ts`, `src/toollist.ts`, `src/layout.css` | Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
+| `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
+| `src/groups/patch.ts` | der Orbifold-Patch: Prüfung, Fluten, Symmetrieelemente, Verschiebungen, Normalform |
+| `src/groups/table.ts`, `src/groups/notation.ts` | die 17 Gruppen; Conway-Notation, Preisprobe |
+| `src/groups/domain.ts`, `src/groups/marks.ts` | der Patch als Zeichnung: Kantenpaare, Klassen der Ecken, Farben, Markierungen |
+| `src/analysis/` | vom Foto zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
+| `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`) |
+| `src/generate/generate.ts` | Generierung (reine Ausgabe) und Export |
+| `src/space/` | Orbifold-Modus: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
+| `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `mosaic-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
 | `docs/tutorial.md` | Tutorial: Analyse von pg und pgg Schritt für Schritt |
 | `tests/` | Tests (Vitest) |

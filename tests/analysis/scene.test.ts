@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { addElement, emptyScene, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
+
+/** Three mirrors of a *442 cell whose corner is at (37, 23). */
+function sampleScene(): Scene {
+  const scene = emptyScene();
+  addElement(scene, { kind: "mirror", points: [{ x: 37, y: 23 }, { x: 82, y: 23 }] });
+  addElement(scene, { kind: "mirror", points: [{ x: 82, y: 23 }, { x: 82, y: 68 }] });
+  addElement(scene, { kind: "mirror", points: [{ x: 37, y: 23 }, { x: 82, y: 68 }] });
+  return scene;
+}
+
+describe("scene", () => {
+  it("names elements per kind", () => {
+    const scene = sampleScene();
+    addElement(scene, { kind: "rotation", points: [{ x: 82, y: 68 }], order: 4 });
+    addElement(scene, { kind: "translation", points: [{ x: 0, y: 0 }, { x: 90, y: 0 }] });
+    expect([...labels(scene).values()]).toEqual(["m₁", "m₂", "m₃", "r₁", "v₁"]);
+  });
+
+  it("drops elements of unknown kinds (a lattice from older versions) with their marks", () => {
+    const old = {
+      elements: [
+        { id: 1, kind: "lattice", points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] },
+        { id: 2, kind: "mirror", points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] },
+      ],
+      nextId: 3,
+      orbifold: [1, 2],
+      assign: { 1: "a", 2: "b" },
+    } as unknown as Scene;
+    const s = withoutUnknown(old);
+    expect(s.elements.map((e) => e.id)).toEqual([2]);
+    expect(s.orbifold).toEqual([2]);
+    expect(s.assign).toEqual({ 2: "b" });
+  });
+
+  it("snaps to element points", () => {
+    const scene = sampleScene();
+    expect(snap(scene, { x: 84, y: 66 }, 6)).toEqual({ x: 82, y: 68 });
+    expect(snap(scene, { x: 60, y: 90 }, 6)).toBeNull();
+    const free = emptyScene();
+    addElement(free, { kind: "rotation", points: [{ x: 5, y: 5 }], order: 2 });
+    expect(snap(free, { x: 6, y: 4 }, 3)).toEqual({ x: 5, y: 5 });
+    expect(snap(free, { x: 6, y: 4 }, 3, { id: 1, index: 0 })).toBeNull();
+  });
+
+  it("hits handles first, then infinite axes", () => {
+    const scene = sampleScene();
+    const h = hitHandle(scene, { x: 83, y: 24 }, 3)!; // m₁ and m₂ share the corner (82, 23)
+    expect(scene.elements.find((e) => e.id === h.id)!.points[h.index]).toEqual({ x: 82, y: 23 });
+    // Far along m₂ (x = 82), away from all handles.
+    expect(hitElement(scene, { x: 83, y: 400 }, 3)).toBe(2);
+    expect(hitElement(scene, { x: 300, y: 400 }, 3)).toBeNull();
+  });
+});

@@ -3,19 +3,20 @@
  * (public/beispiele/ornamentgruppen.svg) and the test fixture that goes with it
  * (tests/fixtures/ornamentgruppen.json).
  *
- * Each pattern is the group's template (the realization the orbifold fit uses)
- * under a similarity M: an asymmetric motif in the template's orbifold, copied
- * by every group element. Because M is known, the fixture holds exactly where
+ * Each pattern is the group's standard patch (src/groups/table.ts, the
+ * template the orbifold fit uses) under a similarity M: an asymmetric motif in
+ * the patch, copied across its edges over the square. Because M is known, the fixture holds exactly where
  * a user would draw the orbifold's features – with a little clicking noise.
  *
  *   npm run beispiele
  */
 import { writeFileSync } from "node:fs";
-import { applyA, templateOf, type Affine } from "../src/fit";
-import { GROUPS } from "../src/groups";
-import type { Isometry, Point } from "../src/isometry";
-import type { SceneElement } from "../src/scene";
-import { buildTiling, polygonCentroid, visibleCopies } from "../src/tiling";
+import { applyA, templateOf, type Affine } from "../src/analysis/fit";
+import { centroid as polygonCentroid } from "../src/geometry/polygon";
+import { copies as copiesOf, translations } from "../src/groups/patch";
+import { GROUPS } from "../src/groups/table";
+import type { Isometry, Point } from "../src/geometry/isometry";
+import type { SceneElement } from "../src/analysis/scene";
 
 const ORDER = ["p1", "p2", "pm", "pg", "cm", "pmm", "pmg", "pgg", "cmm", "p4", "p4m", "p4g", "p3", "p3m1", "p31m", "p6", "p6m"];
 const COLS = 5;
@@ -90,16 +91,15 @@ const fixture: Record<string, unknown> = {};
 ORDER.forEach((iuc, k) => {
   const group = GROUPS.find((g) => g.iuc === iuc)!;
   const t = templateOf(group.conway)!;
-  const tiling = buildTiling(t.realization, { x: 0.1234, y: 0.2345 }, "orbifold")!;
   const col = k % COLS;
   const row = Math.floor(k / COLS);
   const x0 = GAP + col * (SIDE + GAP);
   const y0 = GAP + row * (SIDE + LABEL + GAP) + LABEL;
   // M: template → sheet, the orbifold's centroid in the middle of the square.
-  const P = t.domain.polygon;
+  const P = t.patch.polygon;
   const c = polygonCentroid(P);
   // Cells grow with the number of copies per cell (1 … 12), so that motifs stay readable.
-  const { t1, t2 } = tiling.translations;
+  const { t1, t2 } = translations(t.patch);
   const cellArea = Math.abs(t1.x * t2.y - t1.y * t2.x);
   const copiesPerCell = Math.round(cellArea / area(P));
   const SCALE = Math.sqrt((1600 * copiesPerCell ** 0.4) / cellArea);
@@ -121,7 +121,7 @@ ORDER.forEach((iuc, k) => {
   const inv = (q: Point) => ({ x: (q.x - M.tx) / SCALE, y: (q.y - M.ty) / SCALE });
   const lo = inv({ x: x0, y: y0 });
   const hi = inv({ x: x0 + SIDE, y: y0 + SIDE });
-  const copies = visibleCopies(tiling, { x0: lo.x, y0: lo.y, x1: hi.x, y1: hi.y })!;
+  const copies = copiesOf(t.patch, { x0: lo.x, y0: lo.y, x1: hi.x, y1: hi.y })!;
   body.push(
     `<text x="${x0 + SIDE / 2}" y="${y0 - 9}" text-anchor="middle" font-family="Georgia, serif" font-size="15" fill="#292524">` +
       `<tspan font-style="italic">${iuc}</tspan><tspan font-size="12" fill="#78716c">  ${group.conway}</tspan></text>`,
