@@ -29,7 +29,7 @@
  * the pattern keeps its orientation when seen from outside.
  */
 import type { OrbifoldDomain } from "./canonical";
-import type { Line } from "./inventory";
+import type { Line } from "./groups/patch";
 import type { Point } from "./isometry";
 
 export type BodyKind = "flat" | "cylinder" | "cone" | "pillow" | "tetrahedron" | "moebius" | "klein" | "crosscap";
