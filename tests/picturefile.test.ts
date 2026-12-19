@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GROUPS } from "../src/groups";
+import { translations } from "../src/groups/patch";
+import { GROUPS } from "../src/groups/table";
 import {
   baseName,
   parsePictureFileName,
@@ -53,9 +54,9 @@ describe("file names <name>.<symbol>.tiling.png", () => {
 describe("rectangular period", () => {
   it("exists for all table groups with the default lattice except the oblique ones", () => {
     for (const g of GROUPS) {
-      const { a1, a2 } = tableGroup(g.conway).realization;
-      const p = rectangularPeriod(a1, a2);
-      if (g.lattice === "oblique") expect(p).toBeNull();
+      const { t1, t2 } = translations(tableGroup(g.conway).patch);
+      const p = rectangularPeriod(t1, t2);
+      if (g.family === "affine") expect(p).toBeNull();
       else expect(p).not.toBeNull();
     }
   });
@@ -73,8 +74,7 @@ describe("picture metadata", () => {
     const meta = readPictureMeta(JSON.stringify(pictureMeta(g, { x: 1, y: 2, w: 3, h: 4 }, true)));
     expect(meta.rect).toEqual({ x: 1, y: 2, w: 3, h: 4 });
     expect(meta.seamless).toBe(true);
-    expect(meta.group.symbol).toBe("*632");
-    expect(meta.group.realization.cosets.length).toBe(g.realization.cosets.length);
+    expect(meta.group.patch).toEqual(g.patch);
   });
 
   it("reports broken data", () => {

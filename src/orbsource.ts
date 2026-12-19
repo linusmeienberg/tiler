@@ -4,12 +4,13 @@
  * hand to the generation as a motif).
  */
 import type { GroupLines } from "./bodies";
-import { canonicalDomain, type OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain } from "./canonical";
 import { cellSize, renderCell } from "./cell";
-import { construct } from "./construction";
-import { inventory } from "./inventory";
+import { domainOf } from "./fit";
+import { boundingBox, grow, norm } from "./geometry/polygon";
+import { copies, elementsIn, sizeOf, translations, type Patch } from "./groups/patch";
 import type { Isometry, Point } from "./isometry";
-import { rectangularPeriod, type Mosaic, type MosaicContent, type MosaicGroup, type Rect } from "./mosaic";
+import { labelOf, rectangularPeriod, type Mosaic, type MosaicContent, type MosaicGroup, type Rect } from "./mosaic";
 import type { PatternSource } from "./orbifold3d";
 
 /** Pictures in the browser are canvases. */
@@ -22,36 +23,35 @@ export const MAX_PICTURE_SIDE = 2048;
 /** What follows from a group alone (cached per group object). */
 interface GroupData {
   group: MosaicGroup;
+  /** Copies g(patch) a few cells around the patch: enough for every cell, tile and texture drawn. */
   elements: Isometry[];
-  orbifold: OrbifoldDomain | null;
+  orbifold: OrbifoldDomain;
   domain: Point[];
   lines: GroupLines;
+  /** The group's translations, derived from the patch (torus, tile). */
   t1: Point;
   t2: Point;
   symbol: string;
 }
 let groupCache: GroupData | null = null;
 
-function groupData(g: MosaicGroup): GroupData | null {
+function groupData(g: MosaicGroup): GroupData {
   if (groupCache?.group === g) return groupCache;
-  const { a1, a2 } = g.realization;
-  const cell = Math.hypot(a1.x, a1.y) + Math.hypot(a2.x, a2.y);
-  const c = construct(g.realization.generators, g.base, { radius: 6 * cell });
-  const inv = inventory(c, g.base);
-  if (!c.translations || !inv) return null;
-  // A fixed orbifold (placed into the photo) is shown as it is; otherwise the canonical one.
-  const r = g.domain ? { domain: g.domain } : canonicalDomain(c, inv, g.base, g.reference);
-  const orbifold = "error" in r ? null : r.domain;
-  const { t1, t2 } = c.translations;
+  const p = g.patch;
+  const { t1, t2 } = translations(p);
+  const cell = norm(t1) + norm(t2);
+  const around = (k: number) => grow(boundingBox(p.polygon), k * cell);
+  const lines = elementsIn(p, around(3));
   groupCache = {
     group: g,
-    elements: c.elements.map((e) => e.g),
-    orbifold,
-    domain: orbifold?.polygon ?? c.domain,
-    lines: { mirrors: inv.mirrors, glides: inv.glides, centers: inv.centers, t1, t2, reference: g.reference },
+    elements: copies(p, around(6), 100_000) ?? [],
+    orbifold: domainOf(p),
+    domain: p.polygon,
+    // The patch is in normal form: its centre, the origin, decides where bodies are cut.
+    lines: { mirrors: lines.mirrors, glides: lines.glides, centers: lines.centers, t1, t2, reference: { x: 0, y: 0 } },
     t1,
     t2,
-    symbol: inv.symbol,
+    symbol: p.conway,
   };
   return groupCache;
 }
@@ -63,19 +63,18 @@ export function sourceFor(m: AppMosaic): PatternSource | null {
   if (!m.group) return null;
   if (sourceCache?.group === m.group && sourceCache.content === m.content) return sourceCache.source;
   const d = groupData(m.group);
-  if (!d) return null;
   const content = m.content;
   const paint = content ? (ctx: CanvasRenderingContext2D) => paintContent(ctx, content) : () => {};
   const source: PatternSource = {
     // Changes with group or content; the strokes are handled by the 3D view.
     key: `${keyOf(m.group)}:${keyOf(content)}`,
-    label: m.group.label,
+    label: labelOf(m.group),
     symbol: d.symbol,
     t1: d.t1,
     t2: d.t2,
     orbifold: d.orbifold,
     lines: d.lines,
-    base: m.group.base,
+    base: { x: 0, y: 0 },
     groupKey: keyOf(m.group),
     copies: () => d.elements,
     render: (a, b, { origin, marks, strokes, size }) =>
@@ -101,17 +100,16 @@ function paintContent(ctx: CanvasRenderingContext2D, c: MosaicContent<Picture>):
 }
 
 /**
- * The region whose content the mosaic stores for a group: D and a whole lattice
- * cell around p (so that any copy of D and any domain around p finds content).
+ * The region whose content the mosaic stores for a patch: the patch and a small
+ * margin (copies are clipped to the patch, grown a little against seams).
  */
-export function contentRect(g: MosaicGroup): Rect | null {
-  const d = groupData(g);
-  if (!d) return null;
-  const reach = Math.hypot(d.t1.x, d.t1.y) + Math.hypot(d.t2.x, d.t2.y);
-  const pts = [...d.domain, { x: g.base.x - reach, y: g.base.y - reach }, { x: g.base.x + reach, y: g.base.y + reach }];
-  const xs = pts.map((v) => v.x);
-  const ys = pts.map((v) => v.y);
-  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+export function contentRectOf(p: Patch): Rect {
+  const b = grow(boundingBox(p.polygon), 0.02 * sizeOf(p) + 2);
+  return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 };
+}
+
+export function contentRect(g: MosaicGroup): Rect {
+  return contentRectOf(g.patch);
 }
 
 /** Draw `paint` (pattern coordinates) into a picture of `rect` at `density` pixels per unit: content for the mosaic. */
@@ -158,7 +156,7 @@ function keyOf(o: object | null): string {
  */
 /** The mosaic's orbifold, the one the panel, the 3D view and the generation all show. */
 export function orbifoldOf(m: AppMosaic): OrbifoldDomain | null {
-  return (m.group && groupData(m.group)?.orbifold) ?? null;
+  return m.group ? groupData(m.group).orbifold : null;
 }
 
 export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanvasElement | null {
@@ -212,7 +210,8 @@ export function tileOf(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect; s
   const g = m.group;
   const region = g && contentRect(g);
   if (!source || !g || !region) return null;
-  const period = rectangularPeriod(g.realization.a1, g.realization.a2);
+  const { t1, t2 } = groupData(g);
+  const period = rectangularPeriod(t1, t2);
   // A tile starts at the lattice origin: then the file name alone says where it lies (fallback when the data is lost).
   const rect = period ? { x: 0, y: 0, w: period.w, h: period.h } : region;
   const density = m.content ? m.content.image.width / m.content.rect.w : 0;

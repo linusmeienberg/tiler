@@ -8,7 +8,8 @@
  * group and tile are derived from the file name and the picture's size.
  * Older ".tiler.json" files still open.
  */
-import { findGroup, DEFAULT_PARAMS } from "./groups";
+import { normalized, transformed, translations } from "./groups/patch";
+import { groupOf } from "./groups/table";
 import {
   baseName,
   fromFile,
@@ -67,7 +68,7 @@ export async function saveMosaicFile(m: AppMosaic): Promise<void> {
   const png = await mosaicPng(m);
   if (!png || !m.group) throw new Error("Das Mosaik ist leer.");
   const blob = new Blob([png as BlobPart], { type: "image/png" });
-  const suggested = pictureFileName(currentName, m.group.symbol);
+  const suggested = pictureFileName(currentName, m.group.patch.conway);
   const picker = (window as unknown as { showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
   if (picker) {
     try {
@@ -132,11 +133,17 @@ function fromFileName(fileName: string, picture: Picture): { group: MosaicGroup;
   if (!parsed) {
     throw new Error("Das Bild enthält keine tiler-Daten, und der Dateiname nennt keine Symmetriegruppe (erwartet: »name.symbol.tiling.png«, z. B. »fliesen.★442.tiling.png«).");
   }
-  const { lattice } = findGroup(parsed.symbol);
   const aspect = picture.height / picture.width;
-  const params = lattice === "rect" || lattice === "centered" ? { ...DEFAULT_PARAMS, ratio: aspect } : DEFAULT_PARAMS;
-  const group = tableGroup(parsed.symbol, params);
-  const period = rectangularPeriod(group.realization.a1, group.realization.a2);
+  let group = tableGroup(parsed.symbol);
+  // Groups that may be stretched along their axes take the picture's aspect ratio.
+  const standard = translations(group.patch);
+  const first = rectangularPeriod(standard.t1, standard.t2);
+  if (groupOf(parsed.symbol).family === "stretch" && first) {
+    const k = (aspect * first.w) / first.h;
+    group = { ...group, patch: normalized(transformed(group.patch, { a: 1, b: 0, c: 0, d: k, tx: 0, ty: 0 })) };
+  }
+  const { t1, t2 } = translations(group.patch);
+  const period = rectangularPeriod(t1, t2);
   if (!period || Math.abs(period.h / period.w - aspect) > 0.03 * aspect) {
     throw new Error(`Das Bild enthält keine tiler-Daten, und sein Seitenverhältnis passt nicht zu einer Kachel der Gruppe ${parsed.symbol}.`);
   }

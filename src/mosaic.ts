@@ -11,10 +11,11 @@
  * states, not copied. This module has no DOM dependency; turning pictures into
  * data URLs and back is left to the caller (see mosaicio.ts).
  */
-import type { OrbifoldDomain } from "./canonical";
 import type { Stroke } from "./cell";
-import { DEFAULT_PARAMS, findGroup, GROUPS, realize, type LatticeParams, type Realization } from "./groups";
-import { translation, type Isometry, type Point } from "./isometry";
+import { centroid } from "./geometry/polygon";
+import { check, normalized, type Patch, type PatchEdge } from "./groups/patch";
+import { GROUPS, groupOf } from "./groups/table";
+import type { Point } from "./isometry";
 
 export interface Rect {
   x: number;
@@ -23,20 +24,16 @@ export interface Rect {
   h: number;
 }
 
+/**
+ * The symmetry group, given by its orbifold patch alone: the patch determines
+ * the group, its fundamental domain and how copies of it cover the plane
+ * (groups/patch.ts). The patch is in normal form – centroid at the origin – so
+ * where it was found (e.g. its place in a photo) is not part of the state.
+ */
 export interface MosaicGroup {
-  label: string; // "*442 (p4m)"
-  symbol: string; // "*442"
-  realization: Realization;
-  /** For groups from the table: the entry and its lattice. */
-  table?: { group: string; params: LatticeParams };
-  /** Selects which copy of the orbifold is shown (internal; no longer a user-facing start point). */
-  base: Point;
-  /** Decides the choices the group leaves open (see canonical.ts). */
-  reference: Point;
+  patch: Patch;
   /** Where the group came from. */
   origin: "table" | "analyse" | "generate" | "file";
-  /** A fixed orbifold (e.g. the one placed into the photo); otherwise the canonical one is built. */
-  domain?: OrbifoldDomain;
 }
 
 /** A picture in pattern coordinates: its pixels cover `rect`. */
@@ -53,60 +50,29 @@ export interface Mosaic<Img = unknown> {
 
 export const EMPTY_MOSAIC: Mosaic = { group: null, content: null, strokes: [] };
 
-/** A group from the table of the 17, with the given (default) lattice. */
-export function tableGroup(conway: string, params: LatticeParams = DEFAULT_PARAMS): MosaicGroup {
-  const group = findGroup(conway);
-  const r = realize(group, params);
-  const f = { x: 0.2137, y: 0.1312 }; // generic, in lattice coordinates
-  return {
-    label: `${group.conway} (${group.iuc})`,
-    symbol: group.conway,
-    realization: r,
-    table: { group: group.conway, params: { ...params } },
-    base: { x: f.x * r.a1.x + f.y * r.a2.x, y: f.x * r.a1.y + f.y * r.a2.y },
-    reference: { x: 0, y: 0 },
-    origin: "table",
-  };
+/** "*442 (p4m)" */
+export function labelOf(g: MosaicGroup): string {
+  return `${g.patch.conway} (${groupOf(g.patch.conway).iuc})`;
+}
+
+/** A group from the table of the 17: its standard patch. */
+export function tableGroup(conway: string): MosaicGroup {
+  return { patch: normalized(groupOf(conway).patch), origin: "table" };
 }
 
 // --- operations ---------------------------------------------------------------------
 
 /**
- * The same group moved by s (x ↦ x + s): elements conjugated, points moved.
- * Patch and tiling are unchanged up to this translation, so where a group was
- * found (e.g. its place in the photo) is not part of the state.
+ * A mosaic from a patch placed somewhere (e.g. fitted into a photo) and the
+ * content around it: both moved so that the patch is in normal form.
  */
-export function movedGroup(g: MosaicGroup, s: Point): MosaicGroup {
-  const { a1, a2 } = g.realization;
-  const det = a1.x * a2.y - a1.y * a2.x;
-  const cosets = g.realization.cosets.map((h) => {
-    // x ↦ h(x − s) + s, its translation reduced into the unit cell again.
-    const tx = h.tx + s.x - (h.a * s.x + h.b * s.y);
-    const ty = h.ty + s.y - (h.c * s.x + h.d * s.y);
-    const u = (tx * a2.y - ty * a2.x) / det;
-    const v = (a1.x * ty - a1.y * tx) / det;
-    const fu = u - Math.floor(u + 1e-7);
-    const fv = v - Math.floor(v + 1e-7);
-    return { ...h, tx: fu * a1.x + fv * a2.x, ty: fu * a1.y + fv * a2.y };
-  });
-  const move = (p: Point): Point => ({ x: p.x + s.x, y: p.y + s.y });
-  const { table: _table, domain, ...rest } = g;
-  return {
-    ...rest,
-    realization: realizationFromCosets(a1, a2, cosets),
-    base: move(g.base),
-    reference: move(g.reference),
-    ...(domain
-      ? { domain: { ...domain, polygon: domain.polygon.map(move), singular: domain.singular.map((z) => ({ ...z, point: move(z.point) })) } }
-      : {}),
-  };
+export function placedMosaic<Img>(patch: Patch, origin: MosaicGroup["origin"], content: MosaicContent<Img> | null): Mosaic<Img> {
+  const c = centroid(patch.polygon);
+  return withGroup(
+    { patch: normalized(patch), origin },
+    content && { ...content, rect: { ...content.rect, x: content.rect.x - c.x, y: content.rect.y - c.y } },
+  );
 }
-
-/** Content moved by s, like movedGroup. */
-export function movedContent<Img>(c: MosaicContent<Img>, s: Point): MosaicContent<Img> {
-  return { ...c, rect: { ...c.rect, x: c.rect.x + s.x, y: c.rect.y + s.y } };
-}
-
 
 /** A new group: the old content and painting no longer fit; optionally with new content. */
 export function withGroup<Img>(group: MosaicGroup | null, content: MosaicContent<Img> | null = null): Mosaic<Img> {
@@ -197,7 +163,8 @@ export class History<T> {
 // --- file format --------------------------------------------------------------------
 
 export const FILE_FORMAT = "tiler-mosaic";
-export const FILE_VERSION = 1;
+/** 2: the group as its orbifold patch (1 stored a lattice and coset representatives). */
+export const FILE_VERSION = 2;
 
 export interface MosaicFile {
   format: typeof FILE_FORMAT;
@@ -209,50 +176,39 @@ export interface MosaicFile {
 
 /** A group as stored in files. */
 export interface GroupData {
-  label: string;
-  symbol: string;
-  a1: Point;
-  a2: Point;
-  /** One element per coset of the lattice, identity first. */
-  cosets: Isometry[];
-  table?: { group: string; params: LatticeParams };
-  base: Point;
-  reference: Point;
+  patch: Patch;
   origin?: MosaicGroup["origin"];
-  domain?: OrbifoldDomain;
 }
 
 export function groupToData(g: MosaicGroup): GroupData {
-  return {
-    label: g.label,
-    symbol: g.symbol,
-    a1: g.realization.a1,
-    a2: g.realization.a2,
-    cosets: g.realization.cosets,
-    table: g.table,
-    base: g.base,
-    reference: g.reference,
-    origin: g.origin,
-    ...(g.domain ? { domain: g.domain } : {}),
-  };
+  return { patch: g.patch, origin: g.origin };
 }
 
-/** Throws an Error with a message for the user if the data is incomplete. */
+/** Throws an Error with a message for the user if the data is incomplete or no orbifold. */
 export function groupFromData(data: unknown): MosaicGroup {
   const g = data as Partial<GroupData> | null;
-  if (!g || !isPoint(g.a1) || !isPoint(g.a2) || !Array.isArray(g.cosets) || !g.cosets.every(isIsometry) || !isPoint(g.base) || !isPoint(g.reference)) {
+  const p = g?.patch as Partial<Patch> | undefined;
+  if (
+    !p ||
+    typeof p.conway !== "string" ||
+    !GROUPS.some((x) => x.conway === p.conway) ||
+    !Array.isArray(p.polygon) ||
+    !p.polygon.every(isPoint) ||
+    !Array.isArray(p.edges) ||
+    !p.edges.every(isEdge)
+  ) {
     throw new Error("Die Symmetriegruppe in der Datei ist unvollständig.");
   }
-  return {
-    label: String(g.label ?? g.symbol ?? ""),
-    symbol: String(g.symbol ?? ""),
-    realization: realizationFromCosets(g.a1, g.a2, g.cosets),
-    table: g.table,
-    base: g.base,
-    reference: g.reference,
-    origin: (["table", "analyse", "generate", "file"] as const).find((o) => o === g.origin) ?? "file",
-    ...(isDomain(g.domain) ? { domain: g.domain } : {}),
-  };
+  const patch: Patch = { conway: p.conway, polygon: p.polygon, edges: p.edges };
+  const problems = check(patch);
+  if (problems.length) throw new Error(`Die Symmetriegruppe in der Datei ist kein Orbifold: ${problems[0]}`);
+  return { patch: normalized(patch), origin: (["table", "analyse", "generate", "file"] as const).find((o) => o === g!.origin) ?? "file" };
+}
+
+function checkVersion(version: unknown): void {
+  if (typeof version !== "number") throw new Error("Die Datei ist kein tiler-Mosaik.");
+  if (version > FILE_VERSION) throw new Error("Die Datei stammt aus einer neueren tiler-Version.");
+  if (version < FILE_VERSION) throw new Error("Die Datei stammt aus einer älteren tiler-Version und lässt sich nicht mehr öffnen.");
 }
 
 /** The mosaic as a JSON-able object; `encode` turns a picture into a data URL. */
@@ -275,9 +231,7 @@ export function toFile<Img>(m: Mosaic<Img>, encode: (img: Img) => string): Mosai
 export async function fromFile<Img>(data: unknown, decode: (url: string) => Promise<Img>): Promise<Mosaic<Img>> {
   const f = data as Partial<MosaicFile> | null;
   if (!f || typeof f !== "object" || f.format !== FILE_FORMAT) throw new Error("Die Datei ist kein tiler-Mosaik.");
-  if (typeof f.version !== "number" || f.version > FILE_VERSION) {
-    throw new Error("Die Datei stammt aus einer neueren tiler-Version.");
-  }
+  checkVersion(f.version);
   const group = f.group ? groupFromData(f.group) : null;
   let content: MosaicContent<Img> | null = null;
   if (f.content) {
@@ -292,33 +246,16 @@ export async function fromFile<Img>(data: unknown, decode: (url: string) => Prom
   return { group, content, strokes };
 }
 
-/** Lattice + cosets → realization with generators (translations and the non-identity cosets). */
-export function realizationFromCosets(a1: Point, a2: Point, cosets: Isometry[]): Realization {
-  return {
-    a1,
-    a2,
-    cosets,
-    generators: [
-      { name: "t₁", g: translation(a1) },
-      { name: "t₂", g: translation(a2) },
-      ...cosets.slice(1).map((g, i) => ({ name: `g${i + 1}`, g })),
-    ],
-  };
-}
-
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const isPoint = (p: unknown): p is Point => !!p && isNum((p as Point).x) && isNum((p as Point).y);
 const isRect = (r: unknown): r is Rect =>
   !!r && isNum((r as Rect).x) && isNum((r as Rect).y) && isNum((r as Rect).w) && isNum((r as Rect).h);
-const isDomain = (d: unknown): d is OrbifoldDomain =>
-  !!d &&
-  Array.isArray((d as OrbifoldDomain).polygon) &&
-  (d as OrbifoldDomain).polygon.every(isPoint) &&
-  Array.isArray((d as OrbifoldDomain).edges) &&
-  (d as OrbifoldDomain).edges.length === (d as OrbifoldDomain).polygon.length &&
-  Array.isArray((d as OrbifoldDomain).singular);
-const isIsometry = (g: unknown): g is Isometry =>
-  !!g && (["a", "b", "c", "d", "tx", "ty"] as const).every((k) => isNum((g as Isometry)[k]));
+const isEdge = (e: unknown): e is PatchEdge =>
+  !!e &&
+  ((e as PatchEdge).kind === "mirror" ||
+    ((e as PatchEdge).kind === "glued" &&
+      Number.isInteger((e as { partner: number }).partner) &&
+      ["rotation", "translation", "glide"].includes((e as { via: string }).via)));
 
 // --- picture files: <name>.<symbol>.tiling.png ------------------------------------------
 
@@ -353,7 +290,7 @@ export function readPictureMeta(text: string): { group: MosaicGroup; rect: Rect;
     throw new Error("Die tiler-Daten im Bild sind beschädigt.");
   }
   if (m.format !== FILE_FORMAT) throw new Error("Die Datei ist kein tiler-Mosaik.");
-  if (typeof m.version !== "number" || m.version > FILE_VERSION) throw new Error("Die Datei stammt aus einer neueren tiler-Version.");
+  checkVersion(m.version);
   if (!isRect(m.rect)) throw new Error("Die tiler-Daten im Bild sind unvollständig.");
   return { group: groupFromData(m.group), rect: m.rect, seamless: m.seamless === true };
 }

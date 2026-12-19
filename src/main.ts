@@ -9,15 +9,15 @@ import { inventory, type Inventory } from "./inventory";
 import type { Point } from "./isometry";
 import { canonicalDomain, type CanonicalResult, type OrbifoldDomain } from "./canonical";
 import { overlayCheck, type OverlayResult } from "./overlay";
-import { realizationFromConstruction } from "./tiling";
 import { findGroup } from "./groups";
-import { contentRect, MAX_PICTURE_SIDE, orbifoldOf, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
-import { History, movedContent, movedGroup, tableGroup, withGroup, withoutStrokes, withStrokes, type MosaicGroup } from "./mosaic";
+import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "./orbsource";
+import { History, labelOf, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "./mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "./mosaicio";
 import { TRAITS } from "./possible";
 import {
   corrected,
   fittedDomain,
+  fittedPatch,
   fittedGenerators,
   fitTemplate,
   incompatibility,
@@ -500,34 +500,19 @@ void restore().then((m) => {
 
 // --- the mosaic from the analysis, and for the generation ------------------------------------
 
-/** Analysis → mosaic: the drawn group and the image cut out around its fundamental domain. */
+/** Analysis → mosaic: the fitted orbifold patch and the image cut out around it. */
 function analysisToMosaic(): AppMosaic | null {
-  const a = analysis();
-  const c = a.construction;
-  const r = c && c.copiesPerCell !== null ? realizationFromConstruction(c) : null;
+  const f = fitState();
   const img = image;
-  if (!r || !img || !a.inventory) return null;
-  const inv = a.inventory;
+  if (f.result?.status !== "fitted" || !f.template || !img) return null;
   // The mosaic shows exactly the orbifold placed into the photo (not a copy or shape of its own choosing).
-  const placed = currentDomain();
-  const middle = placed ? centroidOfPolygon(placed.polygon) : a.base;
-  const group: MosaicGroup = {
-    label: `${inv.symbol}${inv.name ? ` (${inv.name})` : ""}`,
-    symbol: inv.symbol,
-    realization: r,
-    base: middle,
-    reference: scene.elements[0]?.points[0] ?? a.base,
-    origin: "analyse",
-    ...(placed ? { domain: placed.orbifold } : {}),
-  };
-  const rect = contentRect(group);
-  if (!rect) return null;
+  const patch = fittedPatch(f.template, f.result.T);
+  const rect = contentRectOf(patch);
   // A photo has its own resolution (1 pixel per unit); a vector image is taken as fine as the mosaic allows.
   const density = imageIsVector ? MAX_PICTURE_SIDE / Math.max(rect.w, rect.h) : 1;
   const content = pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, density);
-  // Where the orbifold lay in the photo is not part of the mosaic: moved so that its centre is the origin.
-  const s = { x: -middle.x, y: -middle.y };
-  return withGroup(movedGroup(group, s), movedContent(content, s));
+  // Where the orbifold lay in the photo is not part of the mosaic (placedMosaic: normal form).
+  return placedMosaic(patch, "analyse", content);
 }
 
 function centroidOfPolygon(points: Point[]): Point {
@@ -544,7 +529,7 @@ function syncGeneration(): void {
   const shot = snapshot(m);
   gen.show(
     shot && m.group
-      ? { realization: m.group.realization, label: m.group.label, symbol: m.group.symbol, base: m.group.base, orbifold: orbifoldOf(m), ...shot }
+      ? { patch: m.group.patch, label: labelOf(m.group), ...shot }
       : null,
   );
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
@@ -608,7 +593,7 @@ function buildGroupGrid(): void {
 /** Highlight the current group; in the analysis, fade the groups the marked elements exclude (by identity). */
 function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
-  const current = inAnalysis ? fitState().group : (mosaic.current.group?.symbol ?? null);
+  const current = inAnalysis ? fitState().group : (mosaic.current.group?.patch.conway ?? null);
   const marked = inAnalysis ? markedElements(scene) : [];
   for (const t of TRAITS) {
     const b = groupButtons.get(t.conway)!;
@@ -815,18 +800,19 @@ function renderMosaicPanel(): void {
   }
   const origin = m.group?.origin;
   const content = m.content || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
+  const label = m.group ? labelOf(m.group) : "";
   const text = !m.group
     ? "Wähle eine Gruppe oder bestimme sie in der Analyse."
     : origin === "analyse"
-      ? `${m.group.label} · aus der Analyse · ${content}`
+      ? `${label} · aus der Analyse · ${content}`
       : origin === "generate"
-        ? `${m.group.label} · aus der Generierung · ${content}`
+        ? `${label} · aus der Generierung · ${content}`
         : origin === "file"
-          ? `${m.group.label} · aus einer Datei · ${content}`
-          : `${m.group.label} · gewählt · ${content}`;
+          ? `${label} · aus einer Datei · ${content}`
+          : `${label} · gewählt · ${content}`;
   // While the analysis has no complete group, its state comes first (neutral, design doc 9);
   // the mosaic stays as it was and is shown faded.
-  const state = pending ? `${pending}\nDas Mosaik bleibt ${m.group ? m.group.label : "leer"}.` : text;
+  const state = pending ? `${pending}\nDas Mosaik bleibt ${m.group ? label : "leer"}.` : text;
   if (state === shownState) return;
   shownState = state;
   $("#mosaic-state").textContent = state;

@@ -438,7 +438,10 @@ function lineMeetsBox(l: Line, b: Box): boolean {
  * translations). Derived from the copies near the patch, never stored: for the
  * torus, the seamless tile and the bodies, where they are the subject themselves.
  */
+const translationCache = new WeakMap<Patch, { t1: Point; t2: Point }>();
 export function translations(p: Patch): { t1: Point; t2: Point } {
+  const cached = translationCache.get(p);
+  if (cached) return cached;
   const size = sizeOf(p);
   const isZero = 1e-9 * Math.max(1, size);
   for (let r = 2 * size; ; r *= 2) {
@@ -450,7 +453,10 @@ export function translations(p: Patch): { t1: Point; t2: Point } {
     const t1 = vectors[0];
     const t2 = t1 && vectors.find((v) => Math.abs(cross(t1, v)) > 1e-6 * norm(t1) * norm(v));
     // Any shorter translation moves the patch less than r, so it was among the copies.
-    if (t1 && t2 && norm(t2) <= r) return { t1, t2 };
+    if (t1 && t2 && norm(t2) <= r) {
+      translationCache.set(p, { t1, t2 });
+      return { t1, t2 };
+    }
     if (r > 1e4 * size) throw new Error("Der Patch hat keine zwei unabhängigen Verschiebungen.");
   }
 }
@@ -513,7 +519,9 @@ export function startingAt(p: Patch, s: number): Patch {
  */
 export function normalized(p: Patch): Patch {
   const c = centroid(p.polygon);
-  const moved: Patch = { ...p, polygon: p.polygon.map((v) => sub(v, c)) };
+  // Already centred (up to rounding): not moved again, so that the normal form is its own normal form.
+  const centred = norm(c) < 1e-9 * sizeOf(p);
+  const moved: Patch = centred ? p : { ...p, polygon: p.polygon.map((v) => sub(v, c)) };
   const size = sizeOf(moved);
   const order = new Map<number, number>();
   for (const z of vertexCycles(moved)) for (const v of z.vertices) order.set(v, Math.round(z.order));

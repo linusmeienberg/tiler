@@ -5,12 +5,15 @@
  *
  * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
-import type { OrbifoldDomain } from "./canonical";
-import { drawOrbifold, haloStroke } from "./draw";
-import type { Realization } from "./groups";
-import { apply, type Point } from "./isometry";
-import { buildTiling, toFractional, visibleCopies, type Tiling } from "./tiling";
+import { drawOrbifold } from "./draw";
+import { domainOf } from "./fit";
+import { centroid as centroidOf, norm } from "./geometry/polygon";
+import { copies as copiesOf, translations, type Patch } from "./groups/patch";
+import type { Point } from "./isometry";
 import { toScreen, toWorld, type View } from "./view";
+
+/** Above this many copies on screen, ask to zoom in. */
+const MAX_COPIES = 6000;
 
 const STORAGE_KEY = "tiler.export";
 
@@ -24,8 +27,8 @@ interface ExportSettings {
 const DEFAULTS: ExportSettings = { resolution: 2, showDomain: true };
 let settings: ExportSettings = load();
 
-/** What is shown: the mosaic's tiling and its content as a picture of `rect` (pattern coordinates). */
-let shown: { tiling: Tiling; label: string; symbol: string; canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null = null;
+/** What is shown: the mosaic's patch and its content as a picture of `rect` (pattern coordinates). */
+let shown: { patch: Patch; centroid: Point; orbifold: ReturnType<typeof domainOf>; label: string; canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null = null;
 
 function load(): ExportSettings {
   try {
@@ -46,35 +49,11 @@ function save(): void {
 }
 
 /**
- * Show a mosaic: its group (realization, base) and its content including the
- * painting, as a picture of the region `rect`. null: the mosaic is empty.
+ * Show a mosaic: its patch and its content including the painting, as a
+ * picture of the region `rect`. null: the mosaic is empty.
  */
-export function show(
-  m: {
-    realization: Realization;
-    label: string;
-    symbol: string;
-    base: Point;
-    /** The mosaic's orbifold (as in the mosaic panel); without it the canonical one is built. */
-    orbifold: OrbifoldDomain | null;
-    canvas: HTMLCanvasElement;
-    rect: { x: number; y: number; w: number; h: number };
-  } | null,
-): void {
-  if (!m) {
-    shown = null;
-    return;
-  }
-  // With the mosaic's own orbifold there is nothing to construct: its copies are the tiling.
-  let tiling = buildTiling(m.realization, toFractional(m.realization, m.base), m.orbifold ? "voronoi" : "orbifold");
-  if (tiling && m.orbifold) {
-    // The same fundamental domain as the mosaic panel and the 3D view: its copies tile the plane.
-    const domain = m.orbifold.polygon;
-    const centroid = { x: domain.reduce((s, v) => s + v.x, 0) / domain.length, y: domain.reduce((s, v) => s + v.y, 0) / domain.length };
-    const reach = Math.max(...domain.map((v) => Math.hypot(v.x - centroid.x, v.y - centroid.y)));
-    tiling = { ...tiling, domain, orbifold: m.orbifold, orbifoldError: null, centroid, reach };
-  }
-  shown = tiling ? { tiling, label: m.label, symbol: m.symbol, canvas: m.canvas, rect: m.rect } : null;
+export function show(m: { patch: Patch; label: string; canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null): void {
+  shown = m && { ...m, centroid: centroidOf(m.patch.polygon), orbifold: domainOf(m.patch) };
 }
 
 export function hasContent(): boolean {
@@ -83,14 +62,13 @@ export function hasContent(): boolean {
 
 // --- view --------------------------------------------------------------------------
 
-/** About two lattice cells around D. */
+/** About two periods of the pattern around the patch. */
 export function fitView(width: number, height: number): View {
-  const t = shown?.tiling;
-  if (!t) return { scale: 1, ox: width / 2, oy: height / 2 };
-  const { a1, a2 } = t.realization;
-  const extent = 2.2 * (Math.hypot(a1.x, a1.y) + Math.hypot(a2.x, a2.y));
+  if (!shown) return { scale: 1, ox: width / 2, oy: height / 2 };
+  const { t1, t2 } = translations(shown.patch);
+  const extent = 2.2 * (norm(t1) + norm(t2));
   const scale = Math.min(width, height) / extent;
-  return { scale, ox: width / 2 - t.centroid.x * scale, oy: height / 2 - t.centroid.y * scale };
+  return { scale, ox: width / 2 - shown.centroid.x * scale, oy: height / 2 - shown.centroid.y * scale };
 }
 
 // --- drawing -----------------------------------------------------------------------
@@ -115,11 +93,12 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
     if (decorations) message("Das Mosaik ist leer – wähle eine Symmetriegruppe oder bestimme sie in der Analyse.");
     return;
   }
-  const { tiling: t, canvas: picture, rect } = shown;
+  const { patch, centroid, canvas: picture, rect } = shown;
+  const domain = patch.polygon;
 
   const tl = toWorld(view, { x: 0, y: 0 });
   const br = toWorld(view, { x: width, y: height });
-  const copies = visibleCopies(t, { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y });
+  const copies = copiesOf(patch, { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y }, MAX_COPIES);
   if (!copies) {
     message("Zu weit herausgezoomt – hineinzoomen oder »Einpassen«");
     return;
@@ -128,9 +107,9 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
   const world = () => ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
   const domainPath = (grow = 0) => {
     ctx.beginPath();
-    t.domain.forEach((v, k) => {
-      const dx = v.x - t.centroid.x;
-      const dy = v.y - t.centroid.y;
+    domain.forEach((v, k) => {
+      const dx = v.x - centroid.x;
+      const dy = v.y - centroid.y;
       const len = Math.hypot(dx, dy) || 1;
       const x = v.x + (dx / len) * grow;
       const y = v.y + (dy / len) * grow;
@@ -157,22 +136,7 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
   if (!decorations || !settings.showDomain) return;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (t.orbifold) drawOrbifold(ctx, (w) => toScreen(view, w), t.orbifold);
-  else
-    haloStroke(
-      ctx,
-      () => {
-        ctx.beginPath();
-        t.domain.forEach((v, k) => {
-          const s = toScreen(view, apply({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, v));
-          if (k === 0) ctx.moveTo(s.x, s.y);
-          else ctx.lineTo(s.x, s.y);
-        });
-        ctx.closePath();
-      },
-      "#111",
-      2.5,
-    );
+  drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
 }
 
 // --- side panel: export settings only ------------------------------------------------
@@ -225,6 +189,6 @@ export async function exportView(view: View, width: number, height: number): Pro
   draw(canvas.getContext("2d")!, view, width, height, k, false);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   // Crystallographic name (p4m) in the file name, as the Conway symbol has * in it.
-  const iuc = /\((\w+)\)/.exec(shown.label)?.[1] ?? shown.symbol.replace(/\*/g, "stern").replace(/[^\w-]/g, "");
+  const iuc = /\((\w+)\)/.exec(shown.label)?.[1] ?? shown.patch.conway.replace(/\*/g, "stern").replace(/[^\w-]/g, "");
   return blob ? { blob, filename: `tiler-${iuc}.png` } : null;
 }
