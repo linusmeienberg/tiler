@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { translations } from "../src/groups/patch";
-import { GROUPS } from "../src/groups/table";
+import { translations } from "../../src/groups/patch";
+import { GROUPS } from "../../src/groups/table";
 import {
   baseName,
   parsePictureFileName,
@@ -9,8 +9,8 @@ import {
   readPictureMeta,
   rectangularPeriod,
   tableGroup,
-} from "../src/mosaic";
-import { isPng, readText, withText } from "../src/pngtext";
+} from "../../src/mosaic/mosaic";
+import { isPng, readText, withText } from "../../src/mosaic/pngtext";
 
 // Smallest valid PNG: 1×1 grey pixel.
 const TINY = Uint8Array.from(

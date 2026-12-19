@@ -4,14 +4,14 @@
  * found in the photo does not matter.
  */
 import { describe, expect, it } from "vitest";
-import fixture from "./fixtures/ornamentgruppen.json";
-import { fitTemplate, fittedPatch, templateOf } from "../src/fit";
-import { area, clipToBox, centroid } from "../src/geometry/polygon";
-import { check, copies } from "../src/groups/patch";
-import type { Point } from "../src/isometry";
-import { apply } from "../src/isometry";
-import { placedMosaic } from "../src/mosaic";
-import type { SceneElement } from "../src/scene";
+import fixture from "../fixtures/ornamentgruppen.json";
+import { fitTemplate, fittedPatch, templateOf } from "../../src/analysis/fit";
+import { area, clipToBox, centroid } from "../../src/geometry/polygon";
+import { check, copies } from "../../src/groups/patch";
+import type { Point } from "../../src/geometry/isometry";
+import { apply } from "../../src/geometry/isometry";
+import { placedMosaic } from "../../src/mosaic/mosaic";
+import type { SceneElement } from "../../src/analysis/scene";
 
 interface Case {
   conway: string;

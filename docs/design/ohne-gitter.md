@@ -61,6 +61,12 @@ src/
 
 **Abhängigkeiten** laufen nur in eine Richtung: `geometry` → `groups` → `analysis`, `mosaic`, `generate`, `space` → `ui`. Alles bis einschließlich `groups` und die Logik in `analysis` und `mosaic` ist ohne DOM. Die Tests spiegeln dieselben Ordner.
 
+**Umgesetzt mit diesen Abweichungen:**
+- `view.ts` (Bildschirm ↔ Muster) ist reine Rechnung und liegt in `geometry/`.
+- Die Zeichenform des Patches (`groups/domain.ts`) und seine Markierungen auf einer Canvas (`groups/marks.ts`: Farben, Drehzentrum-Symbol, `drawOrbifold`) liegen in `groups/`, weil Analyse, Generierung und Texturen sie teilen.
+- `overlay.ts` heißt `analysis/deviation.ts`. `orbsource.ts` und `cell.ts` sind als `mosaic/picture.ts` und `mosaic/cell.ts` umgezogen, aber nicht zusammengelegt; die Typen der Musterquelle (`PatternSource`) gehören zu `picture.ts`, `space` liest sie von dort.
+- Aus `main.ts` sind die zustandslosen Teile herausgezogen (`analysis-ui.ts`: Vorlage zeichnen und Merkmal aufnehmen; `mosaic-ui.ts`: Gruppentabelle und Mosaik-Anzeige). Zustand und Verdrahtung bleiben in `main.ts`.
+
 ## `groups/patch.ts`
 
 ```ts

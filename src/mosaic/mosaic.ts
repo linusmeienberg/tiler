@@ -12,10 +12,10 @@
  * data URLs and back is left to the caller (see mosaicio.ts).
  */
 import type { Stroke } from "./cell";
-import { centroid } from "./geometry/polygon";
-import { check, normalized, type Patch, type PatchEdge } from "./groups/patch";
-import { GROUPS, groupOf } from "./groups/table";
-import type { Point } from "./isometry";
+import { centroid } from "../geometry/polygon";
+import { check, normalized, type Patch, type PatchEdge } from "../groups/patch";
+import { GROUPS, groupOf } from "../groups/table";
+import type { Point } from "../geometry/isometry";
 
 export interface Rect {
   x: number;

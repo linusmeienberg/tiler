@@ -2,7 +2,7 @@
  * Polygons in the plane: area, centroid, orientation, clipping, containment,
  * distances. No knowledge of patterns or groups.
  */
-import type { Point } from "../isometry";
+import type { Point } from "./isometry";
 
 export const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 export const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });

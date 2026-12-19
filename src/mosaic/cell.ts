@@ -5,9 +5,9 @@
  * domain, so the texture is exactly periodic (seamless when wrapped), even if
  * the photo itself is not.
  */
-import type { OrbifoldDomain } from "./groups/domain";
-import { drawOrbifold } from "./draw";
-import { apply, type Isometry, type Point } from "./isometry";
+import type { OrbifoldDomain } from "../groups/domain";
+import { drawOrbifold } from "../groups/marks";
+import { apply, type Isometry, type Point } from "../geometry/isometry";
 
 export interface CellOptions {
   a: Point;

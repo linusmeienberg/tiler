@@ -232,7 +232,7 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
 
 ### Wie tiler rechnet
 
-- **Isometrien** sind affine Abbildungen p ↦ M·p + t (`src/isometry.ts`).
+- **Isometrien** sind affine Abbildungen p ↦ M·p + t (`src/geometry/isometry.ts`).
 - **Der Orbifold-Patch ist der Zustand** (`src/groups/patch.ts`): ein
   Vieleck, dessen Kanten Spiegel sind oder paarweise verklebt (durch Drehung,
   Verschiebung oder Gleitspiegelung). Nach dem Polygonsatz von Poincaré
@@ -252,7 +252,7 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
   Gleitachsen, Verschiebungen), dazu die erlaubte Verformung. Tests prüfen,
   dass die Angaben zum Patch passen. Conway-Notation und Preisprobe stehen in
   `src/groups/notation.ts`.
-- **Einpassen** (`src/fit.ts`): Die Vorlage einer Gruppe ist ihr Patch aus der
+- **Einpassen** (`src/analysis/fit.ts`): Die Vorlage einer Gruppe ist ihr Patch aus der
   Tabelle, mit zuordenbaren Merkmalen: Ecken (Drehzentren), Spiegelkanten, und
   je Paar verklebter Kanten die Gleitspiegelung (Achse und Gleitvektor) bzw.
   die Verschiebung, die es verklebt. Welche Gruppen zu den markierten
@@ -264,14 +264,14 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
   (o, \*\*, xx, \*x), werden festgehalten. Müsste ein Element um mehr als
   10 % der Orbifoldgröße wandern, ist es ein Widerspruch. Ergebnis ist der
   Patch, ins Bild abgebildet.
-- **Körper** (`src/bodies.ts`): Rollen und Falten des Patches. Für \*x, xx und
+- **Körper** (`src/space/bodies.ts`): Rollen und Falten des Patches. Für \*x, xx und
   22x werden Standardformen über einem Rechteck verwendet, das so aus dem
   Muster geschnitten ist, dass seine Kanten passend verklebt sind.
-- **Prüfung am Bild** (`src/overlay.ts`): den Inhalt des Patches in seine
+- **Prüfung am Bild** (`src/analysis/deviation.ts`): den Inhalt des Patches in seine
   Kopien legen (geflutet, bis sechs Perioden um den Patch) und die mittlere
   Farbdifferenz zum Original bilden. Als Maßstab dient das gegen sich selbst
   verschobene Bild.
-- **Malen** (`src/orbifold3d.ts`): Ein Strahl vom Mauszeiger trifft den
+- **Malen** (`src/space/orbifold3d.ts`): Ein Strahl vom Mauszeiger trifft den
   Körper, und über die Texturkoordinate kommt man zurück zum Punkt im Muster.
   Striche werden in Musterkoordinaten gespeichert und unter allen
   Gruppenelementen gezeichnet.
@@ -299,19 +299,22 @@ npm run beispiele # Beispielblatt der 17 Gruppen und Testdaten neu zeichnen
 
 Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 
+Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
+`groups` → `analysis`, `mosaic`, `generate` → `space` → `ui`. Bis
+einschließlich `groups` und die Logik in `analysis` und `mosaic` ist alles
+ohne DOM; die Tests liegen in denselben Ordnern.
+
 | Datei | Inhalt |
 |---|---|
-| `src/isometry.ts`, `src/geometry/polygon.ts` | Isometrien, Vielecke |
+| `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
 | `src/groups/patch.ts` | der Orbifold-Patch: Prüfung, Fluten, Symmetrieelemente, Verschiebungen, Normalform |
 | `src/groups/table.ts`, `src/groups/notation.ts` | die 17 Gruppen; Conway-Notation, Preisprobe |
-| `src/groups/domain.ts` | der Patch als Zeichnung (Kantenpaare, Klassen der Ecken) |
-| `src/fit.ts` | Einpassen: Vorlagen, Eingrenzen der Gruppen, Ausgleichsrechnung |
-| `src/overlay.ts` | Prüfung am Bild |
-| `src/scene.ts`, `src/view.ts`, `src/draw.ts`, `src/main.ts` | Analyse: Elemente, Ansicht, Zeichnen, Bedienung |
-| `src/mosaic.ts`, `src/mosaicio.ts` | das Mosaik: Zustand, Verlauf, Dateiformat, Speichern |
-| `src/bodies.ts`, `src/cell.ts`, `src/orbifold3d.ts`, `src/orbsource.ts` | Orbifold-Modus: Körper, Texturen, 3D-Ansicht, Malen |
-| `src/generate.ts` | Generierung (reine Ausgabe) und Export |
-| `src/menu.ts`, `src/toollist.ts`, `src/layout.css` | Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
+| `src/groups/domain.ts`, `src/groups/marks.ts` | der Patch als Zeichnung: Kantenpaare, Klassen der Ecken, Farben, Markierungen |
+| `src/analysis/` | vom Foto zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
+| `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`) |
+| `src/generate/generate.ts` | Generierung (reine Ausgabe) und Export |
+| `src/space/` | Orbifold-Modus: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
+| `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `mosaic-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
 | `docs/tutorial.md` | Tutorial: Analyse von pg und pgg Schritt für Schritt |
 | `tests/` | Tests (Vitest) |

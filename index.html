@@ -6,7 +6,7 @@
     <title>tiler – Symmetrien von Mosaiken</title>
   </head>
   <body>
-    <!-- Layout (L9): the areas are placed by src/layout.css; the components do not know where they are. -->
+    <!-- Layout (L9): the areas are placed by src/ui/layout.css; the components do not know where they are. -->
     <header id="topbar">
       <nav id="menubar" aria-label="Menü"></nav>
       <div class="segmented mode" id="mode">
@@ -18,7 +18,7 @@
     <div id="tools-area">
       <div id="tools-analyse"></div>
       <div id="tools-orbifold"></div>
-      <!-- Settings moved into tool submenus (built by src/toollist.ts). -->
+      <!-- Settings moved into tool submenus (built by src/ui/toollist.ts). -->
       <div id="brush-options">
         <div class="row">
           <input type="color" id="orb-color" value="#b91c1c" title="Farbe" />
@@ -88,6 +88,6 @@
 
       </aside>
     <footer id="status"></footer>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

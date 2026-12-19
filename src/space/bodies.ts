@@ -28,9 +28,8 @@
  *   projective plane, shown as a cross-cap. Coordinates: "display" = (x, −y) of the image, so that
  * the pattern keeps its orientation when seen from outside.
  */
-import type { OrbifoldDomain } from "./groups/domain";
-import type { Line } from "./groups/patch";
-import type { Point } from "./isometry";
+import type { GroupLines, OrbifoldDomain } from "../groups/domain";
+import type { Point } from "../geometry/isometry";
 
 export type BodyKind = "flat" | "cylinder" | "cone" | "pillow" | "tetrahedron" | "moebius" | "klein" | "crosscap";
 
@@ -58,16 +57,6 @@ export interface BodyMesh {
   mirrors: Vec3[][]; // polylines along mirror edges
   /** Where a point of D (world coordinates) ends up on the body (not for the tetrahedron). */
   place?: (w: Point) => Vec3;
-}
-
-/** Symmetry elements and translations, for the bodies cut from the pattern rather than from D. */
-export interface GroupLines {
-  mirrors: Line[];
-  glides: Line[];
-  centers: { point: Point; order: number; classIndex: number }[];
-  t1: Point;
-  t2: Point;
-  reference: Point;
 }
 
 export interface BodyOptions {

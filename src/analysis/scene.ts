@@ -2,7 +2,7 @@
  * The symmetry elements the user has drawn onto the image, in image pixel
  * coordinates (x right, y down). Pure data + geometry helpers; no DOM.
  */
-import type { Point } from "./isometry";
+import type { Point } from "../geometry/isometry";
 
 export type ElementKind = "rotation" | "mirror" | "glide" | "translation";
 export type RotationOrder = 2 | 3 | 4 | 6;
