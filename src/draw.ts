@@ -1,12 +1,11 @@
-/** Rendering of image, lattice, symmetry elements and the construction onto the canvas. */
+/** Rendering of image, symmetry elements and the fitted orbifold onto the canvas. */
 import type { OrbifoldDomain } from "./canonical";
 import type { Point } from "./isometry";
 import type { OverlayResult } from "./overlay";
-import { labels, latticeBasis, type RotationOrder, type Scene, type SceneElement } from "./scene";
+import { labels, type RotationOrder, type Scene, type SceneElement } from "./scene";
 import { toScreen, toWorld, type View } from "./view";
 
 export const COLORS = {
-  lattice: "#7c3aed",
   rotation: "#dc2626",
   mirror: "#2563eb",
   glide: "#059669",
@@ -19,7 +18,7 @@ export const COLORS = {
 };
 
 export interface Preview {
-  kind: "lattice" | "mirror" | "glide" | "translation";
+  kind: "mirror" | "glide" | "translation";
   from: Point;
   to: Point;
 }
@@ -54,7 +53,7 @@ export interface DrawState {
   snapIndicator: Point | null;
 }
 
-const KIND_ORDER = { lattice: 0, mirror: 1, glide: 2, translation: 3, rotation: 4 };
+const KIND_ORDER = { mirror: 1, glide: 2, translation: 3, rotation: 4 };
 
 export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   const { view, width, height, dpr } = st;
@@ -101,8 +100,7 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   ctx.globalAlpha = 0.6;
   if (st.preview) {
     const { kind, from, to } = st.preview;
-    const points = kind === "lattice" ? latticePreviewPoints(st.scene, from, to) : [from, to];
-    drawElement(ctx, st, { id: -1, kind, points }, COLORS[kind], "", false);
+    drawElement(ctx, st, { id: -1, kind, points: [from, to] }, COLORS[kind], "", false);
   }
   if (st.ghost) glyph(ctx, toScreen(view, st.ghost.center), st.ghost.order, COLORS.rotation);
   ctx.globalAlpha = 1;
@@ -118,16 +116,6 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
 
 }
 
-/** While drawing a₂, show the whole lattice-to-be. */
-function latticePreviewPoints(scene: Scene, from: Point, to: Point): Point[] {
-  const lat = scene.elements.find((e) => e.kind === "lattice");
-  if (lat && lat.points.length === 2) {
-    const o = lat.points[0];
-    return [o, lat.points[1], { x: o.x + to.x - from.x, y: o.y + to.y - from.y }];
-  }
-  return [from, to];
-}
-
 function drawElement(
   ctx: CanvasRenderingContext2D,
   st: DrawState,
@@ -138,17 +126,6 @@ function drawElement(
 ): void {
   const s = el.points.map((p) => toScreen(st.view, p));
   switch (el.kind) {
-    case "lattice":
-      drawLattice(ctx, st, el, color);
-      if (s[1]) {
-        arrow(ctx, s[0], s[1], color, 2.5);
-        label(ctx, "t₁", s[1], color);
-      }
-      if (s[2]) {
-        arrow(ctx, s[0], s[2], color, 2.5);
-        label(ctx, "t₂", s[2], color);
-      }
-      break;
     case "mirror":
       haloStroke(ctx, () => infiniteLine(ctx, s[0], s[1], st), color, 2.5);
       label(ctx, name, s[1], color);
@@ -171,50 +148,6 @@ function drawElement(
   if (el.kind !== "rotation") for (const p of s) handle(ctx, p, color, selected);
 }
 
-function drawLattice(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement, color: string): void {
-  const basis = latticeBasis({ elements: [el], nextId: 0 });
-  if (!basis) return;
-  const { origin, a1, a2 } = basis;
-  const det = a1.x * a2.y - a1.y * a2.x;
-  const coords = (w: Point) => {
-    const r = { x: w.x - origin.x, y: w.y - origin.y };
-    return { u: (r.x * a2.y - r.y * a2.x) / det, v: (a1.x * r.y - a1.y * r.x) / det };
-  };
-  const corners = [
-    { x: 0, y: 0 },
-    { x: st.width, y: 0 },
-    { x: 0, y: st.height },
-    { x: st.width, y: st.height },
-  ].map((c) => coords(toWorld(st.view, c)));
-  const umin = Math.floor(Math.min(...corners.map((c) => c.u)));
-  const umax = Math.ceil(Math.max(...corners.map((c) => c.u)));
-  const vmin = Math.floor(Math.min(...corners.map((c) => c.v)));
-  const vmax = Math.ceil(Math.max(...corners.map((c) => c.v)));
-  if (umax - umin + vmax - vmin > 400) return; // too dense to be useful
-
-  const at = (u: number, v: number) =>
-    toScreen(st.view, { x: origin.x + u * a1.x + v * a2.x, y: origin.y + u * a1.y + v * a2.y });
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.globalAlpha *= 0.4;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let u = umin; u <= umax; u++) {
-    const a = at(u, vmin);
-    const b = at(u, vmax);
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-  }
-  for (let v = vmin; v <= vmax; v++) {
-    const a = at(umin, v);
-    const b = at(umax, v);
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
 /** A soft amber band under an element marked for the orbifold. */
 function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
   const s = el.points.map((p) => toScreen(st.view, p));
@@ -225,7 +158,7 @@ function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneEleme
   ctx.lineCap = "round";
   ctx.beginPath();
   if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 14, 0, 2 * Math.PI);
-  else if (el.kind === "lattice" || el.kind === "translation")
+  else if (el.kind === "translation")
     for (const q of s.slice(1)) {
       ctx.moveTo(s[0].x, s[0].y);
       ctx.lineTo(q.x, q.y);
@@ -263,7 +196,7 @@ function markContradiction(ctx: CanvasRenderingContext2D, st: DrawState, el: Sce
   ctx.lineCap = "round";
   ctx.beginPath();
   if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 16, 0, 2 * Math.PI);
-  else if (el.kind === "lattice" || el.kind === "translation") for (const q of s.slice(1)) {
+  else if (el.kind === "translation") for (const q of s.slice(1)) {
     ctx.moveTo(s[0].x, s[0].y);
     ctx.lineTo(q.x, q.y);
   }
@@ -389,7 +322,7 @@ export function label(ctx: CanvasRenderingContext2D, text: string, p: Point, col
 
 // --- canonical (orbifold) domain -----------------------------------------------------
 
-export const GLUE_COLORS = { rotation: "#111", translation: COLORS.lattice, glide: COLORS.glide };
+export const GLUE_COLORS = { rotation: "#111", translation: "#7c3aed", glide: COLORS.glide };
 
 /**
  * The orbifold drawn into the pattern: mirror edges thick blue; glued edges

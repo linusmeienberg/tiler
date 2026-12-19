@@ -6,7 +6,8 @@
  * For comparison, the same measure between the image and a copy of itself
  * shifted by a generic (non-symmetry) vector: what "no symmetry at all" scores.
  */
-import type { Construction } from "./construction";
+import { boundingBox, centroid, grow as growBox, norm } from "./geometry/polygon";
+import { copies, translations, type Patch } from "./groups/patch";
 import type { Point } from "./isometry";
 
 export interface OverlayResult {
@@ -54,14 +55,14 @@ export function compareRGBA(a: Uint8ClampedArray, b: Uint8ClampedArray, out?: Ui
   return { mean: count ? sum / count : 0, coverage: pixels ? count / pixels : 0 };
 }
 
-/** `domain`: the fundamental domain to rebuild from (Voronoi cell of p by default); must contain p. */
-export function overlayCheck(
-  image: CanvasImageSource,
-  width: number,
-  height: number,
-  c: Construction,
-  domainPolygon: Point[] = c.domain,
-): OverlayResult {
+/** How far around the patch the image is checked, in periods: a sheet may hold other patterns further away. */
+const REACH_PERIODS = 6;
+
+/**
+ * Rebuild the image from the patch's content, laid into every copy of the patch
+ * over the image near the patch (REACH_PERIODS periods around it).
+ */
+export function overlayCheck(image: CanvasImageSource, width: number, height: number, patch: Patch): OverlayResult {
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
   const W = Math.max(1, Math.round(width * scale));
   const H = Math.max(1, Math.round(height * scale));
@@ -74,9 +75,7 @@ export function overlayCheck(
   // antialiased clip edges do not leave seams between neighbouring copies.
   const reconstruction = canvas(W, H);
   const r = reconstruction.ctx;
-  const p = c.orbit[0];
-  const domain = grow(domainPolygon, p, 1 / scale);
-  const reach = Math.max(...domain.map((v) => Math.hypot(v.x - p.x, v.y - p.y)));
+  const domain = grow(patch.polygon, centroid(patch.polygon), 1 / scale);
   const xs = domain.map((v) => v.x * scale);
   const ys = domain.map((v) => v.y * scale);
   const sx = Math.max(0, Math.floor(Math.min(...xs)));
@@ -84,10 +83,10 @@ export function overlayCheck(
   const sw = Math.min(W, Math.ceil(Math.max(...xs))) - sx;
   const sh = Math.min(H, Math.ceil(Math.max(...ys))) - sy;
   if (sw > 0 && sh > 0) {
-    c.elements.forEach((e, i) => {
-      const o = c.orbit[i];
-      if (o.x < -reach || o.y < -reach || o.x > width + reach || o.y > height + reach) return;
-      const g = e.g;
+    const { t1, t2 } = translations(patch);
+    const near = growBox(boundingBox(patch.polygon), REACH_PERIODS * (norm(t1) + norm(t2)));
+    const box = { x0: Math.max(0, near.x0), y0: Math.max(0, near.y0), x1: Math.min(width, near.x1), y1: Math.min(height, near.y1) };
+    for (const g of copies(patch, box, 50_000) ?? []) {
       r.save();
       r.setTransform(g.a, g.c, g.b, g.d, g.tx * scale, g.ty * scale);
       r.beginPath();
@@ -96,7 +95,7 @@ export function overlayCheck(
       r.clip();
       r.drawImage(original.el, sx, sy, sw, sh, sx, sy, sw, sh);
       r.restore();
-    });
+    }
   }
 
   const a = blurred(original.el).getImageData(0, 0, W, H).data;
@@ -107,9 +106,9 @@ export function overlayCheck(
   difference.ctx.putImageData(diffData, 0, 0);
 
   let baseline: number | null = null;
-  if (c.translations) {
-    // A generic fraction of the lattice is never a symmetry translation.
-    const { t1, t2 } = c.translations;
+  {
+    // A generic fraction of the group's translations is never a symmetry translation.
+    const { t1, t2 } = translations(patch);
     const v = { x: (0.37 * t1.x + 0.29 * t2.x) * scale, y: (0.37 * t1.y + 0.29 * t2.y) * scale };
     const shifted = canvas(W, H);
     shifted.ctx.drawImage(original.el, v.x, v.y);
