@@ -144,7 +144,8 @@ Körper](#der-orbifold-als-körper)).
    sähe, die über den Orbifold läuft. Über eine verklebte Kante geht es auf der
    anderen Seite weiter, an einem Spiegel sieht sie die gespiegelte
    Fortsetzung. Jeder Strich erscheint sofort in allen Kopien und auf dem
-   Körper. Die Pinselbreite gilt hier in Bildschirmpixeln.
+   Körper. Die Pinselbreite ist ein Anteil der Orbifold-Größe und
+   bedeutet auf dem Körper und in der Ebene, bei jedem Zoom, dasselbe.
 
 Das **Mosaik**, also Symmetriegruppe, Inhalt und Malerei, bleibt beim
 Neuladen erhalten. »Mosaik speichern« (⌘S) legt es als Bild ab, z. B.

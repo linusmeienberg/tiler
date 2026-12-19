@@ -5,7 +5,7 @@ import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
-import type { Patch } from "../groups/patch";
+import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
 import { overlayCheck, type OverlayResult } from "../analysis/deviation";
@@ -740,9 +740,10 @@ function renderOrbifold(): void {
     $("#orb-info").textContent = "3D-Ansicht wird geladen …";
     return;
   }
+  orb.setBrush(brushNow()); // the width follows the size of the orbifold
   const info = orb.update(source, torus, m.strokes);
   $("#orb-body-controls").hidden = info?.view === "torus";
-  $("#orb-width-value").textContent = `${$<HTMLInputElement>("#orb-width").value} px`;
+  $("#orb-width-value").textContent = brushLabel();
   const n = m.strokes.length;
   $("#orb-strokes").textContent = n ? `${n} Strich${n === 1 ? "" : "e"}` : "";
   $("#orb-inflate-value").textContent = `${Math.round(torus.inflate * 100)} %`;
@@ -798,7 +799,7 @@ function render(): void {
   if (mode === "generate") {
     syncGeneration();
     gen.draw(ctx, view, size.width, size.height, size.dpr);
-    $("#orb-width-value").textContent = `${$<HTMLInputElement>("#orb-width").value} px`;
+    $("#orb-width-value").textContent = brushLabel();
     if (drag?.type === "paint") gen.drawStroke(ctx, view, size.width, size.height, size.dpr, drag.stroke);
     gen.renderPanel(size.width, size.height);
     status.textContent = brushOn ? gen.STATUS_BRUSH : gen.STATUS;
@@ -870,7 +871,14 @@ let brushOn = false;
 
 /** Colour and width of the brush (side panel). */
 function brushNow(): { color: string; width: number } {
-  return { color: $<HTMLInputElement>("#orb-color").value, width: Number($<HTMLInputElement>("#orb-width").value) };
+  const patch = mosaic.current.group?.patch;
+  const percent = Number($<HTMLInputElement>("#orb-width").value);
+  return { color: $<HTMLInputElement>("#orb-color").value, width: patch ? (percent / 100) * sizeOf(patch) : percent };
+}
+
+/** The brush width is a share of the orbifold's size: pattern units, the same on the body, on the plane and at every zoom. */
+function brushLabel(): string {
+  return `${Number($<HTMLInputElement>("#orb-width").value).toLocaleString("de-CH")} %`;
 }
 
 function renderToolbar(): void {
@@ -971,9 +979,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (mode === "generate") {
     // With the brush (or Shift held) dragging paints on the plane; otherwise it navigates.
     if ((brushOn || e.shiftKey) && mosaic.current.group) {
-      // The width is in screen pixels here: the same brush at every zoom.
-      const b = brushNow();
-      drag = { type: "paint", stroke: { points: [toWorld(view, s)], color: b.color, width: b.width / view.scale } };
+      drag = { type: "paint", stroke: { points: [toWorld(view, s)], ...brushNow() } };
     } else {
       drag = { type: "pan", start: s, startView: view };
     }
@@ -1545,10 +1551,7 @@ gen.setupPanel(requestRender, () => void exportTiling());
 groupButtons = buildGroupGrid($("#mosaic-groups"), chooseGroup);
 // Painting on the 3D body.
 const brushFromPanel = () => {
-  orb?.setBrush({
-    color: $<HTMLInputElement>("#orb-color").value,
-    width: Number($<HTMLInputElement>("#orb-width").value),
-  });
+  orb?.setBrush(brushNow());
   requestRender();
 };
 for (const id of ["#orb-color", "#orb-width"]) $(id).addEventListener("input", brushFromPanel);
