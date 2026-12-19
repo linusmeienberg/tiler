@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addElement, emptyScene, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
+import { addElement, elementsInRect, emptyScene, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
 
 /** Three mirrors of a *442 cell whose corner is at (37, 23). */
 function sampleScene(): Scene {
@@ -25,13 +25,21 @@ describe("scene", () => {
         { id: 2, kind: "mirror", points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] },
       ],
       nextId: 3,
-      orbifold: [1, 2],
+      selected: [1, 2],
       assign: { 1: "a", 2: "b" },
     } as unknown as Scene;
     const s = withoutUnknown(old);
     expect(s.elements.map((e) => e.id)).toEqual([2]);
-    expect(s.orbifold).toEqual([2]);
+    expect(s.selected).toEqual([2]);
     expect(s.assign).toEqual({ 2: "b" });
+  });
+
+  it("finds the elements with a point in a rectangle, whichever corner it is drawn from", () => {
+    const scene = sampleScene();
+    addElement(scene, { kind: "rotation", points: [{ x: 200, y: 200 }], order: 2 });
+    expect(elementsInRect(scene, { x: 80, y: 60 }, { x: 90, y: 70 })).toEqual([2, 3]); // (82, 68)
+    expect(elementsInRect(scene, { x: 210, y: 210 }, { x: 190, y: 190 })).toEqual([4]);
+    expect(elementsInRect(scene, { x: 100, y: 100 }, { x: 150, y: 150 })).toEqual([]);
   });
 
   it("snaps to element points", () => {

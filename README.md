@@ -68,14 +68,15 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
 
    Punkte rasten an passenden Stellen ein, Alt schaltet das ab. Ein Gitter
    braucht es nicht.
-3. Mit dem **Orbifold-Werkzeug** (O) die Elemente anklicken, die den Orbifold
-   festlegen sollen. Die Gruppentabelle blasst alle Gruppen aus, die diese
-   Elemente nicht haben können (der Tooltip sagt, warum). Bleibt eine übrig,
+3. Mit dem **Auswahlwerkzeug** (V) die Elemente auswählen, die den Orbifold
+   festlegen sollen: anklicken, mit Shift ergänzen oder ein Rechteck um sie
+   aufziehen. Die Auswahl bestimmt den Orbifold. Die Gruppentabelle blasst alle
+   Gruppen aus, die diese Elemente nicht haben können (der Tooltip sagt, warum). Bleibt eine übrig,
    ist sie gewählt, sonst wählt man eine per Klick.
 4. Unter der Tabelle erscheint der Orbifold der Gruppe mit Buchstaben: Ecken
    (A, B …) sind Drehzentren, Kanten (a, b …) Spiegel oder paarweise verklebt,
    durch eine Gleitspiegelung (gestrichelte Achse) oder eine Verschiebung. Die
-   Buchstaben zieht man auf die markierten Elemente im Bild. Was eindeutig ist,
+   Buchstaben zieht man auf die ausgewählten Elemente im Bild. Was eindeutig ist,
    ordnet tiler selbst zu; geraten wird nichts.
 5. Sobald die Zuordnung den Orbifold festlegt, legt tiler ihn ins Bild
    (**eingepasst**). Die eingezeichneten Elemente werden dabei auf die genaue
@@ -156,7 +157,7 @@ Ausschnitt als PNG.
 |---|---|
 | alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
-| Analyse | T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, O Orbifold (markieren, Buchstaben aus der Mosaik-Leiste aufs Bild ziehen), Esc beendet das Werkzeug, Entf löscht, ⌘Z rückgängig, Alt ohne Einrasten |
+| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, Alt ohne Einrasten. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
 | Generierung | Ziehen verschiebt die Ansicht |
 
@@ -255,7 +256,7 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
 - **Einpassen** (`src/analysis/fit.ts`): Die Vorlage einer Gruppe ist ihr Patch aus der
   Tabelle, mit zuordenbaren Merkmalen: Ecken (Drehzentren), Spiegelkanten, und
   je Paar verklebter Kanten die Gleitspiegelung (Achse und Gleitvektor) bzw.
-  die Verschiebung, die es verklebt. Welche Gruppen zu den markierten
+  die Verschiebung, die es verklebt. Welche Gruppen zu den ausgewählten
   Elementen passen, entscheidet nur deren Art (Drehordnung, Spiegel,
   Gleitachse, Verschiebung), nie die Lage. Die Abbildung von der Vorlage ins
   Bild ist eine Ausgleichsrechnung über die Zuordnung: Punkte auf Punkte,

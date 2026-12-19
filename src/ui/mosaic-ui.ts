@@ -62,7 +62,7 @@ export function showGroupGrid(
     b.disabled = o.disabled;
     b.title = b.disabled
       ? `${b.dataset.label}: erst ein Foto öffnen`
-      : `${b.dataset.label}${t.conway === current ? " – die gewählte Gruppe" : ""}${reason ? ` – passt nicht zu den markierten Elementen: ${reason}` : ""}\n` +
+      : `${b.dataset.label}${t.conway === current ? " – die gewählte Gruppe" : ""}${reason ? ` – passt nicht zu den ausgewählten Elementen: ${reason}` : ""}\n` +
         (inAnalysis ? "Klick: diese Gruppe wählen, um ihren Orbifold ins Bild zu legen (noch einmal: Wahl aufheben)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
   }
 }
