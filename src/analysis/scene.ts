@@ -109,28 +109,7 @@ export function describe(el: SceneElement): string {
   }
 }
 
-// --- snapping and hit testing ---------------------------------------------------
-
-/** Nearest snap target within `radius`: every point of every element except `exclude`. */
-export function snap(scene: Scene, p: Point, radius: number, exclude?: HandleRef): Point | null {
-  let best: Point | null = null;
-  let bestDist = radius;
-  const consider = (c: Point) => {
-    const d = dist(c, p);
-    if (d <= bestDist) {
-      best = c;
-      bestDist = d;
-    }
-  };
-
-  for (const el of scene.elements) {
-    el.points.forEach((pt, index) => {
-      if (exclude && exclude.id === el.id && exclude.index === index) return;
-      consider(pt);
-    });
-  }
-  return best;
-}
+// --- hit testing ---------------------------------------------------
 
 /** Nearest element point (handle) within `radius`. */
 export function hitHandle(scene: Scene, p: Point, radius: number): HandleRef | null {

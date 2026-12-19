@@ -1,6 +1,7 @@
 /** Rendering of image, symmetry elements and the fitted orbifold onto the canvas. */
 import type { OrbifoldDomain } from "../groups/domain";
 import { COLORS, drawOrbifold, glyph, haloStroke } from "../groups/marks";
+import { drawAid, type AidElement, type AidMode } from "./aid";
 import type { Point } from "../geometry/isometry";
 import type { OverlayResult } from "./deviation";
 import { labels, type RotationOrder, type Scene, type SceneElement } from "./scene";
@@ -40,8 +41,12 @@ export interface DrawState {
   scene: Scene;
   preview: Preview | null;
   ghost: { center: Point; order: RotationOrder } | null;
-  snapIndicator: Point | null;
+  /** The element being placed and how its placement aid is shown (aid.ts), or null. */
+  aid: { el: AidElement; mode: AidMode } | null;
 }
+
+/** Reused between frames by the placement aid. */
+let scratch: HTMLCanvasElement | null = null;
 
 const KIND_ORDER = { mirror: 1, glide: 2, translation: 3, rotation: 4 };
 
@@ -67,6 +72,11 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
       ctx.drawImage(st.image, 0, 0);
     }
     ctx.restore();
+  }
+
+  if (st.image && st.aid) {
+    scratch ??= document.createElement("canvas");
+    drawAid(ctx, scratch, { image: st.image, view, width, height, dpr, ...st.aid });
   }
 
   if (st.orbifold) drawOrbifold(ctx, (w) => toScreen(st.view, w), st.orbifold);
@@ -109,14 +119,6 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
 
   if (st.hover) pointerLabel(ctx, st.hover.at, st.hover.text);
 
-  if (st.snapIndicator) {
-    const s = toScreen(view, st.snapIndicator);
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 7, 0, 2 * Math.PI);
-    ctx.strokeStyle = "#111";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
 
 }
 

@@ -3,6 +3,7 @@ import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
+import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
 import type { Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
@@ -35,7 +36,6 @@ import {
   labels,
   removeElement,
   ROTATION_ORDERS,
-  snap,
   type HandleRef,
   type RotationOrder,
   type Scene,
@@ -67,7 +67,6 @@ const MODE_KEY = "tiler.mode";
 /** "select": no tool active – dragging moves handles or the view (L7). */
 type Tool = "select" | "translation" | "rotation" | "mirror" | "glide";
 
-const SNAP_PX = 12;
 const HIT_PX = 8;
 const STORAGE_KEY = "tiler.scene";
 
@@ -96,10 +95,31 @@ const torus: TorusSettings = { view: "orbifold", swap: false, shift: 0, inflate:
 let size = { width: 0, height: 0, dpr: 1 };
 let pointer: Point | null = null; // screen coordinates
 let spaceDown = false;
-let altDown = false;
 let shiftDown = false;
 
 let imageMode: ImageMode = "original";
+/** How the placement aid shows the element being placed (aid.ts). */
+let aidMode: AidMode = loadAidMode();
+const AID_KEY = "tiler.aid";
+
+function loadAidMode(): AidMode {
+  try {
+    const m = localStorage.getItem("tiler.aid");
+    return m === "difference" || m === "off" ? m : "blend";
+  } catch {
+    return "blend";
+  }
+}
+
+function setAidMode(m: AidMode): void {
+  aidMode = m;
+  try {
+    localStorage.setItem(AID_KEY, m);
+  } catch {
+    /* ignore */
+  }
+  requestRender();
+}
 
 type Drag =
   | { type: "pan"; start: Point; startView: View }
@@ -238,19 +258,11 @@ function syncMosaicFromAnalysis(): void {
   if (m) mosaic.apply(m);
 }
 
-// --- coordinates & snapping ---------------------------------------------------------
+// --- coordinates ----------------------------------------------------------------
 
 function screenPos(e: MouseEvent): Point {
   const rect = canvas.getBoundingClientRect();
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-}
-
-/** World point under screen point s, snapped unless Alt is held. */
-function snapped(s: Point, exclude?: HandleRef): { point: Point; snappedTo: Point | null } {
-  const w = toWorld(view, s);
-  if (altDown) return { point: w, snappedTo: null };
-  const target = snap(scene, w, SNAP_PX / view.scale, exclude);
-  return { point: target ?? w, snappedTo: target };
 }
 
 // --- the fitted orbifold: the analysis' result -------------------------------------
@@ -776,19 +788,20 @@ function render(): void {
     status.textContent = gen.STATUS;
     return;
   }
-  let snapIndicator: Point | null = null;
   let ghost: { center: Point; order: RotationOrder } | null = null;
   let preview: Preview | null = null;
+  // The element being placed, for the placement aid.
+  let placing: AidElement | null = null;
 
   if (drag?.type === "create") {
     preview = { kind: drag.kind, from: drag.from, to: drag.to };
-    snapIndicator = altDown ? null : snap(scene, drag.to, 1e-9);
+    placing = { kind: drag.kind, points: [drag.from, drag.to] };
   } else if (drag?.type === "handle" && drag.ref && drag.moved) {
-    snapIndicator = altDown ? null : snap(scene, drag.last, 1e-9, drag.ref);
-  } else if (pointer && !drag && tool !== "select" && !spaceDown) {
-    const s = snapped(pointer);
-    snapIndicator = s.snappedTo;
-    if (tool === "rotation") ghost = { center: s.point, order };
+    const id = drag.ref.id;
+    placing = scene.elements.find((e) => e.id === id) ?? null;
+  } else if (pointer && !drag && tool === "rotation" && !spaceDown) {
+    ghost = { center: toWorld(view, pointer), order };
+    placing = { kind: "rotation", points: [ghost.center], order };
   }
 
   const domain = placed();
@@ -802,7 +815,7 @@ function render(): void {
     scene,
     preview,
     ghost,
-    snapIndicator,
+    aid: placing && aidMode !== "off" ? { el: placing, mode: aidMode } : null,
     orbifold: domain?.orbifold ?? null,
     culprits: contradiction?.culprits ?? [],
     selected: new Set(scene.selected ?? []),
@@ -830,7 +843,7 @@ function renderStatus(): void {
     coords = ` · x ${w.x.toFixed(1)}, y ${w.y.toFixed(1)}`;
   }
   status.textContent =
-    hints[tool] + " · Alt: ohne Einrasten · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
+    hints[tool] + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
 }
 
 let analysisTools: ToolList | null = null;
@@ -872,25 +885,6 @@ function finishCreate(d: Extract<Drag, { type: "create" }>): void {
   checkpoint();
   addElement(scene, { kind: d.kind, points: [d.from, d.to] });
   changed();
-}
-
-/**
- * Mirror and glide axes: turn the direction from → to onto a multiple of 15°
- * relative to a reference (the first other axis, else the image x axis),
- * keeping the length along the axis. Hand-drawn axes are never exactly at 45° or
- * 60° to each other, and slightly-off mirrors generate a non-discrete group.
- */
-function constrainAxis(from: Point, to: Point, excludeId?: number): Point {
-  if (altDown) return to;
-  const refEl = scene.elements.find((e) => (e.kind === "mirror" || e.kind === "glide") && e.id !== excludeId);
-  const ref = refEl ? Math.atan2(refEl.points[1].y - refEl.points[0].y, refEl.points[1].x - refEl.points[0].x) : 0;
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const step = Math.PI / 12;
-  const angle = ref + Math.round((Math.atan2(dy, dx) - ref) / step) * step;
-  const u = { x: Math.cos(angle), y: Math.sin(angle) };
-  const along = dx * u.x + dy * u.y;
-  return { x: from.x + along * u.x, y: from.y + along * u.y };
 }
 
 /** The selection rectangle released: select what it touches (Shift: add); a mere click clears the selection. */
@@ -976,13 +970,12 @@ canvas.addEventListener("pointerdown", (e) => {
     }
     case "rotation": {
       checkpoint();
-      addElement(scene, { kind: "rotation", points: [snapped(s).point], order });
+      addElement(scene, { kind: "rotation", points: [w], order });
       changed();
       break;
     }
     default: {
-      const p = snapped(s).point;
-      drag = { type: "create", kind: tool, from: p, to: p };
+      drag = { type: "create", kind: tool, from: w, to: w };
     }
   }
   requestRender();
@@ -1000,14 +993,10 @@ canvas.addEventListener("pointermove", (e) => {
     drag.moved ||= dist(s, drag.start) >= 4;
     const ref = drag.ref;
     if (!drag.moved || !ref) return;
-    drag.last = snapped(s, ref).point;
-    const el = scene.elements.find((e) => e.id === ref.id);
-    if (el && (el.kind === "mirror" || el.kind === "glide")) {
-      drag.last = constrainAxis(el.points[1 - ref.index], drag.last, el.id);
-    }
+    drag.last = toWorld(view, s);
     moveHandle(ref, drag.last);
   } else if (drag?.type === "create") {
-    drag.to = drag.kind === "translation" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
+    drag.to = toWorld(view, s);
   } else if (drag?.type === "rect") {
     drag.to = s;
   }
@@ -1057,7 +1046,6 @@ canvas.addEventListener(
 window.addEventListener("keydown", (e) => {
   // Shortcuts work everywhere except in text fields (checkboxes and sliders keep focus after a click).
   if (e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type)) return;
-  if (e.key === "Alt") altDown = true;
   if (e.key === "Shift") {
     shiftDown = true;
     requestRender();
@@ -1131,7 +1119,6 @@ window.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("keyup", (e) => {
-  if (e.key === "Alt") altDown = false;
   if (e.key === "Shift") shiftDown = false;
   if (!(e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type))) {
     if (mode === "analyse") analysisTools?.handleKey(e);
@@ -1145,7 +1132,6 @@ window.addEventListener("keyup", (e) => {
 });
 
 window.addEventListener("blur", () => {
-  altDown = false;
   shiftDown = false;
   spaceDown = false;
 });
@@ -1343,6 +1329,14 @@ createMenubar($("#menubar"), [
         unavailable: m === "original" ? undefined : checkUnavailable,
         action: () => setImageMode(m),
       })),
+      SEPARATOR,
+      ...(
+        [
+          ["blend", "Platzierungshilfe: Überblenden", "Beim Platzieren eines Elements das Bild um das Element gespiegelt, gedreht bzw. verschoben darüberlegen: stimmt es, bleibt das Bild scharf, sonst entsteht ein Doppelbild"],
+          ["difference", "Platzierungshilfe: Abweichung", "Beim Platzieren eines Elements zeigen, wo das bewegte Bild vom Original abweicht: stimmt es, wird es um das Element dunkel"],
+          ["off", "Platzierungshilfe: aus", "Elemente ohne Hilfe platzieren"],
+        ] as const
+      ).map(([m, label, hint]) => ({ label, hint, checked: () => aidMode === m, action: () => setAidMode(m) })),
     ],
   },
   {
