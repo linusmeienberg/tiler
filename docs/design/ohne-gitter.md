@@ -174,5 +174,5 @@ Jede Phase endet mit grünen Tests, Typprüfung und einem Commit.
 
 ## Offene Punkte
 
-- **Fluten bei weitem Herauszoomen:** bisher bis zu 6000 Kopien. Sonst Kopien pro Bildaufbau cachen.
+- **Fluten bei weitem Herauszoomen:** bis zu 6000 Kopien, darüber die Bitte, hineinzuzoomen. Gemessen: 3524 Kopien von \*632 in 9,5 ms, der Abbruch bei 6000 nach 17 ms – kein Cache nötig.
 - **Freies Zeichnen eines Patches:** nicht Teil dieses Plans; `check` liefert dafür später die Meldungen.
