@@ -82,7 +82,12 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    (A, B …) sind Drehzentren, Kanten (a, b …) Spiegel oder paarweise verklebt,
    durch eine Gleitspiegelung (gestrichelte Achse) oder eine Verschiebung. Die
    Buchstaben zieht man auf die ausgewählten Elemente im Bild. Was eindeutig ist,
-   ordnet tiler selbst zu; geraten wird nichts.
+   ordnet tiler selbst zu; geraten wird nichts. Mit dem ersten gezogenen
+   Buchstaben sind Gruppe und Zuordnung fixiert: Ab dann bestimmen die
+   zugeordneten Elemente den Orbifold, und die Auswahl lässt sich frei ändern
+   (etwa um ein Element zu verschieben), ohne die Einpassung abzubrechen.
+   Weitere Elemente kommen dazu, indem man einen Buchstaben auf sie zieht;
+   ins Leere gezogen hebt er seine Zuordnung auf.
 5. Sobald die Zuordnung den Orbifold festlegt, legt tiler ihn ins Bild
    (**eingepasst**). Die eingezeichneten Elemente werden dabei auf die genaue
    Lage korrigiert, Gruppe und ausgeschnittener Inhalt gehen ins Mosaik über.

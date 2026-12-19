@@ -40,6 +40,8 @@ import {
   type RotationOrder,
   type Scene,
   selectedElements,
+  orbifoldElements,
+  isFixed,
   hitsAt,
   handlesAt,
   elementsInRect,
@@ -314,7 +316,7 @@ interface FitState {
 let fitCache: { key: string; state: FitState } | null = null;
 
 function fitState(): FitState {
-  const marked = selectedElements(scene);
+  const marked = orbifoldElements(scene);
   const key = JSON.stringify([marked, scene.group, scene.assign]);
   if (fitCache?.key === key) return fitCache.state;
   const candidates = GROUPS.map((g) => g.conway).filter((c) => incompatibility(c, marked) === null);
@@ -340,7 +342,7 @@ function fitState(): FitState {
 function applyFit(): void {
   const f = fitState();
   if (f.result?.status !== "fitted" || !f.template || f.result.deviation < 1e-7) return;
-  for (const el of selectedElements(scene)) {
+  for (const el of orbifoldElements(scene)) {
     const feature = f.template.features.find((x) => x.id === f.assigned[el.id]);
     if (feature) el.points = corrected(f.template, f.result.T, el, feature);
   }
@@ -357,10 +359,17 @@ function fitContradiction(): Extract<AnalysisState, { kind: "contradiction" }> |
   const pct = Math.round((100 * r.deviation) / r.size);
   return {
     kind: "contradiction",
-    text: `Widerspruch: Die ausgewählten Elemente passen nicht als Ecken und Kanten eines Orbifolds ${f.template.conway} zusammen – ${name} läge ${pct} % der Orbifold-Größe neben ${feature ? feature.label : "seiner Stelle"}.`,
-    next: "Liegen alle ausgewählten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben, es aus der Auswahl nehmen (Shift-Klick) oder anders zuordnen.",
+    text: `Widerspruch: Die ${chosenWord()} Elemente passen nicht als Ecken und Kanten eines Orbifolds ${f.template.conway} zusammen – ${name} läge ${pct} % der Orbifold-Größe neben ${feature ? feature.label : "seiner Stelle"}.`,
+    next: isFixed(scene)
+      ? "Liegen alle zugeordneten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben oder anders zuordnen (Buchstaben des Orbifolds ins Leere ziehen hebt die Zuordnung auf)."
+      : "Liegen alle ausgewählten Elemente am Rand desselben Orbifolds (z. B. Drehzentren an den Ecken desselben Dreiecks)? Ein Element verschieben, es aus der Auswahl nehmen (Shift-Klick) oder anders zuordnen.",
     culprits: [r.element],
   };
+}
+
+/** The elements the orbifold is placed by, in words: the assigned ones once group and assignments are fixed. */
+function chosenWord(): string {
+  return isFixed(scene) ? "zugeordneten" : "ausgewählten";
 }
 
 /** Element id → label of the orbifold feature assigned to it. */
@@ -384,6 +393,8 @@ function assignFeature(f: Feature, id: number | null): void {
     return;
   }
   checkpoint();
+  // From the first assignment on, group and assignments are fixed: selecting other elements does not undo them.
+  scene.group = t.conway;
   const assign = { ...fitState().assigned, ...(scene.assign ?? {}) };
   for (const k of Object.keys(assign)) if (assign[Number(k)] === f.id) delete assign[Number(k)];
   if (el) {
@@ -558,7 +569,7 @@ let groupButtons = new Map<string, HTMLButtonElement>();
 /** Highlight the current group; in the analysis, fade the groups the marked elements exclude (by identity). */
 function renderGroupGrid(): void {
   const inAnalysis = mode === "analyse";
-  const marked = inAnalysis ? selectedElements(scene) : [];
+  const marked = inAnalysis ? orbifoldElements(scene) : [];
   showGroupGrid(groupButtons, {
     current: inAnalysis ? fitState().group : (mosaic.current.group?.patch.conway ?? null),
     inAnalysis,
@@ -611,8 +622,8 @@ function renderTemplate(): void {
   }
   $("#template-info").textContent =
     f.result?.status === "fitted"
-      ? `Eingepasst: ${t.conway} liegt im Bild, die ausgewählten Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die ausgewählten Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
+      ? `Eingepasst: ${t.conway} liegt im Bild, die ${chosenWord()} Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
+      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
@@ -694,14 +705,14 @@ function analysisPending(): string | null {
   if (mode !== "analyse" || !image) return null;
   const f = fitState();
   const names = labels(scene);
-  const marked = selectedElements(scene);
+  const marked = orbifoldElements(scene);
   if (scene.elements.length === 0) return "Noch keine Elemente eingezeichnet: Symmetrieelemente einzeichnen, dann die auswählen, die den Orbifold bestimmen.";
   if (!f.group) {
     return marked.length === 0
       ? "Die Elemente auswählen, die den Orbifold bestimmen (Auswahlwerkzeug V: Klick, Shift-Klick oder Rechteck aufziehen) – oder eine Gruppe in der Tabelle wählen."
       : `Noch ${f.candidates.length} Gruppen möglich: eine in der Tabelle wählen oder weitere Elemente markieren.`;
   }
-  if (f.reason) return `${f.group} passt nicht zu den ausgewählten Elementen: ${f.reason}.`;
+  if (f.reason) return `${f.group} passt nicht zu den ${chosenWord()} Elementen: ${f.reason}.`;
   const r = f.result;
   if (!r) return `${f.group} gewählt: die Elemente auswählen, die den Orbifold bestimmen (Klick, Shift-Klick oder Rechteck aufziehen).`;
   switch (r.status) {
@@ -712,7 +723,7 @@ function analysisPending(): string | null {
     case "failed":
       return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
     case "contradiction":
-      return "Die ausgewählten Elemente passen nicht zusammen – siehe Bild.";
+      return `Die ${chosenWord()} Elemente passen nicht zusammen – siehe Bild.`;
     case "fitted":
       return null;
   }
