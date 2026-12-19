@@ -25,7 +25,7 @@ Dafür gibt es drei Modi, umschaltbar oben links:
 |---|---|
 | **Analyse** | ein Foto laden, Symmetrieelemente einzeichnen, den Orbifold einpassen und prüfen |
 | **Orbifold** | den Orbifold in 3D drehen, ansehen und bemalen |
-| **Generierung** | das Mosaik als Muster sehen und exportieren |
+| **Generierung** | das Mosaik als Muster sehen, auf der Ebene bemalen und exportieren |
 
 Alle drei arbeiten am selben **Mosaik**: einer Symmetriegruppe und dem Inhalt
 ihres Fundamentalbereichs. Rechts oben ist es immer zu sehen, als kleiner
@@ -139,7 +139,13 @@ Körper](#der-orbifold-als-körper)).
 2. Den **Pinsel** wählen (Taste B, oder Shift gedrückt halten) und auf den
    Körper malen; Farbe und Breite stehen unter dem Pinsel. Jeder Strich setzt
    sich über die Klebekanten fort, ⌘Z nimmt ihn zurück.
-3. Im Reiter **Generierung** erscheint die Malerei als Muster.
+3. Im Reiter **Generierung** erscheint die Malerei als Muster. Dort lässt
+   sich ebenso malen, und zwar unverzerrt: Die Ebene ist das, was eine Ameise
+   sähe, die über den Orbifold läuft. Über eine verklebte Kante geht es auf der
+   anderen Seite weiter, an einem Spiegel sieht sie die gespiegelte
+   Fortsetzung. Jeder Strich erscheint sofort in allen Kopien und auf dem
+   Körper. Die Pinselbreite ist ein Anteil der Orbifold-Größe und
+   bedeutet auf dem Körper und in der Ebene, bei jedem Zoom, dasselbe.
 
 Das **Mosaik**, also Symmetriegruppe, Inhalt und Malerei, bleibt beim
 Neuladen erhalten. »Mosaik speichern« (⌘S) legt es als Bild ab, z. B.
@@ -156,9 +162,9 @@ machen.
 
 ![Generierung: eine Malerei unter der Gruppe 632](docs/generierung.jpg)
 
-Die **Generierung** zeigt das Mosaik als Muster, das die Ebene füllt. Sie
-ändert nichts daran; man wählt nur den Ausschnitt (Ziehen, Scrollen) und die
-Auflösung. »Exportieren …« (auch im Menü »Datei«) speichert den sichtbaren
+Die **Generierung** zeigt das Mosaik als Muster, das die Ebene füllt. Man
+wählt den Ausschnitt (Ziehen, Scrollen) und die Auflösung; mit dem Pinsel
+(B) malt man auf das Muster wie auf den Körper. »Exportieren …« (auch im Menü »Datei«) speichert den sichtbaren
 Ausschnitt als PNG.
 
 ## Bedienung auf einen Blick
@@ -169,7 +175,7 @@ Ausschnitt als PNG.
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
 | Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
-| Generierung | Ziehen verschiebt die Ansicht |
+| Generierung | Ziehen verschiebt die Ansicht, mit dem Pinsel (B, oder Shift halten) malt es; Leertaste+Ziehen verschiebt dann |
 
 ## Hintergrund
 
@@ -323,7 +329,7 @@ ohne DOM; die Tests liegen in denselben Ordnern.
 | `src/groups/domain.ts`, `src/groups/marks.ts` | der Patch als Zeichnung: Kantenpaare, Klassen der Ecken, Farben, Markierungen |
 | `src/analysis/` | vom Foto zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
 | `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`) |
-| `src/generate/generate.ts` | Generierung (reine Ausgabe) und Export |
+| `src/generate/generate.ts` | Generierung: Muster, Malen auf der Ebene, Export |
 | `src/space/` | Orbifold-Modus: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
 | `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `mosaic-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |

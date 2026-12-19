@@ -5,11 +5,12 @@ import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
-import type { Patch } from "../groups/patch";
+import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
 import { overlayCheck, type OverlayResult } from "../analysis/deviation";
 import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "../mosaic/picture";
+import { intoPatch, type Stroke } from "../mosaic/cell";
 import { History, labelOf, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "../mosaic/mosaicio";
 import { GROUPS } from "../groups/table";
@@ -132,7 +133,9 @@ type Drag =
   | { type: "handle"; ref: HandleRef | null; last: Point; start: Point; moved: boolean; ids: number[]; additive: boolean }
   | { type: "create"; kind: Preview["kind"]; from: Point; to: Point }
   /** Selection rectangle, in screen coordinates; with Shift it adds to the selection. */
-  | { type: "rect"; from: Point; to: Point; additive: boolean };
+  | { type: "rect"; from: Point; to: Point; additive: boolean }
+  /** Generation: a stroke being painted on the plane (world coordinates). */
+  | { type: "paint"; stroke: Stroke };
 let drag: Drag | null = null;
 
 // --- persistence & undo -----------------------------------------------------------
@@ -737,9 +740,10 @@ function renderOrbifold(): void {
     $("#orb-info").textContent = "3D-Ansicht wird geladen …";
     return;
   }
+  orb.setBrush(brushNow()); // the width follows the size of the orbifold
   const info = orb.update(source, torus, m.strokes);
   $("#orb-body-controls").hidden = info?.view === "torus";
-  $("#orb-width-value").textContent = `${$<HTMLInputElement>("#orb-width").value} px`;
+  $("#orb-width-value").textContent = brushLabel();
   const n = m.strokes.length;
   $("#orb-strokes").textContent = n ? `${n} Strich${n === 1 ? "" : "e"}` : "";
   $("#orb-inflate-value").textContent = `${Math.round(torus.inflate * 100)} %`;
@@ -795,8 +799,10 @@ function render(): void {
   if (mode === "generate") {
     syncGeneration();
     gen.draw(ctx, view, size.width, size.height, size.dpr);
+    $("#orb-width-value").textContent = brushLabel();
+    if (drag?.type === "paint") gen.drawStroke(ctx, view, size.width, size.height, size.dpr, drag.stroke);
     gen.renderPanel(size.width, size.height);
-    status.textContent = gen.STATUS;
+    status.textContent = brushOn ? gen.STATUS_BRUSH : gen.STATUS;
     return;
   }
   let ghost: { center: Point; order: RotationOrder } | null = null;
@@ -859,12 +865,27 @@ function renderStatus(): void {
 
 let analysisTools: ToolList | null = null;
 let orbifoldTools: ToolList | null = null;
+let generateTools: ToolList | null = null;
+/** The brush, shared by the 3D body and the plane of the generation. */
 let brushOn = false;
+
+/** Colour and width of the brush (side panel). */
+function brushNow(): { color: string; width: number } {
+  const patch = mosaic.current.group?.patch;
+  const percent = Number($<HTMLInputElement>("#orb-width").value);
+  return { color: $<HTMLInputElement>("#orb-color").value, width: patch ? (percent / 100) * sizeOf(patch) : percent };
+}
+
+/** The brush width is a share of the orbifold's size: pattern units, the same on the body, on the plane and at every zoom. */
+function brushLabel(): string {
+  return `${Number($<HTMLInputElement>("#orb-width").value).toLocaleString("de-CH")} %`;
+}
 
 function renderToolbar(): void {
   analysisTools?.render();
   orbifoldTools?.render();
-  canvas.style.cursor = mode === "generate" ? "grab" : tool === "select" ? "default" : "crosshair";
+  generateTools?.render();
+  canvas.style.cursor = mode === "generate" ? (brushOn ? "crosshair" : "grab") : tool === "select" ? "default" : "crosshair";
 }
 
 // --- actions --------------------------------------------------------------------
@@ -956,7 +977,12 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (e.button !== 0) return;
   if (mode === "generate") {
-    drag = { type: "pan", start: s, startView: view }; // pure output: dragging only navigates
+    // With the brush (or Shift held) dragging paints on the plane; otherwise it navigates.
+    if ((brushOn || e.shiftKey) && mosaic.current.group) {
+      drag = { type: "paint", stroke: { points: [toWorld(view, s)], ...brushNow() } };
+    } else {
+      drag = { type: "pan", start: s, startView: view };
+    }
     requestRender();
     return;
   }
@@ -999,7 +1025,12 @@ canvas.addEventListener("pointermove", (e) => {
   if (drag?.type === "pan") {
     view = { ...drag.startView, ox: drag.startView.ox + s.x - drag.start.x, oy: drag.startView.oy + s.y - drag.start.y };
   } else if (mode === "generate") {
-    return;
+    if (drag?.type !== "paint") return;
+    const pts = drag.stroke.points;
+    const w = toWorld(view, s);
+    const last = pts[pts.length - 1];
+    if (Math.hypot(w.x - last.x, w.y - last.y) < drag.stroke.width * 0.25) return;
+    pts.push(w);
   } else if (drag?.type === "handle") {
     drag.moved ||= dist(s, drag.start) >= 4;
     const ref = drag.ref;
@@ -1015,6 +1046,9 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 canvas.addEventListener("pointerup", () => {
+  if (drag?.type === "paint" && mosaic.current.group) {
+    mosaic.apply(withStrokes(mosaic.current, intoPatch(mosaic.current.group.patch, drag.stroke)));
+  }
   if (drag?.type === "create") finishCreate(drag);
   if (drag?.type === "handle") {
     const d = drag;
@@ -1099,6 +1133,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (mode === "generate") {
+    if (generateTools?.handleKey(e)) return;
+    if (e.key === "Escape" && brushOn) {
+      brushOn = false;
+      orb?.setPaintMode(false);
+      renderToolbar();
+    }
     if (e.key === "f" || e.key === "F") fitView();
     else if (e.key === "+" || e.key === "=") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 1.25);
     else if (e.key === "-") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 0.8);
@@ -1134,6 +1174,7 @@ window.addEventListener("keyup", (e) => {
   if (!(e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type))) {
     if (mode === "analyse") analysisTools?.handleKey(e);
     else if (mode === "orbifold") orbifoldTools?.handleKey(e);
+    else if (mode === "generate") generateTools?.handleKey(e);
   }
   if (e.key === " ") {
     spaceDown = false;
@@ -1424,6 +1465,28 @@ orbifoldTools = createToolList(
   },
 );
 
+generateTools = createToolList(
+  $("#tools-generate"),
+  [
+    {
+      id: "brush",
+      label: "Pinsel",
+      icon: ICONS.brush,
+      key: "B",
+      hint: "auf der Ebene malen – wie eine Ameise auf dem Orbifold: jeder Strich erscheint in allen Kopien zugleich, ohne Verzerrung (Shift hält den Pinsel kurz)",
+      unavailable: () => (mosaic.current.group ? null : "Das Mosaik hat noch keine Symmetriegruppe."),
+      options: (panel) => panel.append($("#brush-options")),
+    },
+  ],
+  () => (brushOn ? "brush" : null),
+  (id) => {
+    brushOn = id === "brush";
+    orb?.setPaintMode(brushOn);
+    renderToolbar();
+    requestRender();
+  },
+);
+
 // Canvas size follows its container, at device resolution.
 new ResizeObserver(() => {
   const rect = stage.getBoundingClientRect();
@@ -1457,9 +1520,11 @@ function setMode(m: Mode): void {
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
-  $("#tools-area").hidden = m === "generate"; // the generation has no tools (pure output, L6)
   $("#tools-analyse").hidden = m !== "analyse";
   $("#tools-orbifold").hidden = m !== "orbifold";
+  $("#tools-generate").hidden = m !== "generate";
+  // One brush panel, under the brush of the mode shown.
+  if (m !== "analyse") document.querySelector(`#tools-${m} .tool-options`)?.append($("#brush-options"));
   $("#panel").hidden = m === "analyse"; // the analysis has nothing beside the mosaic panel
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
@@ -1486,10 +1551,7 @@ gen.setupPanel(requestRender, () => void exportTiling());
 groupButtons = buildGroupGrid($("#mosaic-groups"), chooseGroup);
 // Painting on the 3D body.
 const brushFromPanel = () => {
-  orb?.setBrush({
-    color: $<HTMLInputElement>("#orb-color").value,
-    width: Number($<HTMLInputElement>("#orb-width").value),
-  });
+  orb?.setBrush(brushNow());
   requestRender();
 };
 for (const id of ["#orb-color", "#orb-width"]) $(id).addEventListener("input", brushFromPanel);
