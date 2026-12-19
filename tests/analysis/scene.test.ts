@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addElement, elementsInRect, emptyScene, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
+import { addElement, elementsInRect, emptyScene, handlesAt, hitsAt, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
 
 /** Three mirrors of a *442 cell whose corner is at (37, 23). */
 function sampleScene(): Scene {
@@ -40,6 +40,17 @@ describe("scene", () => {
     expect(elementsInRect(scene, { x: 80, y: 60 }, { x: 90, y: 70 })).toEqual([2, 3]); // (82, 68)
     expect(elementsInRect(scene, { x: 210, y: 210 }, { x: 190, y: 190 })).toEqual([4]);
     expect(elementsInRect(scene, { x: 100, y: 100 }, { x: 150, y: 150 })).toEqual([]);
+  });
+
+  it("lists every element under a point, points before arrows before axes", () => {
+    const scene = sampleScene(); // m₁ y = 23, m₂ x = 82, m₃ the diagonal; m₂ and m₃ meet at (82, 68)
+    addElement(scene, { kind: "rotation", points: [{ x: 82, y: 68 }], order: 4 }); // 4
+    addElement(scene, { kind: "translation", points: [{ x: 82, y: 68 }, { x: 120, y: 68 }] }); // 5
+    const at = hitsAt(scene, { x: 83, y: 68 }, 3);
+    expect(at.slice(0, 2)).toEqual([4, 5]);
+    expect(at.slice(2).sort()).toEqual([2, 3]);
+    expect(hitsAt(scene, { x: 82, y: 300 }, 3)).toEqual([2]); // far along m₂ only
+    expect(handlesAt(scene, { x: 82, y: 68 }, 1).map((h) => h.id).sort()).toEqual([2, 3, 4, 5]);
   });
 
   it("snaps to element points", () => {

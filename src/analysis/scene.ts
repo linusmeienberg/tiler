@@ -148,6 +148,35 @@ export function hitHandle(scene: Scene, p: Point, radius: number): HandleRef | n
   return best;
 }
 
+/** Which kinds win when elements lie on top of each other: points before arrows before axes. */
+const PICK_ORDER: Record<ElementKind, number> = { rotation: 0, translation: 1, glide: 2, mirror: 3 };
+
+/**
+ * All elements within `radius` of p – by a point of theirs, or by their axis or
+ * arrow – in the order a click picks them: rotation centers, translations,
+ * glide axes, mirrors; within a kind the nearest first.
+ */
+export function hitsAt(scene: Scene, p: Point, radius: number): number[] {
+  const hits: { id: number; rank: number; d: number }[] = [];
+  for (const el of scene.elements) {
+    let d = Math.min(...el.points.map((q) => dist(q, p)));
+    if (el.kind === "mirror" || el.kind === "glide") d = Math.min(d, distanceToLine(p, el.points[0], el.points[1]));
+    if (el.kind === "translation") d = Math.min(d, distanceToSegment(p, el.points[0], el.points[1]));
+    if (d <= radius) hits.push({ id: el.id, rank: PICK_ORDER[el.kind], d });
+  }
+  return hits.sort((a, b) => a.rank - b.rank || a.d - b.d || a.id - b.id).map((h) => h.id);
+}
+
+/** All handles within `radius` of p, nearest first. */
+export function handlesAt(scene: Scene, p: Point, radius: number): HandleRef[] {
+  const out: { ref: HandleRef; d: number }[] = [];
+  for (const el of scene.elements) el.points.forEach((q, index) => {
+    const d = dist(q, p);
+    if (d <= radius) out.push({ ref: { id: el.id, index }, d });
+  });
+  return out.sort((a, b) => a.d - b.d).map((h) => h.ref);
+}
+
 /** Element under p: a handle, or else a mirror/glide axis or a translation arrow passing within `radius`. */
 export function hitElement(scene: Scene, p: Point, radius: number): number | null {
   const handle = hitHandle(scene, p, radius);

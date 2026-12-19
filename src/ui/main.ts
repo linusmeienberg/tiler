@@ -32,7 +32,6 @@ import {
   dist,
   emptyScene,
   hitElement,
-  hitHandle,
   labels,
   removeElement,
   ROTATION_ORDERS,
@@ -41,6 +40,8 @@ import {
   type RotationOrder,
   type Scene,
   selectedElements,
+  hitsAt,
+  handlesAt,
   elementsInRect,
 } from "../analysis/scene";
 import { fitRect, toWorld, zoomAt, type View } from "../geometry/view";
@@ -96,13 +97,17 @@ let size = { width: 0, height: 0, dpr: 1 };
 let pointer: Point | null = null; // screen coordinates
 let spaceDown = false;
 let altDown = false;
+let shiftDown = false;
 
 let imageMode: ImageMode = "original";
 
 type Drag =
   | { type: "pan"; start: Point; startView: View }
-  /** `moved`: false while it is still a click (which selects the element). */
-  | { type: "handle"; ref: HandleRef; last: Point; start: Point; moved: boolean }
+  /**
+   * The selection tool pressed on elements (`ids`, in pick order): a click picks one of them,
+   * dragging moves the handle `ref` if there is one. `moved`: false while it is still a click.
+   */
+  | { type: "handle"; ref: HandleRef | null; last: Point; start: Point; moved: boolean; ids: number[]; additive: boolean }
   | { type: "create"; kind: Preview["kind"]; from: Point; to: Point }
   /** Selection rectangle, in screen coordinates; with Shift it adds to the selection. */
   | { type: "rect"; from: Point; to: Point; additive: boolean };
@@ -162,6 +167,45 @@ function setSelection(ids: number[]): void {
   checkpoint();
   scene.selected = next;
   changed();
+}
+
+/**
+ * The last click of the selection tool. Clicking the same spot again takes the
+ * next element lying there (with Shift: the one added before is swapped for it).
+ */
+let lastPick: { at: Point; ids: number[]; id: number; additive: boolean; before: number[] } | null = null;
+
+/**
+ * Which of the elements `ids` under screen point s a click picks. With Shift,
+ * only those not selected before take turns (all of them if every one is).
+ */
+function pickAt(s: Point, ids: number[], additive: boolean): { id: number; cycling: boolean; before: number[]; position: number; of: number } {
+  const l = lastPick;
+  const cycling = !!l && dist(l.at, s) < 5 && l.additive === additive && l.ids.length === ids.length && l.ids.every((id, k) => id === ids[k]);
+  const before = additive ? (cycling ? l!.before : (scene.selected ?? [])) : [];
+  const fresh = ids.filter((id) => !before.includes(id));
+  const pool = fresh.length ? fresh : ids;
+  const k = cycling ? (pool.indexOf(l!.id) + 1) % pool.length : 0;
+  return { id: pool[k], cycling, before, position: k + 1, of: pool.length };
+}
+
+/** A click of the selection tool on the elements `ids`: select one (Shift: add or remove it). */
+function applyPick(s: Point, ids: number[], additive: boolean): void {
+  const { id, before } = pickAt(s, ids, additive);
+  setSelection(additive ? (before.includes(id) ? before.filter((x) => x !== id) : [...before, id]) : [id]);
+  lastPick = { at: s, ids, id, additive, before };
+}
+
+/** What the next click would pick under the pointer, for the highlight and the label at the pointer. */
+function hoverPick(): { id: number; text: string; at: Point } | null {
+  if (mode !== "analyse" || tool !== "select" || drag || !pointer || spaceDown) return null;
+  const ids = hitsAt(scene, toWorld(view, pointer), HIT_PX / view.scale);
+  if (!ids.length) return null;
+  const { id, position, of } = pickAt(pointer, ids, shiftDown);
+  const name = labels(scene).get(id) ?? "?";
+  const action = shiftDown ? (isSelected(id) ? " abwählen" : " dazunehmen") : "";
+  const more = of > 1 ? ` · ${position} von ${of} hier – Klick wechselt` : "";
+  return { id, text: name + action + more, at: pointer };
 }
 
 /** Delete the selected elements. */
@@ -739,7 +783,7 @@ function render(): void {
   if (drag?.type === "create") {
     preview = { kind: drag.kind, from: drag.from, to: drag.to };
     snapIndicator = altDown ? null : snap(scene, drag.to, 1e-9);
-  } else if (drag?.type === "handle") {
+  } else if (drag?.type === "handle" && drag.ref && drag.moved) {
     snapIndicator = altDown ? null : snap(scene, drag.last, 1e-9, drag.ref);
   } else if (pointer && !drag && tool !== "select" && !spaceDown) {
     const s = snapped(pointer);
@@ -763,6 +807,7 @@ function render(): void {
     culprits: contradiction?.culprits ?? [],
     selected: new Set(scene.selected ?? []),
     selectionRect: drag?.type === "rect" ? { a: drag.from, b: drag.to } : null,
+    hover: hoverPick(),
     tags: featureTags(),
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
@@ -773,7 +818,7 @@ function render(): void {
 
 function renderStatus(): void {
   const hints: Record<Tool, string> = {
-    select: "Klick wählt aus, Shift-Klick ergänzt · Leerfläche ziehen: Auswahlrechteck · die Auswahl bestimmt den Orbifold · Griffe ziehen · Entf löscht die Auswahl · Leertaste+Ziehen verschiebt",
+    select: "Klick wählt aus, Shift-Klick ergänzt, nochmal klicken wechselt zum Element darunter · Leerfläche ziehen: Auswahlrechteck · die Auswahl bestimmt den Orbifold · Griffe ziehen · Entf löscht die Auswahl · Leertaste+Ziehen verschiebt",
     translation: "Von einem Punkt zu einem gleichwertigen Punkt ziehen, der nur durch Verschieben (ohne Drehen oder Spiegeln) entsteht",
     rotation: `Klicken setzt ein Drehzentrum der Ordnung ${order} (Tasten 2/3/4/6 wechseln)`,
     mirror: "Entlang der Spiegelachse ziehen",
@@ -914,21 +959,19 @@ canvas.addEventListener("pointerdown", (e) => {
   const w = toWorld(view, s);
   switch (tool) {
     case "select": {
-      const ref = hitHandle(scene, w, HIT_PX / view.scale);
-      const hitId = ref?.id ?? hitElement(scene, w, HIT_PX / view.scale);
-      if (hitId === null) {
+      const radius = HIT_PX / view.scale;
+      const ids = hitsAt(scene, w, radius);
+      if (ids.length === 0) {
         // Empty area: a selection rectangle (a mere click clears the selection, see pointerup).
         drag = { type: "rect", from: s, to: s, additive: e.shiftKey };
-      } else if (e.shiftKey) {
-        const now = scene.selected ?? [];
-        setSelection(isSelected(hitId) ? now.filter((id) => id !== hitId) : [...now, hitId]);
-      } else if (ref) {
-        // Dragging a handle leaves the selection (and with it the orbifold) as it is; a click selects.
-        checkpoint();
-        drag = { type: "handle", ref, last: w, start: s, moved: false };
-      } else if (!isSelected(hitId)) {
-        setSelection([hitId]);
+        break;
       }
+      // Dragging moves a handle – of a selected element if one lies here – and leaves the
+      // selection (and with it the orbifold) as it is; a click picks an element (pointerup).
+      const handles = handlesAt(scene, w, radius);
+      const ref = handles.find((h) => isSelected(h.id)) ?? handles[0] ?? null;
+      if (ref) checkpoint();
+      drag = { type: "handle", ref, last: w, start: s, moved: false, ids, additive: e.shiftKey };
       break;
     }
     case "rotation": {
@@ -948,20 +991,21 @@ canvas.addEventListener("pointerdown", (e) => {
 canvas.addEventListener("pointermove", (e) => {
   const s = screenPos(e);
   pointer = s;
+  shiftDown = e.shiftKey;
   if (drag?.type === "pan") {
     view = { ...drag.startView, ox: drag.startView.ox + s.x - drag.start.x, oy: drag.startView.oy + s.y - drag.start.y };
   } else if (mode === "generate") {
     return;
   } else if (drag?.type === "handle") {
     drag.moved ||= dist(s, drag.start) >= 4;
-    if (!drag.moved) return;
-    drag.last = snapped(s, drag.ref).point;
     const ref = drag.ref;
+    if (!drag.moved || !ref) return;
+    drag.last = snapped(s, ref).point;
     const el = scene.elements.find((e) => e.id === ref.id);
     if (el && (el.kind === "mirror" || el.kind === "glide")) {
       drag.last = constrainAxis(el.points[1 - ref.index], drag.last, el.id);
     }
-    moveHandle(drag.ref, drag.last);
+    moveHandle(ref, drag.last);
   } else if (drag?.type === "create") {
     drag.to = drag.kind === "translation" ? snapped(s).point : constrainAxis(drag.from, snapped(s).point);
   } else if (drag?.type === "rect") {
@@ -973,10 +1017,12 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", () => {
   if (drag?.type === "create") finishCreate(drag);
   if (drag?.type === "handle") {
-    if (drag.moved) changed();
+    const d = drag;
+    if (d.moved && d.ref) changed();
     else {
-      history.pop(); // nothing moved
-      if (!isSelected(drag.ref.id)) setSelection([drag.ref.id]);
+      if (d.ref) history.pop(); // nothing moved
+      drag = null;
+      applyPick(d.start, d.ids, d.additive);
     }
   }
   if (drag?.type === "rect") finishRect(drag);
@@ -1012,6 +1058,10 @@ window.addEventListener("keydown", (e) => {
   // Shortcuts work everywhere except in text fields (checkboxes and sliders keep focus after a click).
   if (e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type)) return;
   if (e.key === "Alt") altDown = true;
+  if (e.key === "Shift") {
+    shiftDown = true;
+    requestRender();
+  }
   // Menu shortcuts.
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
@@ -1082,6 +1132,7 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("keyup", (e) => {
   if (e.key === "Alt") altDown = false;
+  if (e.key === "Shift") shiftDown = false;
   if (!(e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type))) {
     if (mode === "analyse") analysisTools?.handleKey(e);
     else if (mode === "orbifold") orbifoldTools?.handleKey(e);
@@ -1095,6 +1146,7 @@ window.addEventListener("keyup", (e) => {
 
 window.addEventListener("blur", () => {
   altDown = false;
+  shiftDown = false;
   spaceDown = false;
 });
 
