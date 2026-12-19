@@ -8,7 +8,6 @@
  * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
 import { drawOrbifold } from "../groups/marks";
-import { drawStrokes, type Stroke } from "../mosaic/cell";
 import { domainOf } from "../groups/domain";
 import { centroid as centroidOf, norm } from "../geometry/polygon";
 import { copies as copiesOf, translations, type Patch } from "../groups/patch";
@@ -76,10 +75,14 @@ export function fitView(width: number, height: number): View {
 
 // --- drawing -----------------------------------------------------------------------
 
-/** `decorations`: background and D's outline (off for export). */
-export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number, decorations = true): void {
+/**
+ * `decorations`: background and D's outline (off for export). `content`: the
+ * copies of the patch (on screen they come from the SVG plane underneath, plane.ts;
+ * then the canvas stays transparent apart from D's outline and messages).
+ */
+export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number, decorations = true, content = true): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (decorations) {
+  if (decorations && content) {
     ctx.fillStyle = "#e7e5e4";
     ctx.fillRect(0, 0, width, height);
   } else {
@@ -98,6 +101,10 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
   }
   const { patch, centroid, canvas: picture, rect } = shown;
   const domain = patch.polygon;
+  if (!content) {
+    if (decorations && settings.showDomain) drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
+    return;
+  }
 
   const tl = toWorld(view, { x: 0, y: 0 });
   const br = toWorld(view, { x: width, y: height });
@@ -140,19 +147,6 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
-}
-
-/** A stroke being painted (world coordinates), in every copy on screen – until it is part of the mosaic. */
-export function drawStroke(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number, stroke: Stroke): void {
-  if (!shown) return;
-  const tl = toWorld(view, { x: 0, y: 0 });
-  const br = toWorld(view, { x: width, y: height });
-  const r = stroke.width + Math.max(...stroke.points.map((p) => Math.hypot(p.x - stroke.points[0].x, p.y - stroke.points[0].y)));
-  const copies = copiesOf(shown.patch, { x0: tl.x - r, y0: tl.y - r, x1: br.x + r, y1: br.y + r }, MAX_COPIES);
-  if (!copies) return;
-  const k = dpr * view.scale;
-  drawStrokes(ctx, [k, 0, 0, k, dpr * view.ox, dpr * view.oy], [stroke], copies);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 // --- side panel: export settings only ------------------------------------------------

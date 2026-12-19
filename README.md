@@ -333,6 +333,7 @@ ohne DOM; die Tests liegen in denselben Ordnern.
 | `src/analysis/` | vom Foto zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
 | `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`) |
 | `src/generate/generate.ts` | Generierung: Muster, Malen auf der Ebene, Export |
+| `src/generate/plane.ts` | die Ebene der Generierung als SVG: Patch-Kachel, Periodenzelle, `<pattern>` |
 | `src/space/` | Orbifold-Modus: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
 | `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `mosaic-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |

@@ -5,6 +5,7 @@ import { createMenubar, SEPARATOR } from "./menu";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
+import { Plane } from "../generate/plane";
 import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
@@ -78,6 +79,8 @@ const STORAGE_KEY = "tiler.scene";
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const stage = $<HTMLDivElement>("#stage");
 const canvas = $<HTMLCanvasElement>("#canvas");
+/** The plane of the generation (SVG, under the canvas; the canvas adds D's outline and takes the pointer). */
+const plane = new Plane($("#stage"), canvas);
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
 
@@ -544,6 +547,7 @@ function syncGeneration(): void {
   if (m === generated) return;
   const fresh = generated === null || generated.group !== m.group;
   generated = m;
+  plane.show(m.group ? { patch: m.group.patch, picture: m.content, strokes: m.strokes } : null);
   const shot = snapshot(m);
   gen.show(
     shot && m.group
@@ -798,9 +802,10 @@ function render(): void {
   }
   if (mode === "generate") {
     syncGeneration();
-    gen.draw(ctx, view, size.width, size.height, size.dpr);
+    plane.setView(view, size.width, size.height);
+    plane.setLive(drag?.type === "paint" ? drag.stroke : null);
+    gen.draw(ctx, view, size.width, size.height, size.dpr, true, false);
     $("#orb-width-value").textContent = brushLabel();
-    if (drag?.type === "paint") gen.drawStroke(ctx, view, size.width, size.height, size.dpr, drag.stroke);
     gen.renderPanel(size.width, size.height);
     status.textContent = brushOn ? gen.STATUS_BRUSH : gen.STATUS;
     return;
@@ -1529,6 +1534,7 @@ function setMode(m: Mode): void {
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
   canvas.hidden = m === "orbifold";
+  plane.visible = m === "generate";
   orb?.setActive(m === "orbifold");
   if (m === "orbifold" && !orb) {
     void loadOrb().then((o) => {
