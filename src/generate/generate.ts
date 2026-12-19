@@ -1,11 +1,14 @@
 /**
- * Generation mode: pure output (design doc L6). It shows the mosaic – its group
- * and the (painted) content of the fundamental domain – tiling the plane, and
- * exports the visible part. The only settings are those of the export.
+ * Generation mode: the mosaic – its group and the (painted) content of the
+ * fundamental domain – tiling the plane, and exports the visible part. It is
+ * also a canvas to paint on: what an ant walking on the orbifold would see is
+ * exactly this plane (the orbifold is flat), so a stroke anywhere here is a
+ * stroke on the orbifold, shown in every copy at once and without distortion.
  *
  * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
 import { drawOrbifold } from "../groups/marks";
+import { drawStrokes, type Stroke } from "../mosaic/cell";
 import { domainOf } from "../groups/domain";
 import { centroid as centroidOf, norm } from "../geometry/polygon";
 import { copies as copiesOf, translations, type Patch } from "../groups/patch";
@@ -139,6 +142,19 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
   drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
 }
 
+/** A stroke being painted (world coordinates), in every copy on screen – until it is part of the mosaic. */
+export function drawStroke(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number, stroke: Stroke): void {
+  if (!shown) return;
+  const tl = toWorld(view, { x: 0, y: 0 });
+  const br = toWorld(view, { x: width, y: height });
+  const r = stroke.width + Math.max(...stroke.points.map((p) => Math.hypot(p.x - stroke.points[0].x, p.y - stroke.points[0].y)));
+  const copies = copiesOf(shown.patch, { x0: tl.x - r, y0: tl.y - r, x1: br.x + r, y1: br.y + r }, MAX_COPIES);
+  if (!copies) return;
+  const k = dpr * view.scale;
+  drawStrokes(ctx, [k, 0, 0, k, dpr * view.ox, dpr * view.oy], [stroke], copies);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
 // --- side panel: export settings only ------------------------------------------------
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -170,7 +186,8 @@ export function renderPanel(width: number, height: number): void {
   $<HTMLButtonElement>("#gen-export").disabled = !shown;
 }
 
-export const STATUS = "Ziehen verschiebt die Ansicht · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
+export const STATUS = "Ziehen verschiebt die Ansicht · Pinsel (B, oder Shift halten) zum Malen · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
+export const STATUS_BRUSH = "Pinsel: Ziehen malt – auf dem Orbifold, in allen Kopien zugleich · Leertaste+Ziehen oder Scrollen verschiebt, ⌘+Scrollen zoomt · B oder Esc beendet den Pinsel · ⌘Z nimmt zurück";
 
 // --- export --------------------------------------------------------------------------
 

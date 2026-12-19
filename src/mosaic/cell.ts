@@ -7,7 +7,9 @@
  */
 import type { OrbifoldDomain } from "../groups/domain";
 import { drawOrbifold } from "../groups/marks";
-import { apply, type Isometry, type Point } from "../geometry/isometry";
+import { apply, inverse, type Isometry, type Point } from "../geometry/isometry";
+import { centroid, reach } from "../geometry/polygon";
+import { copies as copiesOf, translations, type Patch } from "../groups/patch";
 
 export interface CellOptions {
   a: Point;
@@ -161,3 +163,46 @@ function average(ps: Point[]): Point {
 }
 
 const dist = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y);
+
+/**
+ * A stroke painted anywhere in the plane, brought back to the orbifold patch:
+ * cut into pieces no longer than the shortest period, each moved by the g⁻¹
+ * of the copy g(D) it lies in. Every copy shows the same painting, so this
+ * changes nothing visible, but the strokes stay near D, where the cell and
+ * the 3D view look for them, however far one has walked.
+ */
+export function intoPatch(patch: Patch, stroke: Stroke): Stroke[] {
+  const { t1, t2 } = translations(patch);
+  const period = Math.min(Math.hypot(t1.x, t1.y), Math.hypot(t2.x, t2.y));
+  const pieces: Point[][] = [];
+  let piece: Point[] = [];
+  for (const p of stroke.points) {
+    if (piece.length && Math.hypot(p.x - piece[0].x, p.y - piece[0].y) > period / 2) {
+      pieces.push(piece);
+      piece = [piece[piece.length - 1]]; // overlap: the pieces join without a gap
+    }
+    piece.push(p);
+  }
+  if (piece.length) pieces.push(piece);
+
+  const D = patch.polygon;
+  const c0 = centroid(D);
+  const r = reach(D, c0);
+  return pieces.map((pts) => {
+    const c = pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
+    // The copy whose center is nearest: c lies in or next to it.
+    const around = copiesOf(patch, { x0: c.x - 2 * r, y0: c.y - 2 * r, x1: c.x + 2 * r, y1: c.y + 2 * r }, 2000) ?? [];
+    let best: Isometry | null = null;
+    let bestD = Infinity;
+    for (const g of around) {
+      const q = apply(g, c0);
+      const d = Math.hypot(q.x - c.x, q.y - c.y);
+      if (d < bestD) {
+        bestD = d;
+        best = g;
+      }
+    }
+    const back = best ? inverse(best) : null;
+    return { ...stroke, points: back ? pts.map((p) => apply(back, p)) : pts };
+  });
+}
