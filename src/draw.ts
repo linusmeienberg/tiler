@@ -1,5 +1,5 @@
 /** Rendering of image, symmetry elements and the fitted orbifold onto the canvas. */
-import type { OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain } from "./groups/domain";
 import type { Point } from "./isometry";
 import type { OverlayResult } from "./overlay";
 import { labels, type RotationOrder, type Scene, type SceneElement } from "./scene";
@@ -23,7 +23,7 @@ export interface Preview {
   to: Point;
 }
 
-/** Colors of the rotation-center orbit classes (inventory rows and canvas rings). */
+/** Colors of the rotation-center classes (canvas rings). */
 export const CLASS_COLORS = ["#0891b2", "#c026d3", "#65a30d", "#ea580c", "#4f46e5", "#0d9488"];
 
 
@@ -320,7 +320,7 @@ export function label(ctx: CanvasRenderingContext2D, text: string, p: Point, col
   ctx.fillText(text, p.x + 10, p.y - 10);
 }
 
-// --- canonical (orbifold) domain -----------------------------------------------------
+// --- the orbifold patch -----------------------------------------------------
 
 export const GLUE_COLORS = { rotation: "#111", translation: "#7c3aed", glide: COLORS.glide };
 

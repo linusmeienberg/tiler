@@ -1,11 +1,11 @@
 /**
- * The content of one lattice cell as a texture: the parallelogram
+ * The content of one period cell as a texture: the parallelogram
  * origin + u·a + v·b (0 ≤ u, v < 1) mapped onto a width × height canvas,
  * u to the right and v downwards. Built from copies g(D) of the fundamental
  * domain, so the texture is exactly periodic (seamless when wrapped), even if
  * the photo itself is not.
  */
-import type { OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain } from "./groups/domain";
 import { drawOrbifold } from "./draw";
 import { apply, type Isometry, type Point } from "./isometry";
 

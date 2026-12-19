@@ -1,16 +1,11 @@
 /**
  * The patch alone spreads over the plane: flooding across its edges covers a
- * region without gaps or overlaps, and gives the same copies and symmetry
- * elements as the earlier lattice-based construction (those comparisons go
- * with the old code).
+ * region without gaps or overlaps; the symmetry elements and translations
+ * derived from it are motions among those copies.
  */
 import { describe, expect, it } from "vitest";
-import { construct } from "../../src/construction";
-import { DEFAULT_PARAMS, findGroup, realize } from "../../src/groups";
-import { buildTiling } from "../../src/tiling";
-import { area, boundingBox, boxesMeet, centroid, clipToBox, insideConvex, type Box } from "../../src/geometry/polygon";
-import { inventory } from "../../src/inventory";
-import { apply, inverse, type Point } from "../../src/isometry";
+import { area, centroid, clipToBox, insideConvex, type Box } from "../../src/geometry/polygon";
+import { apply, inverse, kind, rotationCenter, rotationOrder, type Isometry, type Point } from "../../src/isometry";
 import {
   check,
   copies,
@@ -27,15 +22,19 @@ import {
 } from "../../src/groups/patch";
 import { GROUPS } from "../../src/groups/table";
 
-/** The lattice-based construction the table was generated from: realization, orbifold, translations. */
-function lattice(conway: string) {
-  const realization = realize(findGroup(conway), DEFAULT_PARAMS);
-  const tiling = buildTiling(realization, { x: 0.1234, y: 0.2345 }, "orbifold")!;
-  return { realization, domain: tiling.orbifold!, t1: tiling.translations.t1, t2: tiling.translations.t2 };
-}
-
 const BOX: Box = { x0: -230, y0: -170, x1: 260, y1: 210 };
 const near = (p: Point, q: Point, eps = 1e-6) => Math.hypot(p.x - q.x, p.y - q.y) < eps;
+const mid = (p: Point, q: Point) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+
+/** The axis of an orientation-reversing motion: through the midpoints of x and h(x). */
+function axisOf(h: Isometry): { a: Point; u: Point } {
+  const m1 = mid({ x: 0, y: 0 }, apply(h, { x: 0, y: 0 }));
+  const m2 = mid({ x: 97.1, y: 13.3 }, apply(h, { x: 97.1, y: 13.3 }));
+  const m3 = mid({ x: -11.9, y: 83.7 }, apply(h, { x: -11.9, y: 83.7 }));
+  const [p, q] = Math.hypot(m2.x - m1.x, m2.y - m1.y) > Math.hypot(m3.x - m1.x, m3.y - m1.y) ? [m1, m2] : [m1, m3];
+  const l = Math.hypot(q.x - p.x, q.y - p.y);
+  return { a: p, u: { x: (q.x - p.x) / l, y: (q.y - p.y) / l } };
+}
 
 describe("spreading a patch over the plane", () => {
   for (const g of GROUPS) {
@@ -53,52 +52,24 @@ describe("spreading a patch over the plane", () => {
         }
       });
 
-      it("gives the copies of the lattice-based construction", () => {
-        const t = lattice(g.conway);
-        const c = centroid(t.domain.polygon); // the table's patch is the template's, moved by −c
-        const cell = Math.hypot(t.t1.x, t.t1.y) + Math.hypot(t.t2.x, t.t2.y);
-        const old = construct(t.realization.generators, c, { radius: 8 * cell });
-        const shifted = (q: Point) => ({ x: q.x - c.x, y: q.y - c.y });
-        const oldCentres = old.elements
-          .map((e) => t.domain.polygon.map((v) => shifted(apply(e.g, v))))
-          .filter((poly) => boxesMeet(boundingBox(poly), BOX))
-          .map(centroid);
-        const newCentres = copies(p, BOX)!.map((h) => centroid(p.polygon.map((v) => apply(h, v))));
-        expect(newCentres.length).toBe(oldCentres.length);
-        for (const q of oldCentres) expect(newCentres.some((r) => near(q, r, 1e-6))).toBe(true);
-      });
-
-      it("finds the centers, mirrors and glide axes of the lattice-based inventory", () => {
-        const t = lattice(g.conway);
-        const c = centroid(t.domain.polygon);
-        const cell = Math.hypot(t.t1.x, t.t1.y) + Math.hypot(t.t2.x, t.t2.y);
-        const old = construct(t.realization.generators, c, { radius: 10 * cell });
-        const inv = inventory(old, c)!;
-        const box: Box = { x0: -123.4, y0: -101.7, x1: 141.3, y1: 108.9 }; // generic: no element on its border
-        const inBox = (q: Point) => q.x >= box.x0 && q.x <= box.x1 && q.y >= box.y0 && q.y <= box.y1;
+      it("finds centers, mirrors and glide axes that are motions of the group", () => {
+        const box: Box = { x0: -123.4, y0: -101.7, x1: 141.3, y1: 108.9 };
         const mine = elementsIn(p, box);
-        const oldCenters = inv.centers.map((z) => ({ ...z, point: { x: z.point.x - c.x, y: z.point.y - c.y } })).filter((z) => inBox(z.point));
-        expect(mine.centers.length).toBe(oldCenters.length);
-        for (const z of oldCenters) expect(mine.centers.some((w) => near(w.point, z.point, 1e-6) && w.order === z.order)).toBe(true);
-        const lineIn = (l: { a: Point; u: Point }) => {
-          // Does the line meet the box? (sign change over its corners)
-          const s = [
-            [box.x0, box.y0],
-            [box.x1, box.y0],
-            [box.x1, box.y1],
-            [box.x0, box.y1],
-          ].map(([x, y]) => l.u.x * (y - l.a.y) - l.u.y * (x - l.a.x));
-          return Math.min(...s) <= 0 && Math.max(...s) >= 0;
-        };
-        const shift = (l: { a: Point; u: Point }) => ({ a: { x: l.a.x - c.x, y: l.a.y - c.y }, u: l.u });
-        for (const [mineLines, oldLines] of [
-          [mine.mirrors, inv.mirrors],
-          [mine.glides, inv.glides],
-        ] as const) {
-          const expected = oldLines.map(shift).filter(lineIn);
-          expect(mineLines.length).toBe(expected.length);
-          for (const l of expected) expect(mineLines.some((m) => sameLine(m, l, 1e-6))).toBe(true);
+        // The group's motions that move the patch by at most a few box sizes.
+        const group = copies(p, { x0: -700, y0: -700, x1: 700, y1: 700 })!;
+        expect(mine.centers.length + mine.mirrors.length + mine.glides.length > 0).toBe(g.conway !== "o");
+        for (const z of mine.centers) {
+          const found = group.some((h) => kind(h) === "rotation" && near(rotationCenter(h), z.point, 1e-6) && rotationOrder(h) === z.order);
+          expect(found, `center ${z.order} at ${z.point.x}, ${z.point.y}`).toBe(true);
         }
+        for (const [lines, k] of [
+          [mine.mirrors, "reflection"],
+          [mine.glides, "glide"],
+        ] as const) {
+          for (const l of lines) expect(group.some((h) => kind(h) === k && sameLine(axisOf(h), l, 1e-6))).toBe(true);
+        }
+        // A glide axis is no mirror.
+        for (const l of mine.glides) expect(mine.mirrors.some((m) => sameLine(m, l, 1e-6))).toBe(false);
       });
 
       it("finds the copy containing a far point", () => {
@@ -135,10 +106,17 @@ describe("spreading a patch over the plane", () => {
 
       it("derives two shortest independent translations", () => {
         const { t1, t2 } = translations(p);
-        const t = lattice(g.conway);
         const len = (v: Point) => Math.hypot(v.x, v.y);
-        expect(len(t1)).toBeCloseTo(len(t.t1), 6);
-        expect(len(t2)).toBeCloseTo(len(t.t2), 6);
+        expect(Math.abs(t1.x * t2.y - t1.y * t2.x)).toBeGreaterThan(1e-6);
+        const shifts = copies(p, { x0: -700, y0: -700, x1: 700, y1: 700 })!
+          .filter((h) => kind(h) === "translation")
+          .map((h) => ({ x: h.tx, y: h.ty }));
+        for (const t of [t1, t2]) expect(shifts.some((v) => near(v, t, 1e-6))).toBe(true);
+        const shortest = Math.min(...shifts.map(len));
+        expect(len(t1)).toBeCloseTo(shortest, 6);
+        // t2: the shortest not parallel to t1.
+        const others = shifts.filter((v) => Math.abs(v.x * t1.y - v.y * t1.x) > 1e-6 * len(t1));
+        expect(len(t2)).toBeCloseTo(Math.min(...others.map(len)), 6);
       });
     });
   }

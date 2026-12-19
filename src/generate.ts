@@ -6,7 +6,7 @@
  * main.ts owns the canvas, view and the mosaic and hands it over with show().
  */
 import { drawOrbifold } from "./draw";
-import { domainOf } from "./fit";
+import { domainOf } from "./groups/domain";
 import { centroid as centroidOf, norm } from "./geometry/polygon";
 import { copies as copiesOf, translations, type Patch } from "./groups/patch";
 import type { Point } from "./isometry";

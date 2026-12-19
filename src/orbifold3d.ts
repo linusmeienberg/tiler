@@ -1,10 +1,10 @@
 /**
  * Orbifold mode: the pattern's orbifold in 3D. First stage: the torus ℝ²/Λ of
- * the translation lattice, textured with one lattice cell.
+ * the group's translations, textured with one period cell.
  *
  * A flat torus has no undistorted embedding in space, so the donut stretches the
  * texture: the middle circle of the tube is true to scale (radii from the
- * lattice vectors: 2πR = |a|, 2πr = |b|), the outside is stretched by
+ * translations: 2πR = |a|, 2πr = |b|), the outside is stretched by
  * (R + r)/R and the inside compressed by (R − r)/R. Which strip of the cell lies
  * outside is an arbitrary choice – a slider shifts it around the tube.
  *
@@ -18,19 +18,19 @@
 import * as THREE from "three";
 import { ArcballControls } from "three/examples/jsm/controls/ArcballControls.js";
 import { buildBody, bodyKind, type BodyKind, type BodyMesh, type GroupLines } from "./bodies";
-import type { OrbifoldDomain } from "./canonical";
+import type { OrbifoldDomain } from "./groups/domain";
 import { cellTransform, drawStrokes, type Stroke } from "./cell";
 import { CLASS_COLORS, COLORS } from "./draw";
 import type { Isometry, Point } from "./isometry";
 
-/** A pattern with a lattice: renders the parallelogram origin + [0,1)·a + [0,1)·b (default: a cell around p). */
+/** A periodic pattern: renders the parallelogram origin + [0,1)·a + [0,1)·b (default: a cell around p). */
 export interface PatternSource {
   key: string; // changes when the content changes
   label: string;
   symbol: string; // Conway symbol
   t1: Point;
   t2: Point;
-  /** The canonical domain, for the orbifold body (null if not available). */
+  /** The orbifold patch as drawn, for the orbifold body (null if not available). */
   orbifold: OrbifoldDomain | null;
   /** Mirrors, glide axes, centers and the reference point – for *x, xx, 22x. */
   lines: GroupLines | null;
@@ -74,12 +74,12 @@ export type ViewInfo =
 
 /** Distortion, relative to the middle ring of the tube (true to scale around the big circle). */
 export interface TorusInfo {
-  bigCircle: number; // length of the lattice vector around the big circle
+  bigCircle: number; // length of the translation around the big circle
   tube: number;
   stretch: number; // around the big circle, outside
   squeeze: number; // around the big circle, inside
   tubeFactor: number; // around the tube (1 unless the tube had to be made thinner)
-  /** Angle between the lattice vectors in degrees: the cell becomes a rectangle on the torus, so ≠ 90° means shear. */
+  /** Angle between the two translations in degrees: the cell becomes a rectangle on the torus, so ≠ 90° means shear. */
   angle: number;
 }
 
@@ -384,7 +384,7 @@ function showBody(source: PatternSource, settings: TorusSettings): BodyMesh | nu
   if (key !== bodyKey || !body) {
     const m = buildBody(source.symbol, source.orbifold, {
       inflate,
-      lattice: { t1: source.t1, t2: source.t2 },
+      translations: { t1: source.t1, t2: source.t2 },
       lines: source.lines ?? undefined,
     });
     if (!m) return null;

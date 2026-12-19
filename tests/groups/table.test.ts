@@ -4,10 +4,15 @@
  * it are those the patch implies.
  */
 import { describe, expect, it } from "vitest";
-import { COPIES_PER_CELL } from "../../src/inventory";
 import { apply, equals, glide, kind } from "../../src/isometry";
 import { check, copiesPerCell, elementsIn, gluing, parseConway, vertexCycles } from "../../src/groups/patch";
 import { GROUPS } from "../../src/groups/table";
+
+/** Order of the point group: patches per cell of the translations. */
+const COPIES_PER_CELL: Record<string, number> = {
+  o: 1, "2222": 2, "**": 2, xx: 2, "*x": 2, "*2222": 4, "22*": 4, "22x": 4, "2*22": 4,
+  "442": 4, "*442": 8, "4*2": 8, "333": 3, "*333": 6, "3*3": 6, "632": 6, "*632": 12,
+};
 
 const near = (p: { x: number; y: number }, q: { x: number; y: number }, eps = 1e-6) => Math.hypot(p.x - q.x, p.y - q.y) < eps;
 

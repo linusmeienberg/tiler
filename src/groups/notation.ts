@@ -46,24 +46,3 @@ export function price(symbol: string): number {
 export function passesPriceCheck(symbol: string): boolean {
   return Math.abs(price(symbol) - 2) < 1e-9;
 }
-
-/** The 17 wallpaper groups: Conway symbol → crystallographic (IUC) name. */
-export const WALLPAPER_GROUPS: Record<string, string> = {
-  o: "p1",
-  "2222": "p2",
-  "**": "pm",
-  xx: "pg",
-  "*x": "cm",
-  "*2222": "pmm",
-  "22*": "pmg",
-  "22x": "pgg",
-  "2*22": "cmm",
-  "442": "p4",
-  "*442": "p4m",
-  "4*2": "p4g",
-  "333": "p3",
-  "*333": "p3m1",
-  "3*3": "p31m",
-  "632": "p6",
-  "*632": "p6m",
-};

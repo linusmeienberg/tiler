@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { passesPriceCheck, price, priceBreakdown, WALLPAPER_GROUPS } from "../src/orbifold";
+import { passesPriceCheck, price, priceBreakdown } from "../../src/groups/notation";
+import { GROUPS } from "../../src/groups/table";
 
 describe("price check", () => {
   it("all 17 wallpaper groups cost exactly 2", () => {
-    expect(Object.keys(WALLPAPER_GROUPS)).toHaveLength(17);
-    for (const symbol of Object.keys(WALLPAPER_GROUPS)) {
+    expect(GROUPS).toHaveLength(17);
+    for (const symbol of GROUPS.map((g) => g.conway)) {
       expect(passesPriceCheck(symbol), symbol).toBe(true);
     }
   });

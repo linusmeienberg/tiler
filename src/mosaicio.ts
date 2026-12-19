@@ -3,7 +3,7 @@
  * (design doc O5), and keeping the current mosaic across reloads.
  *
  * File format: "<name>.<symbol>.tiling.png" – an ordinary PNG showing the
- * pattern (a seamless tile where the lattice has one), with the exact group
+ * pattern (a seamless tile where the translations allow one), with the exact group
  * inside as text. Without that text (e.g. after an image editor dropped it),
  * group and tile are derived from the file name and the picture's size.
  * Older ".tiler.json" files still open.
@@ -126,7 +126,7 @@ async function fromPng(bytes: Uint8Array, fileName: string): Promise<AppMosaic> 
 
 /**
  * Without data inside: the group from the file name, the picture taken as one
- * rectangular period of its lattice (the aspect ratio must fit).
+ * rectangular period of its translations (the aspect ratio must fit).
  */
 function fromFileName(fileName: string, picture: Picture): { group: MosaicGroup; rect: Rect; seamless: boolean } {
   const parsed = parsePictureFileName(fileName);
