@@ -32,6 +32,24 @@ export interface Scene {
   assign?: Record<number, string>;
 }
 
+/**
+ * The elements the orbifold is placed by. Once elements are assigned to the
+ * chosen group's orbifold (drag and drop), group and assignments are fixed:
+ * the assigned elements, whatever else is selected. Before that: the selected
+ * elements.
+ */
+export function orbifoldElements(scene: Scene): SceneElement[] {
+  const assigned = new Set(Object.keys(scene.assign ?? {}).map(Number));
+  const fixed = scene.group ? scene.elements.filter((e) => assigned.has(e.id)) : [];
+  return fixed.length ? fixed : selectedElements(scene);
+}
+
+/** Group and assignments are fixed (orbifoldElements): the selection no longer decides the orbifold. */
+export function isFixed(scene: Scene): boolean {
+  const assigned = new Set(Object.keys(scene.assign ?? {}).map(Number));
+  return !!scene.group && scene.elements.some((e) => assigned.has(e.id));
+}
+
 /** The selected elements, in drawing order. */
 export function selectedElements(scene: Scene): SceneElement[] {
   const selected = new Set(scene.selected ?? []);

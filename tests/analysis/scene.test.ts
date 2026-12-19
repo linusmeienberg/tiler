@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addElement, elementsInRect, emptyScene, handlesAt, hitsAt, hitElement, hitHandle, labels, withoutUnknown, type Scene } from "../../src/analysis/scene";
+import { addElement, elementsInRect, isFixed, orbifoldElements, removeElement, emptyScene, handlesAt, hitsAt, hitElement, hitHandle, labels, withoutUnknown, type Scene } from "../../src/analysis/scene";
 
 /** Three mirrors of a *442 cell whose corner is at (37, 23). */
 function sampleScene(): Scene {
@@ -60,5 +60,21 @@ describe("scene", () => {
     // Far along m₂ (x = 82), away from all handles.
     expect(hitElement(scene, { x: 83, y: 400 }, 3)).toBe(2);
     expect(hitElement(scene, { x: 300, y: 400 }, 3)).toBeNull();
+  });
+
+  it("fixes the orbifold's elements once some are assigned", () => {
+    const scene: Scene = { elements: [], nextId: 1 };
+    const a = addElement(scene, { kind: "rotation", points: [{ x: 0, y: 0 }], order: 2 });
+    const b = addElement(scene, { kind: "rotation", points: [{ x: 5, y: 0 }], order: 2 });
+    scene.selected = [b.id];
+    expect(orbifoldElements(scene).map((e) => e.id)).toEqual([b.id]);
+    expect(isFixed(scene)).toBe(false);
+    scene.group = "2222";
+    scene.assign = { [a.id]: "A" };
+    expect(isFixed(scene)).toBe(true);
+    expect(orbifoldElements(scene).map((e) => e.id)).toEqual([a.id]);
+    removeElement(scene, a.id);
+    expect(isFixed(scene)).toBe(false);
+    expect(orbifoldElements(scene).map((e) => e.id)).toEqual([b.id]);
   });
 });
