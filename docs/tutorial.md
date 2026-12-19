@@ -14,11 +14,11 @@ Bild und schneidet ihn aus.
 
 | Werkzeug | Taste | was man einzeichnet |
 |---|---|---|
+| **Auswahl** | V | Elemente auswählen: anklicken, mit Shift ergänzen oder ein Rechteck aufziehen. Die ausgewählten Elemente bestimmen den Orbifold |
 | **Verschiebung** | T | von einem Punkt zu einem gleichwertigen Punkt ziehen, der nur durch Verschieben entsteht, ohne Drehen oder Spiegeln (Conway nennt das ein »Wunder«) |
 | **Drehzentrum** | D | auf einen Punkt klicken, um den sich das Muster drehen lässt; 2, 3, 4 oder 6 wählt die Ordnung |
 | **Spiegelachse** | S | entlang einer Spiegellinie ziehen |
 | **Gleitachse** | G | entlang der Achse einer Gleitspiegelung ziehen, vom Start- zum Endpunkt: Die Länge ist der Gleitvektor |
-| **Orbifold** | O | eingezeichnete Elemente anklicken, um sie für den Orbifold zu markieren |
 
 Ein Gitter braucht es nicht. Der Orbifold ist ein Vieleck, das im Bild
 festgelegt werden muss. Seine Ecken sind Drehzentren, seine Kanten Spiegel oder
@@ -48,8 +48,8 @@ Die Achsen sind von Hand leicht schief gezeichnet; das macht nichts.
 
 ![Zwei Gleitachsen und eine Verschiebung](tutorial/pg-3-gezeichnet.jpg)
 
-**4.** Mit dem **Orbifold-Werkzeug** (O) die drei Elemente anklicken; sie werden
-gelb hinterlegt. Die Gruppentabelle rechts blasst alle Gruppen aus, die diese
+**4.** Mit dem **Auswahlwerkzeug** (V) ein Rechteck um die drei Elemente
+aufziehen (oder sie mit Shift-Klick auswählen); sie werden gelb hinterlegt. Die Gruppentabelle rechts blasst alle Gruppen aus, die diese
 Elemente nicht haben können.
 
 ![Markiert: die Tabelle grenzt ein](tutorial/pg-4-markiert.jpg)
@@ -102,7 +102,7 @@ einer Gleitachse wäre sie nötig.
 
 ![Drei 2-Zentren, eine Verschiebung, eine Gleitachse](tutorial/pgg-3-gezeichnet.jpg)
 
-**4.** Alle fünf mit dem Orbifold-Werkzeug markieren. Es bleiben sechs Gruppen
+**4.** Alle fünf auswählen (Rechteck aufziehen oder ⌘A). Es bleiben sechs Gruppen
 möglich.
 
 ![Markiert](tutorial/pgg-4-markiert.jpg)
@@ -134,7 +134,7 @@ Zentren im Bild.
 
 ## Wenn etwas nicht passt
 
-- **Grau in der Tabelle:** Die Gruppe kann die markierten Elemente nicht haben;
+- **Grau in der Tabelle:** Die Gruppe kann die ausgewählten Elemente nicht haben;
   der Tooltip sagt, warum (z. B. »hat kein 4-Zentrum«). Häufige Ursache: Das
   Drehzentrum-Werkzeug stand noch auf einer anderen Ordnung.
 - **»Damit die Lage feststeht, fehlt noch …«:** Die zugeordneten Elemente legen
