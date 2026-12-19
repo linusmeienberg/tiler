@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { construct } from "../src/construction";
-import { findGroup, GROUPS, realize } from "../src/groups";
-import { inventory } from "../src/inventory";
+import { check } from "../src/groups/patch";
+import { GROUPS } from "../src/groups/table";
 import {
   EMPTY_MOSAIC,
   fromFile,
@@ -11,24 +10,11 @@ import {
   withGroup,
   withoutStrokes,
   withStrokes,
+  tableGroup,
   type Mosaic,
-  type MosaicGroup,
 } from "../src/mosaic";
 
-const params = { size: 100, ratio: 1.3, angleDeg: 74 };
-
-function group(conway: string): MosaicGroup {
-  const g = findGroup(conway);
-  return {
-    label: `${g.conway} (${g.iuc})`,
-    symbol: g.conway,
-    realization: realize(g, params),
-    table: { group: g.conway, params },
-    base: { x: 21.37, y: 13.12 },
-    reference: { x: 0, y: 0 },
-    origin: "table",
-  };
-}
+const group = tableGroup;
 
 const stroke = (x: number) => ({ points: [{ x, y: 0 }, { x: x + 5, y: 3 }], color: "#b91c1c", width: 6 });
 
@@ -92,12 +78,10 @@ describe("file format", () => {
     const back = await fromFile<string>(json, async (url) => url.split(",")[1]);
     expect(back.content).toEqual(m.content);
     expect(back.strokes).toEqual(m.strokes);
-    expect(back.group!.symbol).toBe(conway);
     expect(back.group!.origin).toBe("table"); // kept (an explicitly opened file is marked by the caller)
-    // The group generated from the saved cosets is the same group.
-    const p = back.group!.base;
-    const c = construct(back.group!.realization.generators, p, { radius: 800 });
-    expect(inventory(c, p)!.symbol).toBe(conway);
+    // The same patch: the group and its fundamental domain.
+    expect(back.group!.patch).toEqual(m.group!.patch);
+    expect(check(back.group!.patch)).toEqual([]);
   });
 
   it("an empty mosaic survives too", async () => {
@@ -108,8 +92,13 @@ describe("file format", () => {
   it("rejects other files with a message for the user", async () => {
     await expect(fromFile({ hello: 1 }, async () => null)).rejects.toThrow("kein tiler-Mosaik");
     await expect(fromFile({ format: "tiler-mosaic", version: 99 }, async () => null)).rejects.toThrow("neueren");
+    await expect(fromFile({ format: "tiler-mosaic", version: 1, group: null }, async () => null)).rejects.toThrow("älteren");
+    // A patch that is no orbifold of its group.
+    const bad = JSON.parse(JSON.stringify(toFile(withGroup(group("442")), () => "")));
+    bad.group.patch.conway = "632";
+    await expect(fromFile(bad, async () => null)).rejects.toThrow("kein Orbifold");
     await expect(
-      fromFile({ format: "tiler-mosaic", version: 1, group: { a1: { x: 1, y: 0 } }, content: null, strokes: [] }, async () => null),
+      fromFile({ format: "tiler-mosaic", version: 2, group: { patch: { conway: "442" } }, content: null, strokes: [] }, async () => null),
     ).rejects.toThrow("unvollständig");
   });
 });
