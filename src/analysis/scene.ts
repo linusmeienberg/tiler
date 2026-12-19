@@ -24,18 +24,43 @@ export interface SceneElement {
 export interface Scene {
   elements: SceneElement[];
   nextId: number;
-  /** Ids of the elements marked with the orbifold tool (fit.ts). */
-  orbifold?: number[];
+  /** Ids of the selected elements: they decide which groups fit and where the orbifold lies (fit.ts). */
+  selected?: number[];
   /** The group chosen for them (Conway symbol), if the user picked one. */
   group?: string;
   /** Element id → feature id of the group's orbifold (drag and drop). */
   assign?: Record<number, string>;
 }
 
-/** The elements marked with the orbifold tool. */
-export function markedElements(scene: Scene): SceneElement[] {
-  const marked = new Set(scene.orbifold ?? []);
-  return scene.elements.filter((e) => marked.has(e.id));
+/**
+ * The elements the orbifold is placed by. Once elements are assigned to the
+ * chosen group's orbifold (drag and drop), group and assignments are fixed:
+ * the assigned elements, whatever else is selected. Before that: the selected
+ * elements.
+ */
+export function orbifoldElements(scene: Scene): SceneElement[] {
+  const assigned = new Set(Object.keys(scene.assign ?? {}).map(Number));
+  const fixed = scene.group ? scene.elements.filter((e) => assigned.has(e.id)) : [];
+  return fixed.length ? fixed : selectedElements(scene);
+}
+
+/** Group and assignments are fixed (orbifoldElements): the selection no longer decides the orbifold. */
+export function isFixed(scene: Scene): boolean {
+  const assigned = new Set(Object.keys(scene.assign ?? {}).map(Number));
+  return !!scene.group && scene.elements.some((e) => assigned.has(e.id));
+}
+
+/** The selected elements, in drawing order. */
+export function selectedElements(scene: Scene): SceneElement[] {
+  const selected = new Set(scene.selected ?? []);
+  return scene.elements.filter((e) => selected.has(e.id));
+}
+
+/** Elements with at least one of their points in the rectangle spanned by a and b. */
+export function elementsInRect(scene: Scene, a: Point, b: Point): number[] {
+  const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+  const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  return scene.elements.filter((e) => e.points.some((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)).map((e) => e.id);
 }
 
 export interface HandleRef {
@@ -55,7 +80,7 @@ export function addElement(scene: Scene, element: Omit<SceneElement, "id">): Sce
 
 export function removeElement(scene: Scene, id: number): void {
   scene.elements = scene.elements.filter((e) => e.id !== id);
-  if (scene.orbifold) scene.orbifold = scene.orbifold.filter((x) => x !== id);
+  if (scene.selected) scene.selected = scene.selected.filter((x) => x !== id);
   if (scene.assign) delete scene.assign[id];
 }
 
@@ -84,7 +109,7 @@ export function withoutUnknown(scene: Scene): Scene {
   return {
     ...scene,
     elements,
-    ...(scene.orbifold ? { orbifold: scene.orbifold.filter((id) => ids.has(id)) } : {}),
+    ...(scene.selected ? { selected: scene.selected.filter((id) => ids.has(id)) } : {}),
     ...(scene.assign ? { assign: Object.fromEntries(Object.entries(scene.assign).filter(([id]) => ids.has(Number(id)))) } : {}),
   };
 }
@@ -102,28 +127,7 @@ export function describe(el: SceneElement): string {
   }
 }
 
-// --- snapping and hit testing ---------------------------------------------------
-
-/** Nearest snap target within `radius`: every point of every element except `exclude`. */
-export function snap(scene: Scene, p: Point, radius: number, exclude?: HandleRef): Point | null {
-  let best: Point | null = null;
-  let bestDist = radius;
-  const consider = (c: Point) => {
-    const d = dist(c, p);
-    if (d <= bestDist) {
-      best = c;
-      bestDist = d;
-    }
-  };
-
-  for (const el of scene.elements) {
-    el.points.forEach((pt, index) => {
-      if (exclude && exclude.id === el.id && exclude.index === index) return;
-      consider(pt);
-    });
-  }
-  return best;
-}
+// --- hit testing ---------------------------------------------------
 
 /** Nearest element point (handle) within `radius`. */
 export function hitHandle(scene: Scene, p: Point, radius: number): HandleRef | null {
@@ -139,6 +143,35 @@ export function hitHandle(scene: Scene, p: Point, radius: number): HandleRef | n
     });
   }
   return best;
+}
+
+/** Which kinds win when elements lie on top of each other: points before arrows before axes. */
+const PICK_ORDER: Record<ElementKind, number> = { rotation: 0, translation: 1, glide: 2, mirror: 3 };
+
+/**
+ * All elements within `radius` of p – by a point of theirs, or by their axis or
+ * arrow – in the order a click picks them: rotation centers, translations,
+ * glide axes, mirrors; within a kind the nearest first.
+ */
+export function hitsAt(scene: Scene, p: Point, radius: number): number[] {
+  const hits: { id: number; rank: number; d: number }[] = [];
+  for (const el of scene.elements) {
+    let d = Math.min(...el.points.map((q) => dist(q, p)));
+    if (el.kind === "mirror" || el.kind === "glide") d = Math.min(d, distanceToLine(p, el.points[0], el.points[1]));
+    if (el.kind === "translation") d = Math.min(d, distanceToSegment(p, el.points[0], el.points[1]));
+    if (d <= radius) hits.push({ id: el.id, rank: PICK_ORDER[el.kind], d });
+  }
+  return hits.sort((a, b) => a.rank - b.rank || a.d - b.d || a.id - b.id).map((h) => h.id);
+}
+
+/** All handles within `radius` of p, nearest first. */
+export function handlesAt(scene: Scene, p: Point, radius: number): HandleRef[] {
+  const out: { ref: HandleRef; d: number }[] = [];
+  for (const el of scene.elements) el.points.forEach((q, index) => {
+    const d = dist(q, p);
+    if (d <= radius) out.push({ ref: { id: el.id, index }, d });
+  });
+  return out.sort((a, b) => a.d - b.d).map((h) => h.ref);
 }
 
 /** Element under p: a handle, or else a mirror/glide axis or a translation arrow passing within `radius`. */

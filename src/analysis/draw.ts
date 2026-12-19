@@ -1,6 +1,7 @@
 /** Rendering of image, symmetry elements and the fitted orbifold onto the canvas. */
 import type { OrbifoldDomain } from "../groups/domain";
 import { COLORS, drawOrbifold, glyph, haloStroke } from "../groups/marks";
+import { drawAid, type AidElement, type AidMode } from "./aid";
 import type { Point } from "../geometry/isometry";
 import type { OverlayResult } from "./deviation";
 import { labels, type RotationOrder, type Scene, type SceneElement } from "./scene";
@@ -22,9 +23,12 @@ export interface DrawState {
   orbifold: OrbifoldDomain | null;
   /** Drawn elements involved in a contradiction (marked red). */
   culprits: number[];
-  /** Elements marked with the orbifold tool, and whether that tool is active (others fade). */
-  marked: Set<number>;
-  marking: boolean;
+  /** The selected elements: they decide the orbifold (glow, large handles). */
+  selected: Set<number>;
+  /** What a click of the selection tool would pick (thin highlight), with a label at the pointer (screen coordinates). */
+  hover: { id: number; text: string; at: Point } | null;
+  /** The selection rectangle being drawn (screen coordinates), or null. */
+  selectionRect: { a: Point; b: Point } | null;
   /** Element id → the orbifold feature assigned to it (shown as a tag). */
   tags: Map<number, string>;
   /** Replaces the plain image in the overlay check. */
@@ -35,11 +39,14 @@ export interface DrawState {
   dpr: number;
   image: HTMLImageElement | null;
   scene: Scene;
-  selectedId: number | null;
   preview: Preview | null;
   ghost: { center: Point; order: RotationOrder } | null;
-  snapIndicator: Point | null;
+  /** The element being placed and how its placement aid is shown (aid.ts), or null. */
+  aid: { el: AidElement; mode: AidMode } | null;
 }
+
+/** Reused between frames by the placement aid. */
+let scratch: HTMLCanvasElement | null = null;
 
 const KIND_ORDER = { mirror: 1, glide: 2, translation: 3, rotation: 4 };
 
@@ -67,19 +74,24 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     ctx.restore();
   }
 
+  if (st.image && st.aid) {
+    scratch ??= document.createElement("canvas");
+    drawAid(ctx, scratch, { image: st.image, view, width, height, dpr, ...st.aid });
+  }
+
   if (st.orbifold) drawOrbifold(ctx, (w) => toScreen(st.view, w), st.orbifold);
 
   const names = labels(st.scene);
   for (const el of st.scene.elements) if (st.culprits.includes(el.id)) markContradiction(ctx, st, el);
   const sorted = [...st.scene.elements].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
   for (const el of sorted) {
-    const selected = el.id === st.selectedId;
-    const marked = st.marked.has(el.id);
-    ctx.globalAlpha = st.marking && !marked ? 0.4 : 1;
-    if (marked) markedGlow(ctx, st, el);
-    drawElement(ctx, st, el, selected ? COLORS.selected : COLORS[el.kind], names.get(el.id) ?? "", selected);
+    const selected = st.selected.has(el.id);
+    if (selected) selectionGlow(ctx, st, el);
+    drawElement(ctx, st, el, COLORS[el.kind], names.get(el.id) ?? "", selected);
   }
   ctx.globalAlpha = 1;
+  const hovered = st.hover && st.scene.elements.find((e) => e.id === st.hover!.id);
+  if (hovered) selectionGlow(ctx, st, hovered, { color: COLORS.hover, alpha: 0.7, width: 3 });
   for (const el of st.scene.elements) {
     const tag = st.tags.get(el.id);
     if (tag) featureTag(ctx, toScreen(view, el.points[0]), tag);
@@ -93,14 +105,20 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   if (st.ghost) glyph(ctx, toScreen(view, st.ghost.center), st.ghost.order, COLORS.rotation);
   ctx.globalAlpha = 1;
 
-  if (st.snapIndicator) {
-    const s = toScreen(view, st.snapIndicator);
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 7, 0, 2 * Math.PI);
-    ctx.strokeStyle = "#111";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+  if (st.selectionRect) {
+    const { a, b } = st.selectionRect;
+    ctx.save();
+    ctx.fillStyle = "rgba(245, 158, 11, 0.12)";
+    ctx.strokeStyle = COLORS.selected;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 3]);
+    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.strokeRect(Math.min(a.x, b.x) + 0.5, Math.min(a.y, b.y) + 0.5, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.restore();
   }
+
+  if (st.hover) pointerLabel(ctx, st.hover.at, st.hover.text);
+
 
 }
 
@@ -136,13 +154,13 @@ function drawElement(
   if (el.kind !== "rotation") for (const p of s) handle(ctx, p, color, selected);
 }
 
-/** A soft amber band under an element marked for the orbifold. */
-function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement): void {
+/** A soft amber band under a selected element. */
+function selectionGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneElement, style = { color: "#f59e0b", alpha: 0.45, width: 9 }): void {
   const s = el.points.map((p) => toScreen(st.view, p));
   ctx.save();
-  ctx.strokeStyle = "#f59e0b";
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 9;
+  ctx.strokeStyle = style.color;
+  ctx.globalAlpha = style.alpha;
+  ctx.lineWidth = style.width;
   ctx.lineCap = "round";
   ctx.beginPath();
   if (el.kind === "rotation") ctx.arc(s[0].x, s[0].y, 14, 0, 2 * Math.PI);
@@ -153,6 +171,26 @@ function markedGlow(ctx: CanvasRenderingContext2D, st: DrawState, el: SceneEleme
     }
   else infiniteLine(ctx, s[0], s[1], st);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** A small light label below-right of the pointer. */
+function pointerLabel(ctx: CanvasRenderingContext2D, at: Point, text: string): void {
+  ctx.save();
+  ctx.font = "12px system-ui, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  const x = at.x + 14;
+  const y = at.y + 16;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.strokeStyle = COLORS.hover;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 18, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#1c1917";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 5, y + 9.5);
   ctx.restore();
 }
 
