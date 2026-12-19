@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addElement, elementsInRect, emptyScene, handlesAt, hitsAt, hitElement, hitHandle, labels, snap, withoutUnknown, type Scene } from "../../src/analysis/scene";
+import { addElement, elementsInRect, emptyScene, handlesAt, hitsAt, hitElement, hitHandle, labels, withoutUnknown, type Scene } from "../../src/analysis/scene";
 
 /** Three mirrors of a *442 cell whose corner is at (37, 23). */
 function sampleScene(): Scene {
@@ -51,16 +51,6 @@ describe("scene", () => {
     expect(at.slice(2).sort()).toEqual([2, 3]);
     expect(hitsAt(scene, { x: 82, y: 300 }, 3)).toEqual([2]); // far along m₂ only
     expect(handlesAt(scene, { x: 82, y: 68 }, 1).map((h) => h.id).sort()).toEqual([2, 3, 4, 5]);
-  });
-
-  it("snaps to element points", () => {
-    const scene = sampleScene();
-    expect(snap(scene, { x: 84, y: 66 }, 6)).toEqual({ x: 82, y: 68 });
-    expect(snap(scene, { x: 60, y: 90 }, 6)).toBeNull();
-    const free = emptyScene();
-    addElement(free, { kind: "rotation", points: [{ x: 5, y: 5 }], order: 2 });
-    expect(snap(free, { x: 6, y: 4 }, 3)).toEqual({ x: 5, y: 5 });
-    expect(snap(free, { x: 6, y: 4 }, 3, { id: 1, index: 0 })).toBeNull();
   });
 
   it("hits handles first, then infinite axes", () => {

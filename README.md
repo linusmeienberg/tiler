@@ -66,8 +66,12 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
      ziehen, der nur durch Verschieben entsteht, ohne Drehen oder Spiegeln
      (Conways »Wunder«).
 
-   Punkte rasten an passenden Stellen ein, Alt schaltet das ab. Ein Gitter
-   braucht es nicht.
+   Beim Platzieren hilft eine lokale Vorschau: Rund um das Element wird das
+   Bild gespiegelt, gedreht bzw. verschoben und, in einem weichen Fenster,
+   über das Original geblendet. Stimmt die Lage, bleibt das Bild scharf;
+   sonst entsteht ein Doppelbild. »Ansicht → Platzierungshilfe« wählt
+   stattdessen die Abweichung (rot, wo sich Bild und bewegtes Bild
+   unterscheiden) oder schaltet die Hilfe ab. Ein Gitter braucht es nicht.
 3. Mit dem **Auswahlwerkzeug** (V) die Elemente auswählen, die den Orbifold
    festlegen sollen: anklicken, mit Shift ergänzen oder ein Rechteck um sie
    aufziehen. Liegen Elemente übereinander, zeigt der Zeiger, welches ein
@@ -158,7 +162,7 @@ Ausschnitt als PNG.
 |---|---|
 | alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
-| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, Alt ohne Einrasten. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
+| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
 | Generierung | Ziehen verschiebt die Ansicht |
 
