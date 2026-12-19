@@ -24,6 +24,32 @@ export function templateHitAt(hits: readonly TemplateHit[], x: number, y: number
   return best;
 }
 
+/** An arrow from a to b (CSS pixels), with a halo so that it reads over the marks. */
+function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, color: string): void {
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+  const head = Math.min(9, l / 3);
+  const tip = { x: b.x - u.x * head, y: b.y - u.y * head };
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const [style, width] of [["rgba(255,255,255,0.9)", 5], [color, 2]] as const) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(b.x, b.y);
+  ctx.lineTo(tip.x - u.y * head * 0.55, tip.y + u.x * head * 0.55);
+  ctx.lineTo(tip.x + u.y * head * 0.55, tip.y - u.x * head * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Draw the template; `holder`: feature id → name of the element it is assigned to. */
 export function drawTemplate(canvas: HTMLCanvasElement, t: Template, holder: Map<string, string>): TemplateHit[] {
   const dpr = window.devicePixelRatio || 1;
@@ -90,10 +116,19 @@ export function drawTemplate(canvas: HTMLCanvasElement, t: Template, holder: Map
     return { x: p.x + ((p.x - c.x) / d) * 14, y: p.y + ((p.y - c.y) / d) * 14 };
   };
   const edgeMiddle = (k: number) => S({ x: (P[k].x + P[(k + 1) % P.length].x) / 2, y: (P[k].y + P[(k + 1) % P.length].y) / 2 });
+  // Glides and translations are assigned by their vector, as they are drawn in the image:
+  // an arrow (on the glide axis; across the patch between the glued edges), the letter at the arrow.
+  const arrows = t.features.filter((f) => f.kind === "glide" || f.kind === "translation");
+  for (const f of arrows) arrow(ctx, S(f.points[0]), S(f.points[1]), f.kind === "glide" ? COLORS.glide : COLORS.translation);
   for (const f of t.features) {
-    // Centers just outside their vertex; mirrors at their edge; glides and translations at both edges they glue.
+    // Centers just outside their vertex; mirrors at their edge; glides and translations at their arrow.
     if (f.kind === "center") chip(f, outside(S(f.points[0])), holder.get(f.id));
-    else for (const k of f.edges ?? []) chip(f, outside(edgeMiddle(k)), holder.get(f.id));
+    else if (f.kind === "mirror") for (const k of f.edges ?? []) chip(f, outside(edgeMiddle(k)), holder.get(f.id));
+    else {
+      // Towards the head, so that arrows crossing in the middle (o) keep their letters apart.
+      const [a, b] = f.points.map(S);
+      chip(f, { x: a.x + 0.68 * (b.x - a.x), y: a.y + 0.68 * (b.y - a.y) }, holder.get(f.id));
+    }
   }
   return hits;
 }

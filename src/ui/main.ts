@@ -626,7 +626,7 @@ function renderTemplate(): void {
   $("#template-info").textContent =
     f.result?.status === "fitted"
       ? `Eingepasst: ${t.conway} liegt im Bild, die ${chosenWord()} Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Gleitachsen (gestrichelt; ihre Länge ist der Gleitvektor) bzw. Verschiebungen.";
+      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Pfeile auf Gleitachsen (grün, auf der gestrichelten Achse; die Länge ist der Gleitvektor) bzw. Verschiebungen (violett, von Kante zu Partnerkante).";
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
