@@ -10,9 +10,9 @@ import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
 import { overlayCheck, type OverlayResult } from "../analysis/deviation";
-import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, snapshot, sourceFor, thumbnail, type AppMosaic } from "../mosaic/picture";
+import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, sourceFor, thumbnail, type AppMosaic } from "../mosaic/picture";
 import { intoPatch, type Stroke } from "../mosaic/cell";
-import { History, labelOf, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
+import { History, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "../mosaic/mosaicio";
 import { GROUPS } from "../groups/table";
 import { buildGroupGrid, mosaicState, showGroupGrid } from "./mosaic-ui";
@@ -548,12 +548,7 @@ function syncGeneration(): void {
   const fresh = generated === null || generated.group !== m.group;
   generated = m;
   plane.show(m.group ? { patch: m.group.patch, picture: m.content, strokes: m.strokes } : null);
-  const shot = snapshot(m);
-  gen.show(
-    shot && m.group
-      ? { patch: m.group.patch, label: labelOf(m.group), ...shot }
-      : null,
-  );
+  gen.show(m.group?.patch ?? null);
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
 }
 
@@ -804,7 +799,7 @@ function render(): void {
     syncGeneration();
     plane.setView(view, size.width, size.height);
     plane.setLive(drag?.type === "paint" ? drag.stroke : null);
-    gen.draw(ctx, view, size.width, size.height, size.dpr, true, false);
+    gen.draw(ctx, view, size.width, size.height, size.dpr);
     $("#orb-width-value").textContent = brushLabel();
     gen.renderPanel(size.width, size.height);
     status.textContent = brushOn ? gen.STATUS_BRUSH : gen.STATUS;
@@ -1228,9 +1223,9 @@ async function openMosaic(file: File): Promise<void> {
   }
 }
 
-async function saveMosaic(): Promise<void> {
+async function saveMosaic(format: "png" | "svg" = "png"): Promise<void> {
   try {
-    await saveMosaicFile(mosaic.current);
+    await saveMosaicFile(mosaic.current, format);
     showMessage(null);
   } catch (err) {
     showMessage(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)} Erst eine Gruppe wählen oder in der Analyse bestimmen, dann noch einmal speichern.`);
@@ -1239,7 +1234,7 @@ async function saveMosaic(): Promise<void> {
 
 /** Saved mosaics are pictures too; their name tells them apart from photos. */
 function isMosaicFile(file: File): boolean {
-  return /\.tiling\.png$|\.tiler\.json$/i.test(file.name);
+  return /\.tiling\.(png|svg)$|\.tiler\.json$/i.test(file.name);
 }
 
 /** Photos are only loaded into the analysis (L6). */
@@ -1262,10 +1257,11 @@ function loadExample(example = EXAMPLES[0]): void {
   loadImage(import.meta.env.BASE_URL + example.file, example.credit);
 }
 
-async function exportTiling(): Promise<void> {
-  const out = await gen.exportView(view, size.width, size.height);
+async function exportTiling(format: "png" | "svg" = "png"): Promise<void> {
+  const m = mosaic.current;
+  const out = m.group ? await gen.exportView({ patch: m.group.patch, picture: m.content, strokes: m.strokes }, view, size.width, size.height, format).catch(() => null) : null;
   if (!out) {
-    showMessage("Export nicht möglich: Ist das Mosaik leer oder zu weit herausgezoomt? Eine Gruppe wählen oder »Einpassen« (F), dann noch einmal exportieren.");
+    showMessage("Export nicht möglich: Ist das Mosaik leer? Eine Gruppe wählen oder in der Analyse bestimmen, dann noch einmal exportieren.");
     return;
   }
   const a = document.createElement("a");
@@ -1304,7 +1300,7 @@ createMenubar($("#menubar"), [
       { label: "Neu", hint: "Einen neuen, leeren Arbeitsbereich: ohne Foto, ohne Elemente, ohne Mosaik", action: newWorkspace },
       SEPARATOR,
       { label: "Foto öffnen …", shortcut: "⌘O", hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
-      { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
+      { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png« oder ».tiling.svg«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
         label: "Mosaik speichern",
         shortcut: "⌘S",
@@ -1312,18 +1308,27 @@ createMenubar($("#menubar"), [
         unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
         action: () => void saveMosaic(),
       },
-      SEPARATOR,
       {
-        label: "Exportieren …",
-        hint: "Den sichtbaren Ausschnitt der Pflasterung als PNG speichern",
+        label: "Mosaik als SVG speichern",
+        hint: "Als Vektorgrafik »name.symbol.tiling.svg« speichern: eine nahtlose Kachel, die Malerei als Pfade, das ganze Mosaik in der Datei – beim Öffnen bleiben die Striche Striche",
+        unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
+        action: () => void saveMosaic("svg"),
+      },
+      SEPARATOR,
+      ...(["png", "svg"] as const).map((format) => ({
+        label: format === "png" ? "Als PNG exportieren …" : "Als SVG exportieren …",
+        hint:
+          format === "png"
+            ? "Den sichtbaren Ausschnitt der Pflasterung als PNG speichern (Auflösung im Export-Bereich)"
+            : "Den sichtbaren Ausschnitt der Pflasterung als SVG speichern: exakt, die Malerei als Pfade, das Bild eingebettet",
         unavailable: () =>
           mode !== "generate"
             ? "Exportiert wird die Pflasterung in der Ansicht »Generierung«."
             : !mosaic.current.group
               ? "Das Mosaik ist leer: erst eine Symmetriegruppe wählen oder bestimmen."
               : null,
-        action: () => void exportTiling(),
-      },
+        action: () => void exportTiling(format),
+      })),
     ],
   },
   {
@@ -1553,7 +1558,7 @@ function setMode(m: Mode): void {
 for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[data-mode]")) {
   btn.addEventListener("click", () => setMode(btn.dataset.mode as Mode));
 }
-gen.setupPanel(requestRender, () => void exportTiling());
+gen.setupPanel(requestRender, (format) => void exportTiling(format));
 groupButtons = buildGroupGrid($("#mosaic-groups"), chooseGroup);
 // Painting on the 3D body.
 const brushFromPanel = () => {

@@ -2,10 +2,16 @@
  * The mosaic in the browser: saving it as a picture file and opening it again
  * (design doc O5), and keeping the current mosaic across reloads.
  *
- * File format: "<name>.<symbol>.tiling.png" – an ordinary PNG showing the
- * pattern (a seamless tile where the translations allow one), with the exact group
- * inside as text. Without that text (e.g. after an image editor dropped it),
- * group and tile are derived from the file name and the picture's size.
+ * File formats:
+ * - "<name>.<symbol>.tiling.png" – an ordinary PNG showing the pattern (a
+ *   seamless tile where the translations allow one), painting baked in, with
+ *   the exact group inside as text. Without that text (e.g. after an image
+ *   editor dropped it), group and tile are derived from the file name and the
+ *   picture's size.
+ * - "<name>.<symbol>.tiling.svg" – the same tile as SVG (mosaic/svg.ts): the
+ *   content embedded once, the painting as paths, and the whole mosaic in
+ *   <metadata> (the content referenced as "#t-content") – it opens again
+ *   with the strokes as strokes.
  * Older ".tiler.json" files still open.
  */
 import { normalized, transformed, translations } from "../groups/patch";
@@ -24,7 +30,8 @@ import {
   type MosaicGroup,
   type Rect,
 } from "./mosaic";
-import { contentFromPicture, tileOf, type AppMosaic, type Picture } from "./picture";
+import { contentFromPicture, tileOf, tileRegion, type AppMosaic, type Picture } from "./picture";
+import { planeDocument } from "./svg";
 import { isPng, readText, withText } from "./pngtext";
 
 const AUTOSAVE_KEY = "tiler.mosaic";
@@ -63,16 +70,42 @@ async function mosaicPng(m: AppMosaic): Promise<Uint8Array | null> {
   return withText(png, PNG_KEY, JSON.stringify(pictureMeta(m.group, tile.rect, tile.seamless)));
 }
 
-/** Save the mosaic as "<name>.<symbol>.tiling.png" – with a save dialog where the browser has one. */
-export async function saveMosaicFile(m: AppMosaic): Promise<void> {
-  const png = await mosaicPng(m);
-  if (!png || !m.group) throw new Error("Das Mosaik ist leer.");
-  const blob = new Blob([png as BlobPart], { type: "image/png" });
-  const suggested = pictureFileName(currentName, m.group.patch.conway);
+/** Where the content of a mosaic saved as SVG is referenced in its metadata. */
+const SVG_CONTENT = "#t-content";
+
+/** The mosaic as an SVG document with its data inside; null while it has no group. */
+export function mosaicSvg(m: AppMosaic): string | null {
+  const region = tileRegion(m);
+  if (!region || !m.group) return null;
+  const href = m.content ? encodePicture(m.content.image) : null;
+  return planeDocument({ patch: m.group.patch, picture: m.content, strokes: m.strokes }, region.rect, region.size.width, region.size.height, href, {
+    title: `tiler-Mosaik ${m.group.patch.conway}`,
+    metadata: JSON.stringify(toFile(m, () => SVG_CONTENT)),
+  });
+}
+
+/**
+ * Save the mosaic as "<name>.<symbol>.tiling.png" or ".svg" – with a save
+ * dialog where the browser has one.
+ */
+export async function saveMosaicFile(m: AppMosaic, format: "png" | "svg" = "png"): Promise<void> {
+  if (!m.group) throw new Error("Das Mosaik ist leer.");
+  let blob: Blob;
+  if (format === "svg") {
+    const svg = mosaicSvg(m);
+    if (!svg) throw new Error("Das Mosaik ist leer.");
+    blob = new Blob([svg], { type: "image/svg+xml" });
+  } else {
+    const png = await mosaicPng(m);
+    if (!png) throw new Error("Das Mosaik ist leer.");
+    blob = new Blob([png as BlobPart], { type: "image/png" });
+  }
+  const suggested = pictureFileName(currentName, m.group.patch.conway, format);
+  const type = format === "svg" ? { description: "tiler-Mosaik (SVG)", accept: { "image/svg+xml": [".svg"] } } : { description: "tiler-Mosaik (PNG)", accept: { "image/png": [".png"] } };
   const picker = (window as unknown as { showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
   if (picker) {
     try {
-      const handle = await picker({ suggestedName: suggested, types: [{ description: "tiler-Mosaik (PNG)", accept: { "image/png": [".png"] } }] });
+      const handle = await picker({ suggestedName: suggested, types: [type] });
       const writable = await handle.createWritable();
       await writable.write(blob);
       await writable.close();
@@ -96,17 +129,47 @@ export async function openMosaicFile(file: File): Promise<AppMosaic> {
   let m: AppMosaic;
   if (isPng(bytes)) {
     m = await fromPng(bytes, file.name);
+  } else if (isSvg(bytes)) {
+    m = await fromSvg(new TextDecoder().decode(bytes));
   } else {
     let data: unknown;
     try {
       data = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
-      throw new Error("Die Datei ist kein tiler-Mosaik (erwartet: ein PNG-Bild »name.symbol.tiling.png«).");
+      throw new Error("Die Datei ist kein tiler-Mosaik (erwartet: »name.symbol.tiling.png« oder ».tiling.svg«).");
     }
     m = await fromFile(data, decodePicture);
   }
   currentName = baseName(file.name);
   return m.group ? { ...m, group: { ...m.group, origin: "file" } } : m;
+}
+
+function isSvg(bytes: Uint8Array): boolean {
+  const head = new TextDecoder().decode(bytes.subarray(0, 512)).replace(/^\uFEFF/, "").trimStart();
+  return head.startsWith("<") && /<svg[\s>]/.test(new TextDecoder().decode(bytes.subarray(0, 4096)));
+}
+
+/** A mosaic saved as SVG: its data in <metadata id="tiler-mosaic">, the content an embedded image. */
+async function fromSvg(text: string): Promise<AppMosaic> {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  if (doc.querySelector("parsererror")) throw new Error("Die SVG-Datei ist beschädigt.");
+  const meta = doc.getElementById("tiler-mosaic")?.textContent;
+  if (!meta) throw new Error("Das SVG enthält keine tiler-Daten (erwartet: ein mit tiler gespeichertes »name.symbol.tiling.svg«).");
+  let data: { content?: { image?: string } | null };
+  try {
+    data = JSON.parse(meta);
+  } catch {
+    throw new Error("Die tiler-Daten im SVG sind beschädigt.");
+  }
+  // The content is embedded once, as the image the metadata points to.
+  const ref = data.content?.image;
+  if (data.content && typeof ref === "string" && ref.startsWith("#")) {
+    const image = doc.getElementById(ref.slice(1));
+    const href = image?.getAttribute("href") ?? image?.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+    if (!href) throw new Error("Der Inhalt fehlt in der SVG-Datei.");
+    data.content.image = href;
+  }
+  return fromFile(data, decodePicture);
 }
 
 async function fromPng(bytes: Uint8Array, fileName: string): Promise<AppMosaic> {

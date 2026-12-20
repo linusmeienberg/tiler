@@ -317,14 +317,14 @@ export function rectangularPeriod(a1: Point, a2: Point, maxCoefficient = 4): { w
 }
 
 /** Conway symbols use *, which file systems dislike: written as ★ in file names. */
-export function pictureFileName(name: string, symbol: string): string {
+export function pictureFileName(name: string, symbol: string, ext: "png" | "svg" = "png"): string {
   const safeName = name.replace(/[\\/:*?"<>|]/g, "").trim() || "mosaik";
-  return `${safeName}.${symbol.replace(/\*/g, "★")}.tiling.png`;
+  return `${safeName}.${symbol.replace(/\*/g, "★")}.tiling.${ext}`;
 }
 
-/** Name and Conway symbol from "<name>.<symbol>.tiling.png" (null if it is not such a name). */
+/** Name and Conway symbol from "<name>.<symbol>.tiling.png" or ".svg" (null if it is not such a name). */
 export function parsePictureFileName(file: string): { name: string; symbol: string } | null {
-  const m = /^(.*)\.([^.]+)\.tiling\.png$/i.exec(file);
+  const m = /^(.*)\.([^.]+)\.tiling\.(png|svg)$/i.exec(file);
   if (!m) return null;
   const symbol = m[2].replace(/★/g, "*");
   return GROUPS.some((g) => g.conway === symbol) ? { name: m[1], symbol } : null;
@@ -332,5 +332,5 @@ export function parsePictureFileName(file: string): { name: string; symbol: stri
 
 /** Without the data inside the file: the base name to offer when saving again. */
 export function baseName(file: string): string {
-  return parsePictureFileName(file)?.name ?? file.replace(/\.tiler\.json$|\.json$|\.png$/i, "");
+  return parsePictureFileName(file)?.name ?? file.replace(/\.tiler\.json$|\.json$|\.png$|\.svg$/i, "");
 }

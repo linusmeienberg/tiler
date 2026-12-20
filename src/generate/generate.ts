@@ -1,26 +1,28 @@
 /**
  * Generation mode: the mosaic – its group and the (painted) content of the
- * fundamental domain – tiling the plane, and exports the visible part. It is
- * also a canvas to paint on: what an ant walking on the orbifold would see is
- * exactly this plane (the orbifold is flat), so a stroke anywhere here is a
- * stroke on the orbifold, shown in every copy at once and without distortion.
+ * fundamental domain – tiling the plane, and exports the visible part as SVG
+ * or PNG. It is also a canvas to paint on: what an ant walking on the
+ * orbifold would see is exactly this plane (the orbifold is flat), so a stroke
+ * anywhere here is a stroke on the orbifold, shown in every copy at once and
+ * without distortion.
  *
- * main.ts owns the canvas, view and the mosaic and hands it over with show().
+ * The plane itself is SVG (plane.ts, mosaic/svg.ts); this module draws D's
+ * outline and messages on the canvas above it, and exports. main.ts owns the
+ * canvas, view and the mosaic and hands it over with show().
  */
 import { drawOrbifold } from "../groups/marks";
 import { domainOf } from "../groups/domain";
+import { groupOf } from "../groups/table";
 import { centroid as centroidOf, norm } from "../geometry/polygon";
-import { copies as copiesOf, translations, type Patch } from "../groups/patch";
+import { translations, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
-import { toScreen, toWorld, type View } from "../geometry/view";
-
-/** Above this many copies on screen, ask to zoom in. */
-const MAX_COPIES = 6000;
+import { toScreen, type View } from "../geometry/view";
+import { planeDocument, type PlaneContent } from "../mosaic/svg";
 
 const STORAGE_KEY = "tiler.export";
 
 interface ExportSettings {
-  /** Output pixels per screen pixel. */
+  /** Output pixels per screen pixel (PNG). */
   resolution: number;
   /** Show the outline of the fundamental domain on screen (never exported). */
   showDomain: boolean;
@@ -29,8 +31,8 @@ interface ExportSettings {
 const DEFAULTS: ExportSettings = { resolution: 2, showDomain: true };
 let settings: ExportSettings = load();
 
-/** What is shown: the mosaic's patch and its content as a picture of `rect` (pattern coordinates). */
-let shown: { patch: Patch; centroid: Point; orbifold: ReturnType<typeof domainOf>; label: string; canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null = null;
+/** What is shown: the mosaic's patch. */
+let shown: { patch: Patch; centroid: Point; orbifold: ReturnType<typeof domainOf> } | null = null;
 
 function load(): ExportSettings {
   try {
@@ -50,16 +52,9 @@ function save(): void {
   }
 }
 
-/**
- * Show a mosaic: its patch and its content including the painting, as a
- * picture of the region `rect`. null: the mosaic is empty.
- */
-export function show(m: { patch: Patch; label: string; canvas: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null): void {
-  shown = m && { ...m, centroid: centroidOf(m.patch.polygon), orbifold: domainOf(m.patch) };
-}
-
-export function hasContent(): boolean {
-  return shown !== null;
+/** Show a mosaic's patch; null: the mosaic is empty. */
+export function show(patch: Patch | null): void {
+  shown = patch && { patch, centroid: centroidOf(patch.polygon), orbifold: domainOf(patch) };
 }
 
 // --- view --------------------------------------------------------------------------
@@ -75,78 +70,19 @@ export function fitView(width: number, height: number): View {
 
 // --- drawing -----------------------------------------------------------------------
 
-/**
- * `decorations`: background and D's outline (off for export). `content`: the
- * copies of the patch (on screen they come from the SVG plane underneath, plane.ts;
- * then the canvas stays transparent apart from D's outline and messages).
- */
-export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number, decorations = true, content = true): void {
+/** Over the SVG plane: D's outline (if shown) or, for an empty mosaic, a message. The canvas stays transparent. */
+export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (decorations && content) {
-    ctx.fillStyle = "#e7e5e4";
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    ctx.clearRect(0, 0, width, height);
-  }
-  const message = (text: string) => {
+  ctx.clearRect(0, 0, width, height);
+  if (!shown) {
     ctx.fillStyle = "#78716c";
     ctx.font = "15px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(text, width / 2, height / 2);
+    ctx.fillText("Das Mosaik ist leer – wähle eine Symmetriegruppe oder bestimme sie in der Analyse.", width / 2, height / 2);
     ctx.textAlign = "start";
-  };
-  if (!shown) {
-    if (decorations) message("Das Mosaik ist leer – wähle eine Symmetriegruppe oder bestimme sie in der Analyse.");
     return;
   }
-  const { patch, centroid, canvas: picture, rect } = shown;
-  const domain = patch.polygon;
-  if (!content) {
-    if (decorations && settings.showDomain) drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
-    return;
-  }
-
-  const tl = toWorld(view, { x: 0, y: 0 });
-  const br = toWorld(view, { x: width, y: height });
-  const copies = copiesOf(patch, { x0: tl.x, y0: tl.y, x1: br.x, y1: br.y }, MAX_COPIES);
-  if (!copies) {
-    message("Zu weit herausgezoomt – hineinzoomen oder »Einpassen«");
-    return;
-  }
-
-  const world = () => ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
-  const domainPath = (grow = 0) => {
-    ctx.beginPath();
-    domain.forEach((v, k) => {
-      const dx = v.x - centroid.x;
-      const dy = v.y - centroid.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const x = v.x + (dx / len) * grow;
-      const y = v.y + (dy / len) * grow;
-      if (k === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-  };
-
-  // Copies: D's content mapped by g, clipped to g(D) (grown by half a screen pixel against seams).
-  const grow = 0.5 / view.scale;
-  ctx.save();
-  ctx.imageSmoothingQuality = "high";
-  for (const g of copies) {
-    ctx.save();
-    world();
-    ctx.transform(g.a, g.c, g.b, g.d, g.tx, g.ty);
-    domainPath(grow);
-    ctx.clip();
-    ctx.drawImage(picture, rect.x, rect.y, rect.w, rect.h);
-    ctx.restore();
-  }
-  ctx.restore();
-  if (!decorations || !settings.showDomain) return;
-
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
+  if (settings.showDomain) drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
 }
 
 // --- side panel: export settings only ------------------------------------------------
@@ -154,7 +90,7 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
 /** Wire the panel controls; `changed` re-renders, `exportNow` exports. */
-export function setupPanel(changed: () => void, exportNow: () => void): void {
+export function setupPanel(changed: () => void, exportNow: (format: "png" | "svg") => void): void {
   const resolution = $<HTMLSelectElement>("#gen-resolution");
   resolution.value = String(settings.resolution);
   resolution.addEventListener("change", () => {
@@ -169,15 +105,17 @@ export function setupPanel(changed: () => void, exportNow: () => void): void {
     save();
     changed();
   });
-  $("#gen-export").addEventListener("click", exportNow);
+  $("#gen-export").addEventListener("click", () => exportNow("png"));
+  $("#gen-export-svg").addEventListener("click", () => exportNow("svg"));
 }
 
 export function renderPanel(width: number, height: number): void {
   const k = settings.resolution;
   $("#gen-size-info").textContent = shown
-    ? `Ausgabe: ${Math.round(width * k)} × ${Math.round(height * k)} px (PNG) – der sichtbare Ausschnitt`
+    ? `Der sichtbare Ausschnitt: PNG mit ${Math.round(width * k)} × ${Math.round(height * k)} px, SVG als Vektorgrafik (das Bild darin eingebettet)`
     : "Das Mosaik ist leer: nichts zu exportieren.";
   $<HTMLButtonElement>("#gen-export").disabled = !shown;
+  $<HTMLButtonElement>("#gen-export-svg").disabled = !shown;
 }
 
 export const STATUS = "Ziehen verschiebt die Ansicht · Pinsel (B, oder Shift halten) zum Malen · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
@@ -190,16 +128,36 @@ export interface Export {
   filename: string;
 }
 
-/** The visible part of the tiling as PNG, at the chosen resolution. */
-export async function exportView(view: View, width: number, height: number): Promise<Export | null> {
-  if (!shown) return null;
-  const k = settings.resolution;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width * k);
-  canvas.height = Math.round(height * k);
-  draw(canvas.getContext("2d")!, view, width, height, k, false);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+/**
+ * The visible part of the tiling as SVG (exact: the content embedded, the
+ * painting as paths) or as PNG at the chosen resolution, rasterized from that
+ * SVG – as fine as the mosaic's content.
+ */
+export async function exportView(c: PlaneContent, view: View, width: number, height: number, format: "png" | "svg"): Promise<Export | null> {
+  const frame = { x: -view.ox / view.scale, y: -view.oy / view.scale, w: width / view.scale, h: height / view.scale };
+  const href = c.picture ? c.picture.image.toDataURL("image/png") : null;
   // Crystallographic name (p4m) in the file name, as the Conway symbol has * in it.
-  const iuc = /\((\w+)\)/.exec(shown.label)?.[1] ?? shown.patch.conway.replace(/\*/g, "stern").replace(/[^\w-]/g, "");
-  return blob ? { blob, filename: `tiler-${iuc}.png` } : null;
+  const name = `tiler-${groupOf(c.patch.conway).iuc}`;
+  if (format === "svg") {
+    const svg = planeDocument(c, frame, width, height, href, { title: `tiler: ${c.patch.conway} (${groupOf(c.patch.conway).iuc})` });
+    return { blob: new Blob([svg], { type: "image/svg+xml" }), filename: `${name}.svg` };
+  }
+  const k = settings.resolution;
+  const W = Math.round(width * k);
+  const H = Math.round(height * k);
+  const svg = planeDocument(c, frame, W, H, href);
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    canvas.getContext("2d")!.drawImage(img, 0, 0, W, H);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return blob ? { blob, filename: `${name}.png` } : null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

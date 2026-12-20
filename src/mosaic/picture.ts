@@ -159,18 +159,6 @@ export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: 
   return { image: canvas, rect };
 }
 
-/**
- * The mosaic's content including the painting, rebuilt from copies of D, as a
- * picture of its content region: for the generation as a motif.
- */
-export function snapshot(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect } | null {
-  const source = sourceFor(m);
-  const rect = m.group && contentRect(m.group);
-  if (!source || !rect) return null;
-  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes: [...m.strokes] });
-  return { canvas, rect };
-}
-
 // Object identities as short keys (for caches elsewhere).
 const ids = new WeakMap<object, number>();
 let nextId = 1;
@@ -242,18 +230,30 @@ export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanv
  */
 export function tileOf(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect; seamless: boolean } | null {
   const source = sourceFor(m);
+  const region = tileRegion(m);
+  if (!source || !region) return null;
+  const { rect, seamless, size } = region;
+  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes: [...m.strokes], size });
+  return { canvas, rect, seamless };
+}
+
+/**
+ * The region a saved mosaic shows (PNG and SVG alike): one rectangular period
+ * where the group has one (a seamless tile, starting at the origin – the
+ * patch's centre – so that the file name alone says where it lies), otherwise
+ * the content region; and its size in pixels: that of the content, at least 4
+ * pixels per unit, at most MAX_PICTURE_SIDE.
+ */
+export function tileRegion(m: AppMosaic): { rect: Rect; seamless: boolean; size: { width: number; height: number } } | null {
   const g = m.group;
   const region = g && contentRect(g);
-  if (!source || !g || !region) return null;
+  if (!g || !region) return null;
   const { t1, t2 } = groupData(g);
   const period = rectangularPeriod(t1, t2);
-  // A tile starts at the origin (the patch's centre): then the file name alone says where it lies (fallback when the data is lost).
   const rect = period ? { x: 0, y: 0, w: period.w, h: period.h } : region;
   const density = m.content ? m.content.image.width / m.content.rect.w : 0;
   const k = Math.min(Math.max(density, 4), MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
-  const size = { width: Math.max(1, Math.round(rect.w * k)), height: Math.max(1, Math.round(rect.h * k)) };
-  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes: [...m.strokes], size });
-  return { canvas, rect, seamless: period !== null };
+  return { rect, seamless: period !== null, size: { width: Math.max(1, Math.round(rect.w * k)), height: Math.max(1, Math.round(rect.h * k)) } };
 }
 
 /** Content for a group from a saved picture of `rect` (repeated side by side if it is a seamless tile). */
