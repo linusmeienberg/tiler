@@ -33,7 +33,7 @@
     </div>
     <!-- File inputs opened from the menu. -->
     <input type="file" id="file" accept="image/*" hidden />
-    <input type="file" id="mosaic-file" accept=".png,image/png,.json,application/json" hidden />
+    <input type="file" id="mosaic-file" accept=".png,image/png,.svg,image/svg+xml,.json,application/json" hidden />
     <main id="stage">
       <canvas id="canvas"></canvas>
       <!-- Empty state of the analysis (8.1): only the two ways in. -->
@@ -78,12 +78,12 @@
         <div id="side-generate">
           <h2>Export</h2>
           <label class="row">Auflösung
-            <select id="gen-resolution" title="Ausgabepixel pro Bildschirmpixel">
+            <select id="gen-resolution" title="Ausgabepixel pro Bildschirmpixel (PNG)">
               <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
             </select>
           </label>
           <p id="gen-size-info" class="info"></p>
-          <button id="gen-export" title="Den sichtbaren Ausschnitt als PNG speichern">Exportieren …</button>
+          <div class="row"><button id="gen-export" class="grow" title="Den sichtbaren Ausschnitt als PNG speichern">PNG …</button><button id="gen-export-svg" class="grow" title="Den sichtbaren Ausschnitt als SVG speichern: exakt, die Malerei als Pfade">SVG …</button></div>
           <label class="row" title="Nur auf dem Bildschirm, nie im Export"><input type="checkbox" id="gen-show-domain" /> Fundamentalbereich zeigen</label>
         </div>
 

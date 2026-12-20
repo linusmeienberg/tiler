@@ -157,7 +157,11 @@ Kachel des Musters mit der Malerei, die jeder Bildbetrachter zeigt und die
 sich als Hintergrund aneinanderreihen lässt. Die genaue Symmetriegruppe steckt
 zusätzlich als Text in der Datei. Geht der verloren, etwa nach dem Bearbeiten
 in einem Bildprogramm, liest tiler die Gruppe aus dem Dateinamen (nicht bei
-o und 2222, deren Kachel schief ist). »Mosaik öffnen …« oder Hineinziehen lädt es wieder. Jede
+o und 2222, deren Kachel schief ist). »Mosaik als SVG speichern« legt
+dieselbe Kachel als Vektorgrafik ab (`fliesen.★442.tiling.svg`): Das Bild
+ist eingebettet, die Malerei bleibt als Pfade erhalten, und das ganze Mosaik
+steckt in der Datei. Beim Öffnen sind die Striche wieder Striche statt
+eingebrannter Pixel. »Mosaik öffnen …« oder Hineinziehen lädt beide Formate wieder. Jede
 Änderung am Mosaik, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig
 machen.
 
@@ -167,8 +171,11 @@ machen.
 
 Die **Generierung** zeigt das Mosaik als Muster, das die Ebene füllt. Man
 wählt den Ausschnitt (Ziehen, Scrollen) und die Auflösung; mit dem Pinsel
-(B) malt man auf das Muster wie auf den Körper. »Exportieren …« (auch im Menü »Datei«) speichert den sichtbaren
-Ausschnitt als PNG.
+(B) malt man auf das Muster wie auf den Körper. Die Ebene ist eine
+Vektorgrafik (SVG) und bleibt bei jedem Zoom scharf. »PNG …« und »SVG …«
+(auch im Menü »Datei«) speichern den sichtbaren Ausschnitt: als PNG in der
+gewählten Auflösung, so fein wie der Inhalt des Mosaiks, oder als SVG, exakt,
+mit eingebettetem Bild und der Malerei als Pfaden.
 
 ## Bedienung auf einen Blick
 
@@ -331,8 +338,9 @@ ohne DOM; die Tests liegen in denselben Ordnern.
 | `src/groups/table.ts`, `src/groups/notation.ts` | die 17 Gruppen; Conway-Notation, Preisprobe |
 | `src/groups/domain.ts`, `src/groups/marks.ts` | der Patch als Zeichnung: Kantenpaare, Klassen der Ecken, Farben, Markierungen |
 | `src/analysis/` | vom Foto zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
-| `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`) |
+| `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`), das Mosaik als SVG (`svg.ts`) |
 | `src/generate/generate.ts` | Generierung: Muster, Malen auf der Ebene, Export |
+| `src/generate/plane.ts` | die Ebene der Generierung als SVG auf dem Bildschirm (Ansicht, laufender Strich) |
 | `src/space/` | Orbifold-Modus: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
 | `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `mosaic-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
