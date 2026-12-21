@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  bind, clipLine, curveAt, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, prune, remove, targetAt, toSvg, validate,
+  appearance, bind, clipLine, curveAt, defaultStyle, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, prune, remove, removeTag, renameTag, styleFrom, styleSheet, tag, tagsOf, targetAt, toSvg, untag, validate,
   withCircle, withDependents, withIntersections, withLine, withPoint,
-  type Construction, type Edited, type Id, type Placement, type PointTarget, type Sketch, type Step, type Values,
+  type Construction, type Edited, type Id, type Placement, type PointTarget, type Sketch, type Step, type Style, type Values,
 } from "../../src/core/construct";
 
 interface Fixture { title: string; construction: Construction; placement: Placement; expected: Values }
@@ -183,7 +183,76 @@ describe("SVG", () => {
     const svg = toSvg(triangle.construction, evaluate(triangle.construction, triangle.placement), { frame, title: "a < b" });
     const json = svg.match(/<metadata id="tiler-construction">(.*)<\/metadata>/)![1].replace(/&quot;/g, '"');
     expect(parseConstruction(JSON.parse(json))).toEqual({ ok: true, construction: triangle.construction });
-    expect(svg).toContain('<circle id="B" data-op="point" cx="2" cy="0"');
+    expect(svg).toContain('<circle id="B" data-op="point" class="point" cx="2" cy="0"');
     expect(svg).toContain("<title>a &lt; b</title>");
+  });
+});
+
+describe("groups", () => {
+  const { construction, placement } = triangle;
+  const helpers = tag(construction, ["k1", "k2", "C", "nothing"], "konstruktionshelfer");
+  const style: Style = { konstruktionshelfer: { hidden: true }, "Höhen": { hidden: false, color: "#ff0000", dashed: true }, leer: { hidden: false } };
+
+  it("tags and untags elements", () => {
+    expect(helpers.steps.filter((s) => s.tags).map((s) => s.id)).toEqual(["k1", "k2", "C"]);
+    expect(tag(helpers, ["k1"], "konstruktionshelfer")).toEqual(helpers);
+    expect(untag(helpers, ["k1", "k2", "C"], "konstruktionshelfer")).toEqual(construction);
+    expect(tag(construction, ["k1"], "not a name")).toEqual(construction);
+  });
+  it("reads tags with the construction", () => {
+    expect(parseConstruction(JSON.parse(JSON.stringify(helpers)))).toEqual({ ok: true, construction: helpers });
+    const point = { id: "A", op: "point" };
+    expect(parseConstruction({ ...emptyConstruction(), steps: [{ ...point, tags: ["a b"] }] })).toEqual({ ok: false, problems: [{ code: "bad-tag", step: 0 }] });
+    expect(parseConstruction({ ...emptyConstruction(), steps: [{ ...point, tags: "a" }] })).toEqual({ ok: false, problems: [{ code: "bad-step", step: 0 }] });
+  });
+  it("keeps tags and style while the graph is rebuilt", () => {
+    const out = detach({ construction: helpers, placement, style }, ["C"]).sketch;
+    expect(out.construction.steps.find((s) => s.id === "C")).toEqual({ id: "C", op: "point", tags: ["konstruktionshelfer"] });
+    expect(out.style).toBe(style);
+    const back = bind(out, "C", { kind: "intersection", of: ["k1", "k2"], pick: 0, at: { x: 0, y: 0 } }).sketch;
+    expect(back).toEqual({ construction: helpers, placement, style });
+  });
+  it("combines the looks of several groups", () => {
+    const both = tag(helpers, ["k1", "A"], "Höhen");
+    const look = appearance({ construction: both, placement, style });
+    expect([look.k1, look.k2, look.A, look.B]).toEqual([{ hidden: true, color: "#ff0000", dashed: true }, { hidden: true }, { hidden: false, color: "#ff0000", dashed: true }, { hidden: false }]);
+    expect(appearance({ construction: helpers, placement }).k1.hidden).toBe(true); // the default
+  });
+  it("renames and dissolves groups", () => {
+    const sketch = { construction: helpers, placement, style };
+    expect(tagsOf(sketch)).toEqual(["konstruktionshelfer", "Höhen", "leer"]);
+    const { sketch: renamed, done } = renameTag(sketch, "konstruktionshelfer", "Hilfe");
+    expect(done).toBe(true);
+    expect(tagsOf(renamed)).toEqual(["Hilfe", "Höhen", "leer"]);
+    expect(renamed.construction.steps.find((s) => s.id === "k1")!.tags).toEqual(["Hilfe"]);
+    for (const [from, to] of [["leer", "Höhen"], ["leer", "a b"], ["none", "x"]]) expect(renameTag(sketch, from, to)).toEqual({ sketch, done: false });
+    expect(removeTag(sketch, "konstruktionshelfer")).toEqual({ construction, placement, style: { "Höhen": style["Höhen"], leer: { hidden: false } } });
+  });
+  it("carries the style as CSS", () => {
+    expect(styleFrom(styleSheet(style, 0.5))).toEqual(style);
+    expect(styleFrom("")).toEqual(defaultStyle());
+    expect(styleFrom(".tag-konstruktionshelfer{opacity:1}")).toEqual({ konstruktionshelfer: { hidden: false } });
+    // As other programs may write it.
+    expect(styleFrom("/* x */ .other{fill:red}\n.curve.tag-a , .point.tag-b{STROKE:rgb(255, 0, 16);stroke-dasharray:none;display:none !important}")).toEqual({
+      ...defaultStyle(), a: { hidden: true, color: "#ff0010" }, b: { hidden: true, color: "#ff0010" },
+    });
+    // Nothing but colours gets into the CSS.
+    expect(styleSheet({ a: { hidden: false, color: "red}</style>" } }, 1)).toBe(".tag-a { opacity: 1 }");
+  });
+  it("keeps instruction and look apart in the SVG", () => {
+    const svg = toSvg(helpers, evaluate(helpers, placement), { frame: { x: -5, y: -5, w: 10, h: 10 }, style });
+    expect(svg).toContain('class="curve tag-konstruktionshelfer"');
+    expect(svg).toContain(".tag-konstruktionshelfer { display: none }");
+    expect(svg.match(/<metadata.*<\/metadata>/)![0]).not.toMatch(/hidden|ff0000/);
+  });
+  it("takes an intersection defined already, in either order", () => {
+    const sketch = { construction, placement };
+    const step = construction.steps.find((s) => s.op === "intersect")!;
+    if (step.op !== "intersect") throw new Error();
+    const flipped = step.pick === 0 ? 1 : 0;
+    const at = { x: 0, y: 0 };
+    expect(withPoint(sketch, { kind: "intersection", of: step.of, pick: step.pick, at }).id).toBe(step.id);
+    expect(withPoint(sketch, { kind: "intersection", of: [step.of[1], step.of[0]], pick: flipped, at }).id).toBe(step.id);
+    expect(withPoint(sketch, { kind: "intersection", of: step.of, pick: flipped, at }).id).not.toBe(step.id);
   });
 });

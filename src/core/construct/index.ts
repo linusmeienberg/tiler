@@ -6,11 +6,12 @@
  * for implementations in any language; those in `tests/fixtures/construct-edits` do so for
  * `prune`, `detach` and `bind`.
  */
-import type { Added, Construction, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, SvgOptions, Values, Vec } from "./types";
+import type { Added, Construction, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, Style, SvgOptions, Tag, TagStyle, Values, Vec } from "./types";
 import * as editing from "./editing";
 import * as evaluation from "./evaluate";
 import * as graph from "./graph";
 import * as rewiring from "./rewiring";
+import * as styling from "./style";
 import * as svg from "./svg";
 
 export type * from "./types";
@@ -111,7 +112,7 @@ export function elementsIn(values: Values, frame: Frame): Id[] {
   return editing.elementsIn(values, frame);
 }
 
-/** Add the point a target stands for: an existing point stays as it is, otherwise a new `intersect` or `point` step follows. */
+/** Add the point a target stands for: an existing point (or a step for the same intersection) stays as it is, otherwise a new `intersect` or `point` step follows. */
 export function withPoint(sketch: Sketch, target: PointTarget): Added {
   return editing.withPoint(sketch, target);
 }
@@ -146,7 +147,7 @@ export function prune(sketch: Sketch, ids: Id[]): Edited {
  * - An intersection point turns into a free point of the same name.
  * - A line or circle is deleted, and the intersection points on it become free points.
  *
- * Nothing moves. Free points and unknown ids among the elements are passed over. Not possible if there
+ * Nothing moves, and the points keep their tags. Free points and unknown ids among the elements are passed over. Not possible if there
  * is nothing else among them, nor if a point to be freed does not exist for the present placement.
  */
 export function detach(sketch: Sketch, ids: Id[]): Edited {
@@ -159,7 +160,8 @@ export function detach(sketch: Sketch, ids: Id[]): Edited {
  *
  * - Bound to an intersection, it becomes that intersection point and keeps its name.
  * - Bound to an existing point, it is replaced by that point everywhere. Elements that become the
- *   same this way (a line through the same points, for example) are merged into the earlier one.
+ *   same this way (a line through the same points, for example) are merged into the earlier one,
+ *   which keeps its own tags.
  *
  * Steps are reordered where needed. Not possible if the target depends on the point itself, if it is
  * an empty spot, or if a line, circle or intersection would be left with the same input twice.
@@ -181,6 +183,8 @@ export function frameAround(values: Values, margin: number): Frame | null {
  *   with their location in `cx` and `cy`. Those locations are the `Placement`; all other
  *   coordinates are for display only.
  * - Lines are infinite; they are drawn up to the border of the frame.
+ * - The tags of an element are classes (`tag-` and the name), and `<style>` holds the look of these groups as CSS.
+ *   Hidden elements are part of the document, with `display: none`.
  */
 export function toSvg(construction: Construction, values: Values, options: SvgOptions): string {
   return svg.toSvg(construction, values, options);
@@ -192,6 +196,63 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
  */
 export function placementFrom(construction: Construction, locations: Record<Id, Vec>): { placement: Placement; missing: Id[] } {
   return graph.placementFrom(construction, locations);
+}
+
+/** Whether a string can be the name of a group. */
+export function isTag(name: string): boolean {
+  return styling.isTag(name);
+}
+
+/** The style to begin with: one group `konstruktionshelfer`, for auxiliary lines, which is hidden. */
+export function defaultStyle(): Style {
+  return styling.defaultStyle();
+}
+
+/** All groups of a sketch: those with a style (they may be empty), then others that elements belong to. */
+export function tagsOf(sketch: Sketch): Tag[] {
+  return styling.tagsOf(sketch);
+}
+
+/** Add elements to a group. Unknown ids are ignored; nothing changes if the name is not possible (see `isTag`). */
+export function tag(construction: Construction, ids: Id[], name: Tag): Construction {
+  return styling.tag(construction, ids, name);
+}
+
+/** Take elements out of a group. */
+export function untag(construction: Construction, ids: Id[], name: Tag): Construction {
+  return styling.untag(construction, ids, name);
+}
+
+/** Rename a group, with its style. Not possible if there is no such group, or if the new name is taken or not a name. */
+export function renameTag(sketch: Sketch, from: Tag, to: Tag): Edited {
+  return styling.renameTag(sketch, from, to);
+}
+
+/** Dissolve a group: its elements stay, without the tag; its style goes. */
+export function removeTag(sketch: Sketch, name: Tag): Sketch {
+  return styling.removeTag(sketch, name);
+}
+
+/** How every element is drawn, as the groups it belongs to have it (see `Style` for an element in several). */
+export function appearance(sketch: Sketch): Record<Id, TagStyle> {
+  return styling.appearance(sketch);
+}
+
+/**
+ * A style as CSS, as `toSvg` writes it: the classes are `tag-` and the name of the group, together with
+ * `curve`, `point` or `name`. Dashes are 6 and 4 times `unit` long.
+ */
+export function styleSheet(style: Style, unit: number): string {
+  return styling.styleSheet(style, unit);
+}
+
+/**
+ * The style from the CSS of an SVG document: the reverse of `styleSheet`. Of the rules for groups it reads
+ * `display`, `stroke`, `fill` (colours as `#rgb`, `#rrggbb` or `rgb(…)`) and `stroke-dasharray`; everything else is ignored.
+ * Groups of `defaultStyle` without a rule get their default.
+ */
+export function styleFrom(css: string): Style {
+  return styling.styleFrom(css);
 }
 
 /** The part of a line inside a frame, from its entry to its exit along the direction a → b; `null` if it misses the frame. */

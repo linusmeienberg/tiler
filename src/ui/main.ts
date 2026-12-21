@@ -86,7 +86,7 @@ const canvas = $<HTMLCanvasElement>("#canvas");
 /** The plane of the generation (SVG, under the canvas; the canvas adds D's outline and takes the pointer). */
 const plane = new Plane($("#stage"), canvas);
 /** The construction view: its own drawing, input and history. */
-const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, () => requestRender());
+const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, $("#construct-groups"), () => requestRender());
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
 
@@ -1293,6 +1293,7 @@ function refreshConstructActions(panel: HTMLElement): void {
     const reason = construct.unavailable(id);
     b.disabled = reason !== null;
     b.title = reason ?? hint;
+    if (id === "hide") b.firstChild!.textContent = construct.showsAgain ? "Einblenden " : "Ausblenden ";
   }
 }
 
@@ -1438,6 +1439,13 @@ createMenubar($("#menubar"), [
         unavailable: () => (mode !== "construct" ? "Das gibt es in der Konstruktion." : construct.unavailable(action)),
         action: () => construct.act(action),
       })),
+      {
+        label: "Elemente aus- oder einblenden",
+        shortcut: () => (mode === "construct" ? "H" : ""),
+        hint: "In der Konstruktion: die ausgewählten Elemente der Gruppe »konstruktionshelfer« zuteilen, die ausgeblendet ist, oder sie wieder herausnehmen",
+        unavailable: () => (mode !== "construct" ? "Das gibt es in der Konstruktion." : construct.unavailable("hide")),
+        action: () => construct.act("hide"),
+      },
       SEPARATOR,
       {
         label: "Alle auswählen",
@@ -1517,6 +1525,7 @@ const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto
 const CONSTRUCT_ACTIONS: { id: ConstructAction; label: string; shortcut: string; hint: string }[] = [
   { id: "prune", label: "Löschen", shortcut: "Entf", hint: "Die ausgewählten Elemente löschen, mit allem, was davon abhängt" },
   { id: "detach", label: "Herauslösen", shortcut: "⇧Entf", hint: "Nur die ausgewählten Elemente löschen: ein Schnittpunkt wird ein freier Punkt; bei einer Geraden oder einem Kreis werden es die Schnittpunkte darauf. Alles Übrige bleibt, wo es ist" },
+  { id: "hide", label: "Ausblenden", shortcut: "H", hint: "Die ausgewählten Elemente der Gruppe »konstruktionshelfer« zuteilen, die ausgeblendet ist (oder sie wieder herausnehmen)" },
 ];
 constructTools = createToolList(
   $("#tools-construct"),

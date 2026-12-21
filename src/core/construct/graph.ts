@@ -1,5 +1,6 @@
 // The construction as a graph: checks, dependencies, names (internal; the public functions are in index.ts).
 import type { Construction, Id, Kind, ParseResult, Placement, Problem, Step, Vec } from "./types";
+import { isTag } from "./style";
 
 const ID = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
@@ -35,6 +36,7 @@ export function validate(construction: Construction): Problem[] {
   const kinds = new Map<Id, Kind>();
   construction.steps.forEach((step, i) => {
     if (!ID.test(step.id)) problems.push({ code: "bad-id", step: i });
+    if (step.tags?.some((t) => !isTag(t))) problems.push({ code: "bad-tag", step: i });
     if (kinds.has(step.id)) problems.push({ code: "duplicate-id", step: i });
     for (const input of inputsOf(step)) {
       const kind = kinds.get(input);
@@ -51,6 +53,14 @@ const isPair = (x: unknown): x is [string, string] => Array.isArray(x) && x.leng
 
 /** A step with exactly the fields of its type, or null. */
 function readStep(s: unknown): Step | null {
+  const step = readDefinition(s);
+  const tags = (s as { tags?: unknown } | null)?.tags;
+  if (!step || tags === undefined) return step;
+  if (!Array.isArray(tags) || !tags.every((t) => typeof t === "string")) return null;
+  return tags.length ? { ...step, tags: [...new Set<string>(tags)] } : step;
+}
+
+function readDefinition(s: unknown): Step | null {
   if (!isObject(s) || typeof s.id !== "string") return null;
   const id = s.id;
   if (s.op === "point") return { id, op: "point" };

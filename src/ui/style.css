@@ -906,3 +906,129 @@ footer {
   stroke: #2563eb;
   stroke-dasharray: 4 3;
 }
+
+/* Hidden elements, while they are selected or pointed at. */
+.construction .hidden {
+  opacity: 0.45;
+}
+
+.construct-steps li.hidden,
+.construct-graph .node.hidden {
+  opacity: 0.45;
+}
+
+.construct-steps small {
+  padding: 0 5px;
+  border-radius: 7px;
+  background: #e7e5e4;
+  font-size: 11px;
+}
+
+.graph-frame {
+  position: fixed;
+  pointer-events: none;
+  border: 1px dashed #2563eb;
+  background: rgb(37 99 235 / 0.08);
+}
+
+#construct-graph .fold-body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Groups (src/construct/groups.ts). */
+.fold-body h3 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #78716c;
+}
+
+.fold-body h3:first-child {
+  margin-top: 0;
+}
+
+.group-line,
+.group-settings,
+.group-new {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.group-settings {
+  padding: 2px 0 6px 20px;
+}
+
+.construct-groups button {
+  flex: none;
+  padding: 1px 5px;
+  font-size: 13px;
+}
+
+.construct-groups .group-line button {
+  border-color: transparent;
+  background: none;
+}
+
+.construct-groups .group-line button:hover {
+  background: #e7e5e4;
+}
+
+.construct-groups button[aria-pressed="true"]:not(.group-eye) {
+  background: #dbeafe;
+}
+
+.construct-groups input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.construct-groups input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 5px;
+  font-size: 13px;
+}
+
+.construct-groups input[type="color"] {
+  flex: none;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.construct-groups .group-eye svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.construct-groups .group-eye[aria-pressed="false"] {
+  color: #a8a29e;
+}
+
+.construct-groups .group-name {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+
+.group-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-name small {
+  color: #78716c;
+}
+
+#construct-list:not(.folded) {
+  width: 280px;
+}

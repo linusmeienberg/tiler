@@ -194,8 +194,8 @@ Kreise und erzeugt alle ihre Schnittpunkte. Mit **Auswahl** (V) zieht man die
 freien Punkte, und alles Abhängige folgt.
 
 Dasselbe Werkzeug wählt Elemente aus: mit einem Klick (noch einmal am selben Ort
-nimmt das nächste, das dort liegt), mit einem Rechteck, oder im Graphen und in der Liste;
-Shift ergänzt. Das Rechteck nimmt Punkte und Kreise, die ganz darin liegen, und
+nimmt das nächste, das dort liegt), mit einem Rechteck – auch im Graphen –, oder in der Liste.
+Shift ergänzt; in der Liste nimmt Shift alle Zeilen bis zur angeklickten, ⌘/Strg eine einzelne. Das Rechteck nimmt Punkte und Kreise, die ganz darin liegen, und
 Geraden, wenn ihre beiden Punkte darin liegen. Ausgewählte freie Punkte bewegen
 sich zusammen. Mit der Auswahl lässt sich der Graph umbauen:
 
@@ -212,11 +212,26 @@ Im Graphen zeigen die Pfeile von jedem Element auf das, woraus es gebaut ist;
 die freien Punkte liegen unten. Ist er offen, trägt die Zeichnung dieselben
 Farben. Zeigt man auf ein Element, wird es an allen drei Orten hervorgehoben.
 
+**Ausblenden** (H) räumt Hilfslinien weg: Es teilt die ausgewählten Elemente der
+Gruppe »konstruktionshelfer« zu, die ausgeblendet ist. Noch einmal H auf dieselben
+Elemente holt sie zurück, ⇧H zeigt oder verbirgt die ganze Gruppe. Ausgeblendetes
+lässt sich in der Zeichnung nicht treffen; im Graphen und in der Liste bleibt es
+blass stehen, und zeigt man dort darauf oder wählt es aus, erscheint es auch in
+der Zeichnung.
+
+Über den Schritten stehen die **Gruppen**. Ein Element kann in mehreren sein.
+Das Häkchen teilt die Auswahl einer Gruppe zu, das Auge blendet sie aus, ein
+Klick auf den Namen wählt ihre Elemente aus, und »⋯« öffnet Name, Farbe und
+Strichart. Ausgeblendet ist ein Element, wenn eine seiner Gruppen es ist; bei
+mehreren Farben gilt die der untersten Gruppe.
+
 »Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
 Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
 Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
-verschoben. Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
+verschoben. Ebenso getrennt sind Gruppen und Aussehen: Welche Elemente zu einer
+Gruppe gehören, steht als `tags` bei den Schritten; wie sie aussieht, als CSS im
+`<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
 Zeichnung übrig.
 
 ## Bedienung auf einen Blick
@@ -389,7 +404,7 @@ die Kommentare direkt aus dem Quelltext.
 | Datei | Inhalt |
 |---|---|
 | `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
-| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Dateien (`files.ts`) |
+| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Dateien (`files.ts`) |
 | `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
 | `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |

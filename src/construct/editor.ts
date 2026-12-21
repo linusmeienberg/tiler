@@ -7,24 +7,25 @@
  * pointer and drawn, the new elements in the draft colour.
  */
 import {
-  bind, clipLine, curveAt, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, orders, prune, remove, targetAt, withCircle, withDependents, withIntersections, withLine, withPoint,
-  type Id, type PointTarget, type Sketch, type Step, type Vec,
+  appearance, bind, clipLine, defaultStyle, curveAt, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, orders, prune, remove, removeTag, renameTag, tag, tagsOf, targetAt, untag, withCircle, withDependents, withIntersections, withLine, withPoint,
+  type Id, type PointTarget, type Sketch, type Step, type Tag, type Values, type Vec,
 } from "../core/construct";
 import { toScreen, toWorld, zoomAt, type View } from "../geometry/view";
 import { History } from "../shared/history";
-import { drawGraph, orderColor, updateGraph } from "./graphview";
+import { createGroups, HELPERS, hiddenIn } from "./groups";
+import { drawGraph, nodesIn, orderColor, updateGraph } from "./graphview";
 import { autosaveSketch, forgetName, openSketch, restoreSketch, saveSketch } from "./files";
 
 /** "select" is the default: pick elements, drag free points, draw a selection rectangle. */
 export type ConstructTool = "select" | "point" | "line" | "circle" | "intersect" | "bind";
 /** What can be done with the selected elements. */
-export type ConstructAction = "prune" | "detach";
+export type ConstructAction = "prune" | "detach" | "hide";
 
 /** How near the pointer has to be to a point or an intersection, and how far a press becomes a drag (pixels). */
 const HIT_PX = 10;
 const DRAG_PX = 4;
 
-const EMPTY: Sketch = { construction: emptyConstruction(), placement: {} };
+const EMPTY: Sketch = { construction: emptyConstruction(), placement: {}, style: defaultStyle() };
 
 /** `moved`: false while it is still a click. */
 type Drag = (
@@ -76,19 +77,25 @@ export class ConstructEditor {
   private selected: Id[] = [];
   /** The last click of the selection tool: at the same place again, it takes the next element lying there, unless the selection (`after`) has changed since. */
   private lastPick: { at: Vec; hits: string; id: Id; additive: boolean; before: Id[]; after: Id[] } | null = null;
+  /** Where a range in the list starts: the row clicked last, and what was selected beside it. As in lastPick, only while the selection is still `after`. */
+  private anchor: { id: Id; base: Id[]; after: Id[] } | null = null;
+  private readonly renderGroups: (sketch: Sketch, selected: Id[]) => void;
   /** The action pointed at: what it would take is marked. */
   private offered: ConstructAction | null = null;
   private spaceDown = false;
   /** The element pointed at in the graph or in the list. */
   private pointedAt: Id | null = null;
+  /** The elements in the rectangle being drawn in the graph. */
+  private framed: Id[] = [];
   private listed: Sketch["construction"] | null = null;
   private graphed: Sketch["construction"] | null = null;
 
-  /** `after`: the element in the stage it is placed behind; `list` and `graph`: where the steps are listed and drawn as a graph; `changed`: something has to be redrawn. */
+  /** `after`: the element in the stage it is placed behind; `list`, `graph` and `groups`: where the steps are listed and drawn as a graph, and where their groups are; `changed`: something has to be redrawn. */
   constructor(
     after: HTMLElement,
     private readonly list: HTMLElement,
     private readonly graph: SVGSVGElement,
+    groups: HTMLElement,
     private readonly changed: () => void,
   ) {
     this.svg.classList.add("construction");
@@ -100,6 +107,72 @@ export class ConstructEditor {
       changed();
     });
     this.listen();
+    this.listenBeside();
+    this.renderGroups = createGroups(groups, {
+      assign: (name, member) => this.assign(name, member),
+      restyle: (name, change) => {
+        const now = this.history.current;
+        const style = now.style ?? defaultStyle();
+        this.history.apply({ ...now, style: { ...style, [name]: change(style[name] ?? { hidden: false }) } });
+      },
+      select: (name, additive) => {
+        const members = this.history.current.construction.steps.filter((s) => s.tags?.includes(name)).map((s) => s.id);
+        this.tool = "select";
+        this.selected = [...new Set([...(additive ? this.selected : []), ...members])];
+        this.changed();
+      },
+      rename: (name, to) => {
+        const { sketch, done } = renameTag(this.history.current, name, to);
+        if (done) this.history.apply(sketch);
+        return done;
+      },
+      dissolve: (name) => this.history.apply(removeTag(this.history.current, name)),
+    });
+  }
+
+  private assign(name: Tag, member: boolean): void {
+    const now = this.history.current;
+    const style = now.style ?? defaultStyle();
+    this.history.apply({
+      ...now,
+      construction: (member ? tag : untag)(now.construction, this.selected, name),
+      style: tagsOf(now).includes(name) ? style : { ...style, [name]: { hidden: false } },
+    });
+  }
+
+  /** Whether the action "hide" would show the selected elements: all of them are hidden helpers. */
+  get showsAgain(): boolean {
+    const { construction, style } = this.history.current;
+    const steps = construction.steps.filter((s) => this.selected.includes(s.id));
+    return steps.length > 0 && !!style?.[HELPERS]?.hidden && steps.every((s) => s.tags?.includes(HELPERS));
+  }
+
+  /** The selected elements become helpers, and helpers are hidden; or they are no longer helpers. */
+  private hidden(): Sketch {
+    const now = this.history.current;
+    if (this.showsAgain) return { ...now, construction: untag(now.construction, this.selected, HELPERS) };
+    const style = now.style ?? defaultStyle();
+    return { ...now, construction: tag(now.construction, this.selected, HELPERS), style: { ...style, [HELPERS]: { ...style[HELPERS], hidden: true } } };
+  }
+
+  /** Show or hide the group of helpers. */
+  toggleHelpers(): void {
+    const now = this.history.current;
+    const style = now.style ?? defaultStyle();
+    this.history.apply({ ...now, style: { ...style, [HELPERS]: { ...style[HELPERS], hidden: !style[HELPERS]?.hidden } } });
+  }
+
+  /** The elements with coordinates, as far as they can be aimed at: not those hidden, unless they are selected (and so shown). */
+  private reachable(sketch: Sketch): Values {
+    const values = evaluate(sketch.construction, sketch.placement);
+    for (const id of hiddenIn(sketch)) if (!this.selected.includes(id)) values[id] = null;
+    return values;
+  }
+
+  /** Elements a tool came upon that are there but hidden: select them, which shows them. */
+  private reveal(ids: Id[]): void {
+    const hidden = hiddenIn(this.history.current);
+    if (ids.some((id) => hidden.has(id))) this.selected = ids.filter((id) => hidden.has(id));
   }
 
   set visible(on: boolean) {
@@ -120,12 +193,14 @@ export class ConstructEditor {
 
   selectAll(): void {
     this.tool = "select";
-    this.selected = this.history.current.construction.steps.map((s) => s.id);
+    const hidden = hiddenIn(this.history.current);
+    this.selected = this.history.current.construction.steps.map((s) => s.id).filter((id) => !hidden.has(id));
   }
 
   /** The result of an action on the selected elements. */
   private acted(action: ConstructAction): Sketch | null {
     if (!this.selected.length) return null;
+    if (action === "hide") return this.hidden();
     const { sketch, done } = (action === "prune" ? prune : detach)(this.history.current, this.selected);
     return done ? sketch : null;
   }
@@ -141,6 +216,7 @@ export class ConstructEditor {
 
   act(action: ConstructAction): void {
     const next = this.acted(action);
+    if (action === "hide" && !this.showsAgain) this.selected = []; // selected, they would still be seen
     this.offered = null;
     this.cancel();
     if (next) this.history.apply(next);
@@ -190,8 +266,8 @@ export class ConstructEditor {
   /** All of the construction in view. */
   fit(): void {
     const { width, height } = this.size;
-    const { construction, placement } = this.history.current;
-    const f = frameAround(evaluate(construction, placement), 0.1);
+    const { construction } = this.history.current;
+    const f = frameAround(this.reachable(this.history.current), 0.1);
     if (!f || f.w === 0 || f.h === 0 || construction.steps.length < 2) {
       const only = f ? { x: f.x + f.w / 2, y: f.y + f.h / 2 } : { x: 0, y: 0 };
       this.view = { scale: 1, ox: width / 2 - only.x, oy: height / 2 - only.y };
@@ -218,7 +294,9 @@ export class ConstructEditor {
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       this.act(e.shiftKey ? "detach" : "prune");
-    } else if (e.key === "f" || e.key === "F") this.fit();
+    } else if (e.key === "H" && e.shiftKey) this.toggleHelpers();
+    else if (e.key === "h" || e.key === "H") this.act("hide");
+    else if (e.key === "f" || e.key === "F") this.fit();
     else if (e.key === "+" || e.key === "=") zoom(1.25);
     else if (e.key === "-") zoom(0.8);
     this.changed();
@@ -238,8 +316,7 @@ export class ConstructEditor {
    * next. With Shift, those not selected before take turns (all of them if every one is). null: nothing is there.
    */
   private pickAt(s: Vec, additive: boolean): { id: Id; hits: string; before: Id[]; position: number; of: number } | null {
-    const { construction, placement } = this.history.current;
-    const ids = elementsAt(construction, evaluate(construction, placement), toWorld(this.view!, s), HIT_PX / this.view!.scale);
+    const ids = elementsAt(this.history.current.construction, this.reachable(this.history.current), toWorld(this.view!, s), HIT_PX / this.view!.scale);
     if (!ids.length) return null;
     const l = this.lastPick;
     const hits = [...ids].sort().join(" ");
@@ -266,15 +343,14 @@ export class ConstructEditor {
 
   /** The elements in the rectangle from a to b on the screen. */
   private inRect(a: Vec, b: Vec): Id[] {
-    const { construction, placement } = this.history.current;
     const [p, q] = [toWorld(this.view!, a), toWorld(this.view!, b)];
-    return elementsIn(evaluate(construction, placement), { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) });
+    return elementsIn(this.reachable(this.history.current), { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) });
   }
 
   /** What the free point `id` would be bound to at s: anything that does not depend on it. */
   private bindTarget(id: Id, s: Vec): PointTarget {
-    const { construction, placement } = this.history.current;
-    return this.target({ construction: remove(construction, [id]), placement }, s);
+    const now = this.history.current;
+    return this.target({ ...now, construction: remove(now.construction, [id]) }, s);
   }
 
   private finishBinding(s: Vec): void {
@@ -286,8 +362,7 @@ export class ConstructEditor {
   }
 
   private curveUnder(s: Vec): Id | null {
-    const { construction, placement } = this.history.current;
-    return curveAt(construction, evaluate(construction, placement), toWorld(this.view!, s), HIT_PX / this.view!.scale, this.curve ? [this.curve] : []);
+    return curveAt(this.history.current.construction, this.reachable(this.history.current), toWorld(this.view!, s), HIT_PX / this.view!.scale, this.curve ? [this.curve] : []);
   }
 
   /** A click of the intersection tool: the first curve, then the second. Two that do not meet are left as they are. */
@@ -302,19 +377,20 @@ export class ConstructEditor {
     if (!ids.length) return;
     this.curve = null;
     this.history.apply(sketch);
+    this.reveal(ids);
   }
 
   private target(sketch: Sketch, s: Vec): PointTarget {
     const view = this.view!;
-    return targetAt(sketch.construction, evaluate(sketch.construction, sketch.placement), toWorld(view, s), HIT_PX / view.scale);
+    return targetAt(sketch.construction, this.reachable(sketch), toWorld(view, s), HIT_PX / view.scale);
   }
 
   /** The draft finished at screen point s; null where its second point is the first. */
-  private finished(draft: Draft, s: Vec): { sketch: Sketch; target: PointTarget } | null {
+  private finished(draft: Draft, s: Vec): { sketch: Sketch; target: PointTarget; id: Id } | null {
     const target = this.target(draft.base, s);
     const b = withPoint(draft.base, target);
     const made = (this.currentTool === "circle" ? withCircle : withLine)(b.sketch, draft.a, b.id!);
-    return made.id ? { sketch: made.sketch, target } : null;
+    return made.id ? { sketch: made.sketch, target, id: made.id } : null;
   }
 
   private finish(s: Vec): void {
@@ -322,6 +398,7 @@ export class ConstructEditor {
     if (!made) return;
     this.draft = null;
     this.history.apply(made.sketch);
+    this.reveal([made.id]);
   }
 
   /** The free point under the pointer, which can be dragged. */
@@ -348,8 +425,11 @@ export class ConstructEditor {
         // A selected point takes the other selected ones along; any other moves alone, and the selection stays.
         const ids = free && this.selected.includes(free) ? this.selected.filter((id) => Object.hasOwn(sketch.placement, id)) : free ? [free] : [];
         this.drag = free ? { type: "move", start: s, moved: false, ids, sketch } : { type: "rect", start: s, moved: false };
-      } else if (this.currentTool === "point") this.history.apply(withPoint(sketch, this.target(sketch, s)).sketch);
-      else if (this.currentTool === "intersect") this.pickCurve(s);
+      } else if (this.currentTool === "point") {
+        const made = withPoint(sketch, this.target(sketch, s));
+        this.history.apply(made.sketch);
+        this.reveal([made.id!]);
+      } else if (this.currentTool === "intersect") this.pickCurve(s);
       else if (this.currentTool === "bind") {
         const free = this.binding ? null : this.freeAt(s);
         if (this.binding) this.finishBinding(s);
@@ -370,9 +450,9 @@ export class ConstructEditor {
       if (d?.type === "pan") this.view = { ...d.view, ox: d.view.ox + s.x - d.start.x, oy: d.view.oy + s.y - d.start.y };
       else if (d?.type === "move") {
         const { scale } = this.view!;
-        const { construction, placement } = this.history.current;
+        const { placement } = this.history.current;
         const moved = d.ids.map((id) => [id, { x: placement[id].x + (s.x - d.start.x) / scale, y: placement[id].y + (s.y - d.start.y) / scale }]);
-        d.sketch = { construction, placement: { ...placement, ...Object.fromEntries(moved) } };
+        d.sketch = { ...this.history.current, placement: { ...placement, ...Object.fromEntries(moved) } };
       }
       this.changed();
     });
@@ -406,28 +486,6 @@ export class ConstructEditor {
       this.pointer = null;
       this.changed();
     });
-    for (const [host, selector] of [
-      [this.graph, ".node"],
-      [this.list, "li"],
-    ] as const) {
-      host.addEventListener("pointerover", (e) => {
-        const el = (e.target as Element).closest<HTMLElement | SVGElement>(selector);
-        this.pointedAt = el?.dataset.id ?? null;
-        this.changed();
-      });
-      host.addEventListener("click", (e) => {
-        const el = (e.target as Element).closest<HTMLElement | SVGElement>(selector);
-        const id = el?.dataset.id;
-        const additive = (e as MouseEvent).shiftKey || (e as MouseEvent).metaKey;
-        if (id) this.selected = additive ? this.toggled(id, this.selected) : [id];
-        else if (!additive) this.selected = [];
-        this.tool = "select"; // where the actions are
-      });
-      host.addEventListener("pointerleave", () => {
-        this.pointedAt = null;
-        this.changed();
-      });
-    }
     this.svg.addEventListener("contextmenu", (e) => e.preventDefault());
     this.svg.addEventListener(
       "wheel",
@@ -444,6 +502,94 @@ export class ConstructEditor {
     window.addEventListener("blur", () => (this.spaceDown = false));
   }
 
+  /** Selecting in the graph and in the list of steps. */
+  private listenBeside(): void {
+    const idAt = (e: Event, selector: string): Id | null => (e.target as Element).closest<HTMLElement | SVGElement>(selector)?.dataset.id ?? null;
+    const select = (ids: Id[]): void => {
+      this.tool = "select"; // where the actions are
+      this.selected = ids;
+      this.changed();
+    };
+    for (const [host, selector] of [
+      [this.graph, ".node"],
+      [this.list, "li"],
+    ] as const) {
+      host.addEventListener("pointerover", (e) => {
+        this.pointedAt = idAt(e, selector);
+        this.changed();
+      });
+      host.addEventListener("pointerleave", () => {
+        this.pointedAt = null;
+        this.changed();
+      });
+    }
+
+    // The list, as lists are: Shift takes all rows up to the one clicked, Cmd or Ctrl a single one.
+    this.list.addEventListener("click", (e) => {
+      const id = idAt(e, "li");
+      if (!id) return;
+      const rows = this.history.current.construction.steps.map((s) => s.id);
+      const at = rows.indexOf(id);
+      if (e.shiftKey && this.selected.length) {
+        // From the row clicked last; if the selection was made elsewhere, from the nearest selected one.
+        const near = [...this.selected].sort((p, q) => Math.abs(rows.indexOf(p) - at) - Math.abs(rows.indexOf(q) - at))[0];
+        const from = this.anchor?.after === this.selected ? this.anchor : { id: near, base: this.selected };
+        const start = rows.indexOf(from.id);
+        select([...new Set([...from.base, ...rows.slice(Math.min(start, at), Math.max(start, at) + 1)])]);
+        this.anchor = { ...from, after: this.selected };
+      } else {
+        const single = e.metaKey || e.ctrlKey;
+        select(single ? this.toggled(id, this.selected) : [id]);
+        this.anchor = this.selected.includes(id) ? { id, base: single ? this.selected : [], after: this.selected } : null;
+      }
+    });
+
+    // The graph: a click on a node, or a rectangle around several; it may begin beside the graph.
+    const area = this.graph.parentElement!;
+    const frame = document.createElement("div");
+    frame.className = "graph-frame";
+    let press: { x: number; y: number; id: Id | null; moved: boolean } | null = null;
+    area.addEventListener("pointerdown", (e) => {
+      const r = area.getBoundingClientRect();
+      const onScrollbar = e.clientX - r.left > area.clientWidth || e.clientY - r.top > area.clientHeight;
+      if (e.button !== 0 || onScrollbar || e.pointerType === "touch") return;
+      press = { x: e.clientX, y: e.clientY, id: idAt(e, ".node"), moved: false };
+      area.setPointerCapture(e.pointerId);
+    });
+    area.addEventListener("pointermove", (e) => {
+      if (!press) return;
+      press.moved ||= Math.hypot(e.clientX - press.x, e.clientY - press.y) >= DRAG_PX;
+      if (!press.moved) return;
+      // Drawn inside the visible part of the sidebar only.
+      const r = area.getBoundingClientRect();
+      const [x, y] = [Math.max(r.left, Math.min(r.right, e.clientX)), Math.max(r.top, Math.min(r.bottom, e.clientY))];
+      Object.assign(frame.style, { left: `${Math.min(press.x, x)}px`, top: `${Math.min(press.y, y)}px`, width: `${Math.abs(x - press.x)}px`, height: `${Math.abs(y - press.y)}px` });
+      if (!frame.isConnected) document.body.append(frame);
+      this.framed = nodesIn(this.graph, press.x, press.y, e.clientX, e.clientY);
+      this.changed();
+    });
+    const release = (): void => {
+      press = null;
+      this.framed = [];
+      frame.remove();
+    };
+    area.addEventListener("pointerup", (e) => {
+      if (!press) return;
+      const { x, y, id, moved } = press;
+      release();
+      const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+      if (moved) select([...new Set([...(additive ? this.selected : []), ...nodesIn(this.graph, x, y, e.clientX, e.clientY)])]);
+      else if (id) select(additive ? this.toggled(id, this.selected) : [id]);
+      else if (!additive) select([]);
+    });
+    area.addEventListener("pointercancel", release);
+    // By touch, dragging scrolls; a tap selects.
+    area.addEventListener("click", (e) => {
+      const id = idAt(e, ".node");
+      if ((e as PointerEvent).pointerType === "touch") select(id ? [id] : []);
+    });
+  }
+
   // --- drawing ------------------------------------------------------------------------
 
   private shown(): Shown {
@@ -451,7 +597,7 @@ export class ConstructEditor {
     const first = this.curve ? [this.curve] : [];
     if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null, marked: this.drag.ids };
     if (this.drag?.type === "rect" && this.drag.moved && this.pointer) return { sketch: now, target: null, marked: this.inRect(this.drag.start, this.pointer) };
-    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? now, target: null, marked: this.pointedAt ? [this.pointedAt] : first };
+    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : first };
     if (this.currentTool === "intersect") {
       const curve = this.curveUnder(this.pointer);
       if (!curve || !this.curve) return { sketch: now, target: null, marked: curve ? [curve] : first };
@@ -492,6 +638,8 @@ export class ConstructEditor {
     // What the action pointed at would take or free.
     const after = this.offered ? this.acted(this.offered) : null;
     const left = new Map(after?.construction.steps.map((s) => [s.id, s.op]));
+    const looks = appearance(sketch);
+    const hidden = hiddenIn(sketch);
     const halo = (id: Id): string => (after && !left.has(id) ? "doomed" : this.selected.includes(id) ? "selected" : "");
     const order = this.showGraph ? orders(construction) : {};
     const highest = Math.max(0, ...Object.values(order));
@@ -502,9 +650,17 @@ export class ConstructEditor {
     sketch.construction.steps.forEach((step) => {
       const v = values[step.id];
       if (!v) return;
+      const look = looks[step.id];
+      // Hidden elements are seen, faintly, while they are selected or pointed at.
+      if (look.hidden && !halo(step.id) && !marked.has(step.id)) return;
       const isDraft = !present.has(step.id) || changing.has(step.id);
-      const draft = (isDraft ? " draft" : "") + (marked.has(step.id) ? " marked" : "");
-      const color = (property: string): string => (this.showGraph && !isDraft ? ` style="${property}:${orderColor(order[step.id], highest)}"` : "");
+      const draft = (isDraft ? " draft" : "") + (marked.has(step.id) ? " marked" : "") + (look.hidden ? " hidden" : "");
+      // The colour of its group, or else that of its layer in the graph.
+      const own = isDraft ? null : (look.color ?? (this.showGraph ? orderColor(order[step.id], highest) : null));
+      const color = (property: string): string => {
+        const css = [...(own ? [`${property}:${own}`] : []), ...(look.dashed && property === "stroke" ? ["stroke-dasharray:6 4"] : [])];
+        return css.length ? ` style="${css.join(";")}"` : "";
+      };
       if (v.kind === "line") {
         const ends = clipLine(toScreen(view, v.a), toScreen(view, v.b), { x: -5, y: -5, w: width + 10, h: height + 10 });
         const place = ends && `x1="${ends[0].x}" y1="${ends[0].y}" x2="${ends[1].x}" y2="${ends[1].y}"`;
@@ -545,14 +701,16 @@ export class ConstructEditor {
       row.classList.toggle("selected", halo(id) === "selected");
       row.classList.toggle("doomed", halo(id) === "doomed");
       row.classList.toggle("missing", !missing[id]);
-      row.title = missing[id] ? "" : "Existiert in dieser Lage nicht";
+      row.classList.toggle("hidden", hidden.has(id));
+      row.title = !missing[id] ? "Existiert in dieser Lage nicht" : hidden.has(id) ? "Ausgeblendet" : "";
     }
+    this.renderGroups(this.history.current, this.selected);
     if (this.showGraph) {
       if (this.graphed !== construction) {
         this.graphed = construction;
         drawGraph(this.graph, construction, describe);
       }
-      updateGraph(this.graph, missing, marked, halo);
+      updateGraph(this.graph, missing, marked, hidden, halo);
     }
     const grabs = target?.kind === "existing" && Object.hasOwn(placement, target.id);
     this.svg.style.cursor = (this.drag?.moved && this.drag.type !== "rect") || this.spaceDown ? "grabbing" : this.currentTool !== "select" ? "crosshair" : grabs ? "move" : "default";
@@ -565,6 +723,7 @@ export class ConstructEditor {
         const row = document.createElement("li");
         row.dataset.id = step.id;
         row.append(Object.assign(document.createElement("b"), { textContent: step.id }), " " + describe(step));
+        for (const t of step.tags ?? []) row.append(" ", Object.assign(document.createElement("small"), { textContent: t }));
         return row;
       }),
     );
@@ -590,7 +749,7 @@ export class ConstructEditor {
       const step = this.drag || marked.length !== 1 ? null : this.history.current.construction.steps.find((s) => s.id === marked[0]);
       const here = step ? `${step.id}: ${describe(step)}${step.op === "point" ? ", ziehen verschiebt ihn" : ""}${turn ? ` (${turn})` : ""} · ` : "";
       const n = this.selected.length;
-      if (n) return `${here}${n === 1 ? this.selected[0] : `${n} Elemente`} ausgewählt: Entf löscht ${n === 1 ? "es" : "sie"} mit allem, was davon abhängt · ⇧Entf löst nur ${n === 1 ? "dieses Element" : "diese Elemente"} heraus`;
+      if (n) return `${here}${n === 1 ? this.selected[0] : `${n} Elemente`} ausgewählt: Entf löscht ${n === 1 ? "es" : "sie"} mit allem, was davon abhängt · ⇧Entf löst nur ${n === 1 ? "dieses Element" : "diese Elemente"} heraus · H blendet ${n === 1 ? "es" : "sie"} ${this.showsAgain ? "wieder ein" : "aus"}`;
       return `${here}Klick oder Rechteck wählt aus, Shift ergänzt · freie Punkte ziehen · Scrollen oder Leertaste+Ziehen verschiebt die Ansicht · F passt ein`;
     }
     const aim =

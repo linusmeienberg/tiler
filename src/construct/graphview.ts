@@ -124,11 +124,23 @@ export function drawGraph(svg: SVGSVGElement, construction: Construction, descri
     dots.join("");
 }
 
-/** Mark elements in the graph (`state`: "selected", "doomed" or neither), and fade those that do not exist for the present placement. */
-export function updateGraph(svg: SVGSVGElement, values: Values, marked: ReadonlySet<Id>, state: (id: Id) => string): void {
+/** The elements whose nodes have their center in a rectangle, in client coordinates. */
+export function nodesIn(svg: SVGSVGElement, x0: number, y0: number, x1: number, y1: number): Id[] {
+  return [...svg.querySelectorAll<SVGGElement>(".node")]
+    .filter((g) => {
+      const r = g.querySelector("circle")!.getBoundingClientRect();
+      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+      return x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1);
+    })
+    .map((g) => g.dataset.id!);
+}
+
+/** Mark elements in the graph (`state`: "selected", "doomed" or neither), and fade those that are hidden or do not exist for the present placement. */
+export function updateGraph(svg: SVGSVGElement, values: Values, marked: ReadonlySet<Id>, hidden: ReadonlySet<Id>, state: (id: Id) => string): void {
   for (const g of svg.querySelectorAll<SVGGElement>(".node")) {
     g.classList.toggle("marked", marked.has(g.dataset.id!));
     for (const s of ["selected", "doomed"]) g.classList.toggle(s, state(g.dataset.id!) === s);
+    g.classList.toggle("hidden", hidden.has(g.dataset.id!));
     g.classList.toggle("missing", !values[g.dataset.id!]);
   }
 }

@@ -3,12 +3,15 @@ import type { Edited, Id, PointTarget, Sketch, Step } from "./types";
 import { evaluate } from "./evaluate";
 import { inputsOf, kindOf, remove, withDependents } from "./graph";
 
-/** A sketch of these steps, with the locations of its free points only. */
+/** The sketch with these steps, and with the locations of its free points only. */
 function sketchOf(sketch: Sketch, steps: Step[]): Sketch {
   const placement: Sketch["placement"] = {};
   for (const s of steps) if (s.op === "point" && Object.hasOwn(sketch.placement, s.id)) placement[s.id] = sketch.placement[s.id];
-  return { construction: { ...sketch.construction, steps }, placement };
+  return { ...sketch, construction: { ...sketch.construction, steps }, placement };
 }
+
+/** The tags of a step, for another step in its place. */
+const tagged = (step: Step): Pick<Step, "tags"> => (step.tags ? { tags: step.tags } : {});
 
 export function prune(sketch: Sketch, ids: Id[]): Edited {
   const { steps } = remove(sketch.construction, ids);
@@ -27,8 +30,8 @@ export function detach(sketch: Sketch, ids: Id[]): Edited {
     if (v?.kind !== "point") return { sketch, done: false };
     located[f] = { x: v.x, y: v.y };
   }
-  const steps = construction.steps.filter((s) => !taken.includes(s.id) || freed.includes(s.id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point" } : s));
-  return { sketch: sketchOf({ construction, placement: located }, steps), done: true };
+  const steps = construction.steps.filter((s) => !taken.includes(s.id) || freed.includes(s.id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point", ...tagged(s) } : s));
+  return { sketch: sketchOf({ ...sketch, placement: located }, steps), done: true };
 }
 
 /** The steps in an order where inputs come first, otherwise as they were. */
@@ -112,6 +115,6 @@ export function bind(sketch: Sketch, id: Id, target: PointTarget): Edited {
     const steps = substitute(all, id, target.id);
     return steps ? { sketch: sketchOf(sketch, steps), done: true } : refused;
   }
-  const step: Step = { id, op: "intersect", of: [...target.of], pick: target.pick };
+  const step: Step = { id, op: "intersect", of: [...target.of], pick: target.pick, ...tagged(all.find((s) => s.id === id)!) };
   return { sketch: sketchOf(sketch, inOrder(all.map((s) => (s.id === id ? step : s)))), done: true };
 }

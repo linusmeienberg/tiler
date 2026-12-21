@@ -1,5 +1,6 @@
 // A construction as an SVG document (internal; the public functions are in index.ts).
 import type { Construction, Frame, SvgOptions, Values, Vec } from "./types";
+import { defaultStyle, styleSheet } from "./style";
 
 const escape = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -33,15 +34,16 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
     const v = values[step.id];
     if (!v) continue;
     const id = `id="${escape(step.id)}" data-op="${step.op}"`;
+    const css = (kind: string): string => `class="${escape([kind, ...(step.tags ?? []).map((t) => `tag-${t}`)].join(" "))}"`;
     if (v.kind === "line") {
       const ends = clipLine(v.a, v.b, frame);
-      if (ends) curves.push(`<line ${id} x1="${ends[0].x}" y1="${ends[0].y}" x2="${ends[1].x}" y2="${ends[1].y}"/>`);
+      if (ends) curves.push(`<line ${id} ${css("curve")} x1="${ends[0].x}" y1="${ends[0].y}" x2="${ends[1].x}" y2="${ends[1].y}"/>`);
     } else if (v.kind === "circle") {
-      curves.push(`<circle ${id} cx="${v.center.x}" cy="${v.center.y}" r="${v.radius}"/>`);
+      curves.push(`<circle ${id} ${css("curve")} cx="${v.center.x}" cy="${v.center.y}" r="${v.radius}"/>`);
     } else {
       const fill = step.op === "point" ? "#2563eb" : "#1c1917";
-      points.push(`<circle ${id} cx="${v.x}" cy="${v.y}" r="${3.5 * unit}" fill="${fill}"/>`);
-      points.push(`<text x="${v.x + 6 * unit}" y="${v.y - 6 * unit}">${escape(step.id)}</text>`);
+      points.push(`<circle ${id} ${css("point")} cx="${v.x}" cy="${v.y}" r="${3.5 * unit}" fill="${fill}"/>`);
+      points.push(`<text ${css("name")} x="${v.x + 6 * unit}" y="${v.y - 6 * unit}">${escape(step.id)}</text>`);
     }
   }
   return [
@@ -49,6 +51,9 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
     `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.w}" height="${frame.h}" viewBox="${frame.x} ${frame.y} ${frame.w} ${frame.h}">`,
     ...(options.title ? [`<title>${escape(options.title)}</title>`] : []),
     `<metadata id="tiler-construction">${escape(JSON.stringify(construction))}</metadata>`,
+    `<style>`,
+    escape(styleSheet(options.style ?? defaultStyle(), unit)),
+    `</style>`,
     `<g fill="none" stroke="#57534e" stroke-width="${unit}">`,
     ...curves,
     `</g>`,

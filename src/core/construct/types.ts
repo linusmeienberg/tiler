@@ -9,6 +9,12 @@
 /** Name of a step and of the element it makes. Letters, digits, `_` and `-`, starting with a letter or `_`. */
 export type Id = string;
 
+/**
+ * Name of a group of elements. A step lists the groups it belongs to in `tags`; it may be in several.
+ * Letters (of any language), digits, `_` and `-`, starting with a letter. Tags say nothing about how a group looks: see `Style`.
+ */
+export type Tag = string;
+
 /** A location in the plane. */
 export interface Vec {
   x: number;
@@ -19,12 +25,14 @@ export interface Vec {
 export interface PointStep {
   id: Id;
   op: "point";
+  tags?: Tag[];
 }
 
 /** The straightedge: the infinite line through two points, directed from the first to the second. */
 export interface LineStep {
   id: Id;
   op: "line";
+  tags?: Tag[];
   through: [Id, Id];
 }
 
@@ -32,6 +40,7 @@ export interface LineStep {
 export interface CircleStep {
   id: Id;
   op: "circle";
+  tags?: Tag[];
   center: Id;
   through: Id;
 }
@@ -51,6 +60,7 @@ export interface CircleStep {
 export interface IntersectStep {
   id: Id;
   op: "intersect";
+  tags?: Tag[];
   of: [Id, Id];
   pick: 0 | 1;
 }
@@ -71,10 +81,26 @@ export interface Construction {
 /** Where the free points lie: one location for every `point` step. */
 export type Placement = Record<Id, Vec>;
 
-/** A construction in place: the steps together with the locations of the free points. */
+/** How the elements of a group are drawn. */
+export interface TagStyle {
+  hidden: boolean;
+  /** As `#rrggbb`; absent: the usual one. */
+  color?: string;
+  /** Lines and circles dashed. */
+  dashed?: boolean;
+}
+
+/**
+ * How the groups are drawn. Where an element is in several, it is hidden if any of them is hidden, dashed if
+ * any is dashed, and has the colour of the last one (in the order of the keys) that sets a colour.
+ */
+export type Style = Record<Tag, TagStyle>;
+
+/** A construction as a drawing: the steps, the locations of the free points, and the look of the groups (absent: `defaultStyle`). */
 export interface Sketch {
   construction: Construction;
   placement: Placement;
+  style?: Style;
 }
 
 /**
@@ -143,6 +169,7 @@ export interface Problem {
     | "not-a-construction"
     | "bad-step"
     | "bad-id"
+    | "bad-tag"
     | "duplicate-id"
     | "unknown-input"
     | "wrong-kind";
@@ -166,6 +193,8 @@ export interface Frame {
 export interface SvgOptions {
   /** The part of the plane shown; lines end at its border. */
   frame: Frame;
+  /** The look of the groups; absent: `defaultStyle`. */
+  style?: Style;
   /** Title of the document. */
   title?: string;
 }

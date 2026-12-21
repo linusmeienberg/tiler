@@ -2,11 +2,13 @@
  * Constructions as files (".construction.svg") and in the browser's storage.
  *
  * The file is the drawing (core toSvg) with the construction as JSON in its
- * metadata. The locations of the free points are read from the drawing itself:
- * a point moved in a graphics program is moved in the construction.
+ * metadata. The locations of the free points and the look of the groups are read
+ * from the drawing itself: a point moved in a graphics program is moved in the
+ * construction.
  */
-import { evaluate, frameAround, parseConstruction, placementFrom, toSvg, type Sketch, type Vec } from "../core/construct";
+import { evaluate, frameAround, parseConstruction, placementFrom, styleFrom, styleSheet, toSvg, type Sketch, type Vec } from "../core/construct";
 import { saveFile } from "../shared/savefile";
+import { hiddenIn } from "./groups";
 
 const STORAGE_KEY = "tiler.construction";
 const EXTENSION = ".construction.svg";
@@ -21,8 +23,10 @@ export function forgetName(): void {
 
 export async function saveSketch(sketch: Sketch): Promise<void> {
   const values = evaluate(sketch.construction, sketch.placement);
-  const frame = frameAround(values, 0.1) ?? { x: -100, y: -100, w: 200, h: 200 };
-  const svg = toSvg(sketch.construction, values, { frame, title: currentName });
+  const hidden = hiddenIn(sketch);
+  const visible = Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
+  const frame = frameAround(visible, 0.1) ?? frameAround(values, 0.1) ?? { x: -100, y: -100, w: 200, h: 200 };
+  const svg = toSvg(sketch.construction, values, { frame, title: currentName, ...(sketch.style ? { style: sketch.style } : {}) });
   const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), currentName + EXTENSION, {
     description: "tiler-Konstruktion (SVG)",
     accept: { "image/svg+xml": [".svg"] },
@@ -62,12 +66,13 @@ export async function openSketch(file: File): Promise<Sketch> {
   const { placement, missing } = placementFrom(parsed.construction, locations);
   if (missing.length) throw new Error(`In der Zeichnung fehlen freie Punkte der Konstruktion: ${missing.join(", ")}.`);
   currentName = file.name.replace(/(\.construction)?\.svg$/i, "");
-  return { construction: parsed.construction, placement };
+  const css = [...doc.querySelectorAll("style")].map((el) => el.textContent).join("\n");
+  return { construction: parsed.construction, placement, style: styleFrom(css) };
 }
 
 export function autosaveSketch(sketch: Sketch): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sketch));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...sketch, style: sketch.style && styleSheet(sketch.style, 1) }));
   } catch {
     /* storage unavailable or full */
   }
@@ -75,11 +80,11 @@ export function autosaveSketch(sketch: Sketch): void {
 
 export function restoreSketch(): Sketch | null {
   try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<Sketch> | null;
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as (Partial<Omit<Sketch, "style">> & { style?: unknown }) | null;
     const parsed = parseConstruction(data?.construction);
     if (!parsed.ok) return null;
     const { placement, missing } = placementFrom(parsed.construction, data?.placement ?? {});
-    return missing.length ? null : { construction: parsed.construction, placement };
+    return missing.length ? null : { construction: parsed.construction, placement, style: styleFrom(String(data?.style ?? "")) };
   } catch {
     return null;
   }

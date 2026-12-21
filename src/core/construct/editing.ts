@@ -104,9 +104,20 @@ const add = (sketch: Sketch, step: Step): Added => ({
   id: step.id,
 });
 
+/** Whether a step is this intersection, with its inputs in either order (two circles: the solutions change places then). */
+function isIntersection(construction: Construction, s: Step, { of, pick }: { of: [Id, Id]; pick: 0 | 1 }): boolean {
+  if (s.op !== "intersect") return false;
+  if (s.of[0] === of[0] && s.of[1] === of[1]) return s.pick === pick;
+  if (s.of[0] !== of[1] || s.of[1] !== of[0]) return false;
+  const circles = construction.steps.filter((c) => c.op === "circle" && of.includes(c.id)).length === 2;
+  return (s.pick === pick) !== circles;
+}
+
 export function withPoint(sketch: Sketch, target: PointTarget): Added {
   if (target.kind === "existing") return { sketch, id: target.id };
   const id = nextId(sketch.construction, "point");
+  const same = target.kind === "intersection" && sketch.construction.steps.find((s) => isIntersection(sketch.construction, s, target));
+  if (same) return { sketch, id: same.id };
   if (target.kind === "intersection") return add(sketch, { id, op: "intersect", of: [...target.of], pick: target.pick });
   return add({ ...sketch, placement: { ...sketch.placement, [id]: { x: target.at.x, y: target.at.y } } }, { id, op: "point" });
 }
