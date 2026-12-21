@@ -91,8 +91,16 @@
         </div>
 
       </aside>
-      <!-- The construction beside its drawing: as a graph and as a list; both fold away. -->
+      <!-- The construction beside its drawing: its groups and tiles, its graph, and its steps; all of them fold away. -->
       <div id="construct-side" hidden>
+        <section id="construct-collections" class="fold">
+          <button class="fold-title">Gruppen und Kacheln</button>
+          <div class="fold-body">
+            <h3>Gruppen</h3>
+            <div id="construct-groups" class="construct-groups"></div>
+            <div id="construct-shapes"></div>
+          </div>
+        </section>
         <section id="construct-graph" class="fold">
           <button class="fold-title">Graph</button>
           <div class="fold-body"><svg id="construct-graph-view" class="construct-graph"></svg></div>
@@ -100,11 +108,7 @@
         <section id="construct-list" class="fold">
           <button class="fold-title">Schritte</button>
           <div class="fold-body">
-            <h3>Gruppen</h3>
-            <div id="construct-groups" class="construct-groups"></div>
-            <h3>Reihenfolge</h3>
             <ol id="construct-steps" class="construct-steps"></ol>
-            <div id="construct-shapes"></div>
           </div>
         </section>
       </div>

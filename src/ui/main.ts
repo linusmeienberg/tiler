@@ -9,6 +9,7 @@ import { draw, type ImageMode, type Preview } from "../analysis/draw";
 import { Plane } from "../generate/plane";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
 import { isConstructionFile } from "../construct/files";
+import { createGroupForm } from "../construct/groups";
 import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
@@ -1158,7 +1159,10 @@ window.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey) return;
 
   if (mode === "construct") {
-    if (!constructTools?.handleKey(e)) construct.handleKey(e);
+    if (e.key === "Enter" && construct.tool === "group") {
+      e.preventDefault();
+      $("#group-name").focus();
+    } else if (!constructTools?.handleKey(e)) construct.handleKey(e);
     return;
   }
   if (mode === "orbifold") {
@@ -1274,6 +1278,9 @@ async function saveMosaic(format: "png" | "svg" = "png"): Promise<void> {
   }
 }
 
+/** Updates the form under the tool that makes groups. */
+let refreshGroupForm: (picked: number, suggested: string) => void = () => undefined;
+
 /** The actions on the selected elements, under the selection tool. */
 function constructActions(panel: HTMLElement): void {
   for (const { id, label, shortcut } of CONSTRUCT_ACTIONS) {
@@ -1315,7 +1322,7 @@ function refreshProcedures(panel: HTMLElement): void {
       return b;
     }),
   );
-  if (!procedures.length) panel.textContent = "Noch keine eigene Gruppe. Elemente auswählen und rechts über den Schritten benennen.";
+  if (!procedures.length) panel.textContent = "Noch keine eigene Gruppe. Erst mit »Gruppieren« (G) eine bilden.";
 }
 
 async function openConstruction(file: File): Promise<void> {
@@ -1557,10 +1564,9 @@ constructTools = createToolList(
     { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
     { id: "intersect", label: "Schnitt", icon: ICONS.intersect, key: "S", hint: "zwei Geraden oder Kreise nacheinander anklicken: alle ihre Schnittpunkte entstehen" },
     { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
-    { id: "segment", label: "Strecke", icon: ICONS.segment, key: "T", hint: "der Abschnitt einer Geraden zwischen zwei Punkten; fehlt die Gerade, entsteht sie als Hilfslinie" },
-    { id: "arc", label: "Bogen", icon: ICONS.arc, key: "O", hint: "der Abschnitt eines Kreises zwischen zwei Punkten: beide anklicken, dann den gewünschten Bogen" },
-    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder vorhandene Kanten anklicken, bis sie geschlossen ist; für einen Bogen vor der nächsten Ecke den Kreis anklicken" },
+    { id: "group", label: "Gruppieren", icon: ICONS.group, key: "G", section: "Gruppen und Kacheln", hint: "Elemente zu einer benannten Gruppe zusammenfassen: gemeinsam anzeigen, ausblenden, färben und mit »Anwenden« wiederverwenden", options: (panel) => (refreshGroupForm = createGroupForm(panel, (name) => construct.makeGroup(name))), refreshOptions: () => refreshGroupForm(construct.selectedCount, construct.nextGroup) },
     { id: "apply", label: "Anwenden", icon: ICONS.apply, key: "A", hint: "eine eigene Gruppe als Konstruktion wiederverwenden: eine Kopie, die von anderen Punkten ausgeht; diese nacheinander anklicken", options: (panel) => panel.classList.add("procedures"), refreshOptions: refreshProcedures },
+    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder vorhandene Kanten anklicken, bis sie geschlossen ist; für einen Bogen vor der nächsten Ecke den Kreis anklicken" },
   ],
   () => construct.tool,
   (id) => (construct.tool = (id ?? "select") as ConstructTool),
@@ -1721,6 +1727,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[dat
   btn.addEventListener("click", () => setMode(btn.dataset.mode as Mode));
 }
 createFold($("#construct-list"), () => requestRender());
+createFold($("#construct-collections"), () => requestRender());
 // With the graph open, the drawing takes over its colours.
 createFold($("#construct-graph"), (open) => {
   construct.showGraph = open;

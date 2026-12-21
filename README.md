@@ -207,7 +207,8 @@ sich zusammen. Mit der Auswahl lässt sich der Graph umbauen:
   oder durch einen vorhandenen Punkt ersetzt. Als Ziel kommt alles in Frage,
   was nicht selbst auf ihm aufbaut.
 
-Rechts stehen der **Graph** und die **Schritte**, beide lassen sich einklappen.
+Rechts stehen **Gruppen und Kacheln**, der **Graph** und die **Schritte**; alle
+drei lassen sich einklappen.
 Im Graphen zeigen die Pfeile von jedem Element auf das, woraus es gebaut ist;
 die freien Punkte liegen unten. Ist er offen, trägt die Zeichnung dieselben
 Farben. Zeigt man auf ein Element, wird es an allen drei Orten hervorgehoben.
@@ -219,25 +220,24 @@ lässt sich in der Zeichnung nicht treffen; im Graphen und in der Liste bleibt e
 blass stehen, und zeigt man dort darauf oder wählt es aus, erscheint es auch in
 der Zeichnung.
 
-Über den Schritten stehen die **Gruppen**. Ein Element kann in mehreren sein.
+**Gruppieren** (G) fasst Elemente zu einer Gruppe zusammen: anklicken oder
+einrahmen, dann benennen. Ein Element kann in mehreren sein. Die Leiste
+»Gruppen und Kacheln« zeigt sie alle.
 Das Häkchen teilt die Auswahl einer Gruppe zu, das Auge blendet sie aus, ein
 Klick auf den Namen wählt ihre Elemente aus, und »⋯« öffnet Name, Farbe und
 Strichart. Ausgeblendet ist ein Element, wenn eine seiner Gruppen es ist; bei
 mehreren Farben gilt die der untersten Gruppe.
 
-**Strecken, Bögen und Kacheln** sind keine Konstruktionsschritte, sondern werden aus der
-fertigen Konstruktion ausgeschnitten:
+**Kacheln** sind keine Konstruktionsschritte, sondern werden aus der fertigen
+Konstruktion ausgeschnitten: Flächen, die eine geschlossene Kette aus Strecken
+(Abschnitten von Geraden) und Bögen (Abschnitten von Kreisen) umrandet. Mit dem
+Werkzeug **Kachel** (M) klickt man reihum die Ecken an. Zur nächsten Ecke führt eine
+Strecke; fehlt ihre Gerade, entsteht sie als Hilfslinie. Klickt man vorher auf einen
+Kreis durch die letzte Ecke, führt ein Bogen auf der angeklickten Seite dorthin. Auch
+Kanten anderer Kacheln kann man anklicken. Zurück am Anfang ist die Kachel fertig;
+die Eingabetaste schliesst sie.
 
-- **Strecke** (T): der Abschnitt einer Geraden zwischen zwei Punkten. Fehlt die
-  Gerade, entsteht sie als Hilfslinie.
-- **Bogen** (O): der Abschnitt eines Kreises zwischen zwei Punkten. Man klickt beide
-  Punkte an und dann den gewünschten Bogen, denn zwei Punkte teilen jeden Kreis in zwei.
-- **Kachel** (M): eine Fläche, die eine geschlossene Kette aus Strecken und Bögen
-  umrandet. Man klickt reihum: eine Ecke (es entsteht eine Strecke) oder eine
-  vorhandene Kante. Klickt man zuerst auf einen Kreis durch die letzte Ecke, führt
-  ein Bogen zur nächsten, und zwar auf der angeklickten Seite. Zurück am Anfang ist sie fertig; die Eingabetaste schliesst sie.
-
-Rechts unter den Schritten hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
+In der Leiste »Gruppen und Kacheln« hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
 Linientyp; sind mehrere ausgewählt, gilt eine Änderung für alle. Kacheln lassen sich
 wie alles andere gruppieren, ausblenden und mit »Anwenden« kopieren. Verschiebt man
 einen Punkt so, dass ein Ende nicht mehr auf seiner Linie liegt, gibt es die Kachel in dieser Lage nicht.

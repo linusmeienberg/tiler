@@ -1029,8 +1029,33 @@ footer {
   color: #78716c;
 }
 
-#construct-list:not(.folded) {
-  width: 280px;
+#construct-collections:not(.folded) {
+  width: 265px;
+}
+
+/* A section of the tool list. */
+.tool-section {
+  margin: 8px 0 4px;
+  padding: 10px 10px 0;
+  border-top: 1px solid #d6d3d1;
+  font-size: 11px;
+  font-weight: 600;
+  color: #78716c;
+}
+
+.tool-options .group-new {
+  flex: 1 1 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tool-options .group-new > * {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  font-size: 13px;
 }
 
 /* The groups under the tool "apply". */

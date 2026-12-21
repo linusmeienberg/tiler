@@ -1,6 +1,6 @@
 /**
- * The groups of the construction, above the list of steps: which of them are
- * shown, how they are drawn, and whether the selected elements belong to them.
+ * The groups of the construction in their sidebar, and the form of the tool that
+ * makes them. The sidebar says which of them are shown, how they are drawn, and whether the selected elements belong to them.
  */
 import { appearance, defaultStyle, elementsOf, isTag, tagsOf, type Id, type Sketch, type Tag, type TagStyle } from "../core/construct";
 
@@ -8,7 +8,7 @@ import { appearance, defaultStyle, elementsOf, isTag, tagsOf, type Id, type Sket
 export const HELPERS: Tag = Object.keys(defaultStyle())[0];
 
 export interface GroupActions {
-  /** Put the selected elements into a group (a new one, if there is none of the name), or take them out. */
+  /** Put the selected elements into a group, or take them out. */
   assign(tag: Tag, member: boolean): void;
   /** Change the look of a group, from what it is by then. */
   restyle(tag: Tag, change: (style: TagStyle) => TagStyle): void;
@@ -36,21 +36,36 @@ function refuse(input: HTMLInputElement, reason: string): void {
 }
 const NOT_A_NAME = "Nur Buchstaben, Ziffern, - und _, mit einem Buchstaben am Anfang";
 
-/** Build the panel in `host`; the result updates it. */
-export function createGroups(host: HTMLElement, actions: GroupActions): (sketch: Sketch, selected: Id[]) => void {
-  const rows = element("div", {});
+/** The settings of the tool that makes groups: a name, and how many elements are picked. The result updates them. */
+export function createGroupForm(host: HTMLElement, make: (name: Tag) => void): (picked: number, suggested: Tag) => void {
   const form = element("form", { className: "group-new" });
-  const input = element("input", { type: "text", placeholder: "Neue Gruppe …", title: "Eine neue Gruppe; die ausgewählten Elemente kommen hinein" });
-  form.append(input, element("button", { textContent: "+", title: input.title }));
+  const input = element("input", { type: "text", id: "group-name", title: "Name der Gruppe; gibt es sie schon, kommen die Elemente dazu" });
+  const button = element("button", {});
+  form.append(input, button);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const name = nameFrom(input.value);
+    const name = nameFrom(input.value) || input.placeholder;
     if (!isTag(name)) return refuse(input, NOT_A_NAME);
     input.value = "";
     input.blur();
-    actions.assign(name, true);
+    make(name);
   });
-  host.append(rows, form);
+  // Out of the field, back to the drawing.
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") input.blur();
+  });
+  host.append(form);
+  return (picked, suggested) => {
+    input.placeholder = suggested;
+    button.disabled = !picked;
+    button.textContent = picked ? `Gruppe aus ${picked} bilden` : "Elemente anklicken";
+  };
+}
+
+/** Build the panel in `host`; the result updates it. */
+export function createGroups(host: HTMLElement, actions: GroupActions): (sketch: Sketch, selected: Id[]) => void {
+  const rows = element("div", {});
+  host.append(rows);
 
   /** Groups whose settings are unfolded. */
   const open = new Set<Tag>();

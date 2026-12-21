@@ -19,8 +19,8 @@ import { drawGraph, nodesIn, orderColor, updateGraph } from "./graphview";
 import { drawShapes } from "./shapes";
 import { autosaveSketch, forgetName, openSketch, restoreSketch, saveSketch } from "./files";
 
-/** "select" is the default: pick elements, drag free points, draw a selection rectangle. */
-export type ConstructTool = "select" | "point" | "line" | "circle" | "intersect" | "bind" | "apply" | "segment" | "arc" | "tile";
+/** "select" is the default: pick elements, drag free points, draw a selection rectangle. "group" only picks, and adds to what is picked. */
+export type ConstructTool = "select" | "point" | "line" | "circle" | "intersect" | "bind" | "group" | "apply" | "tile";
 /** What can be done with the selected elements. */
 export type ConstructAction = "prune" | "detach" | "hide";
 
@@ -44,13 +44,6 @@ interface Draft {
   base: Sketch;
   a: Id;
   pressed: Vec | null;
-}
-
-/** An arc begun: its ends (points of `base`); the last click chooses among the arcs between them. */
-interface ArcDraft {
-  base: Sketch;
-  from: Id;
-  to: Id | null;
 }
 
 /** A tile begun: the corners passed so far, and the edges between them (all in `base`). */
@@ -95,7 +88,6 @@ export class ConstructEditor {
   /** The group the tool "apply" copies (the first one there is, if this one is not), and the points given so far; `base` has them. */
   private chosen: Tag | null = null;
   private applying: { base: Sketch; points: Id[] } | null = null;
-  private arc: ArcDraft | null = null;
   private chain: Chain | null = null;
   /** The elements the actions apply to. */
   private selected: Id[] = [];
@@ -146,8 +138,8 @@ export class ConstructEditor {
       },
       select: (name, additive) => {
         const members = elementsOf(this.history.current.construction).filter((s) => s.tags?.includes(name)).map((s) => s.id);
-        this.tool = "select";
-        this.selected = [...new Set([...(additive ? this.selected : []), ...members])];
+        if (!this.adding) this.tool = "select";
+        this.selected = [...new Set([...(additive || this.adding ? this.selected : []), ...members])];
         this.changed();
       },
       rename: (name, to) => {
@@ -157,6 +149,29 @@ export class ConstructEditor {
       },
       dissolve: (name) => this.history.apply(removeTag(this.history.current, name)),
     });
+  }
+
+  /** Whether picking adds to the selection: with the tool "group". */
+  private get adding(): boolean {
+    return this.currentTool === "group";
+  }
+
+  get selectedCount(): number {
+    return this.selected.length;
+  }
+
+  /** A name for the next group. */
+  get nextGroup(): Tag {
+    const tags = tagsOf(this.history.current);
+    for (let n = 1; ; n++) if (!tags.includes(`Gruppe-${n}`)) return `Gruppe-${n}`;
+  }
+
+  /** Put the selected elements into a group: a new one, or one there is. */
+  makeGroup(name: Tag): void {
+    if (!this.selected.length) return;
+    this.assign(name, true);
+    this.selected = [];
+    this.changed();
   }
 
   private assign(name: Tag, member: boolean): void {
@@ -293,21 +308,6 @@ export class ConstructEditor {
     return lines.length ? { ...made, sketch: { ...made.sketch, construction: tag(construction, lines, HELPERS) } } : made;
   }
 
-  /** The arc tool at s: the sketch with what a click would add. `sketch` null: not possible there. */
-  private arcAt(s: Vec): { target: PointTarget | null; sketch: Sketch | null; next: ArcDraft | null } {
-    const base = this.arc?.base ?? this.history.current;
-    const drawn = (from: Id, to: Id, sketch: Sketch): Sketch | null => {
-      const arc = arcNear(sketch, from, to, toWorld(this.view!, s));
-      return arc && withArc(sketch, arc.on, arc.from, arc.to).sketch;
-    };
-    if (this.arc?.to) return { target: null, sketch: drawn(this.arc.from, this.arc.to, base), next: null };
-    const target = this.target(base, s);
-    if (target.kind === "free") return { target, sketch: null, next: this.arc };
-    const { sketch, id } = withPoint(base, target);
-    if (!this.arc) return { target, sketch, next: { base: sketch, from: id!, to: null } };
-    return { target, sketch: drawn(this.arc.from, id!, sketch), next: { base: sketch, from: this.arc.from, to: id! } };
-  }
-
   /**
    * The tile tool at s (or at the point `corner`): a point goes on by a segment, an edge that is there by itself.
    * A circle through the last corner goes on by an arc on it, to the point that follows.
@@ -368,13 +368,6 @@ export class ConstructEditor {
     if (!sketch) return;
     this.chain = closed ? null : next;
     if (closed) this.history.apply(sketch);
-  }
-
-  private clickArc(s: Vec): void {
-    const { sketch, next } = this.arcAt(s);
-    if (!sketch) return;
-    this.arc = next;
-    if (!next) this.history.apply(sketch);
   }
 
   /** Elements a tool came upon that are there but hidden: select them, which shows them. */
@@ -444,7 +437,7 @@ export class ConstructEditor {
 
   undo(): void {
     // A line or circle begun is taken back first.
-    if (this.draft || this.curve || this.binding || this.applying || this.arc || this.chain) this.cancel();
+    if (this.draft || this.curve || this.binding || this.applying || this.chain) this.cancel();
     else this.history.undo();
     this.changed();
   }
@@ -497,8 +490,8 @@ export class ConstructEditor {
       e.preventDefault();
       this.spaceDown = true;
     } else if (e.key === "Escape") {
-      if (this.draft || this.drag || this.curve || this.binding || this.applying || this.arc || this.chain) this.cancel();
-      else if (this.currentTool === "select") this.selected = [];
+      if (this.draft || this.drag || this.curve || this.binding || this.applying || this.chain) this.cancel();
+      else if (this.currentTool === "select" || (this.adding && this.selected.length)) this.selected = [];
       else this.tool = "select";
     } else if (e.key === "Enter" && this.currentTool === "apply") {
       if (this.pointer) this.giveInput(this.pointer, true);
@@ -524,7 +517,6 @@ export class ConstructEditor {
     this.curve = null;
     this.binding = null;
     this.applying = null;
-    this.arc = null;
     this.chain = null;
   }
 
@@ -542,6 +534,8 @@ export class ConstructEditor {
     const point = (id: Id): boolean => values[id]?.kind === "point";
     const ids = [...elements.filter(point), ...shapes.edges, ...elements.filter((id) => !point(id)), ...shapes.tiles];
     if (!ids.length) return null;
+    // For a group, a click always takes the topmost element in or out.
+    if (this.adding) return { id: ids[0], hits: "", before: this.selected, position: 1, of: 1 };
     const l = this.lastPick;
     const hits = [...ids].sort().join(" ");
     const again = l && l.after === this.selected && Math.hypot(l.at.x - s.x, l.at.y - s.y) < 5 && l.additive === additive && l.hits === hits;
@@ -614,8 +608,7 @@ export class ConstructEditor {
   private finished(draft: Draft, s: Vec): { sketch: Sketch; target: PointTarget; id: Id } | null {
     const target = this.target(draft.base, s);
     const b = withPoint(draft.base, target);
-    const { currentTool: tool } = this;
-    const made = tool === "segment" ? this.segment(b.sketch, draft.a, b.id!) : (tool === "circle" ? withCircle : withLine)(b.sketch, draft.a, b.id!);
+    const made = (this.currentTool === "circle" ? withCircle : withLine)(b.sketch, draft.a, b.id!);
     return made.id ? { sketch: made.sketch, target, id: made.id } : null;
   }
 
@@ -646,6 +639,7 @@ export class ConstructEditor {
       const pan = (): void => void (this.drag = { type: "pan", start: s, moved: false, view: this.view! });
       const sketch = this.history.current;
       if (e.button !== 0 || this.spaceDown) pan();
+      else if (this.currentTool === "group") this.drag = { type: "rect", start: s, moved: false };
       else if (this.currentTool === "select") {
         const free = this.freeAt(s)?.id;
         // A selected point takes the other selected ones along; any other moves alone, and the selection stays.
@@ -657,7 +651,6 @@ export class ConstructEditor {
         this.reveal([made.id!]);
       } else if (this.currentTool === "intersect") this.pickCurve(s);
       else if (this.currentTool === "apply") this.giveInput(s);
-      else if (this.currentTool === "arc") this.clickArc(s);
       else if (this.currentTool === "tile") this.extendChain(s);
       else if (this.currentTool === "bind") {
         const free = this.binding ? null : this.freeAt(s);
@@ -690,9 +683,9 @@ export class ConstructEditor {
       const d = this.drag;
       this.drag = null;
       if (d && !d.moved) {
-        if (d.type !== "pan") this.pick(s, e.shiftKey);
+        if (d.type !== "pan") this.pick(s, e.shiftKey || this.adding);
       } else if (d?.type === "rect") {
-        this.selected = [...new Set([...(e.shiftKey ? this.selected : []), ...this.inRect(d.start, s)])];
+        this.selected = [...new Set([...(e.shiftKey || this.adding ? this.selected : []), ...this.inRect(d.start, s)])];
       } else if (d?.type === "move") this.history.apply(d.sketch);
       else if (!d && this.binding?.pressed) {
         const { pressed } = this.binding;
@@ -735,7 +728,7 @@ export class ConstructEditor {
   private listenBeside(): void {
     const idAt = (e: Event, selector: string): Id | null => (e.target as Element).closest<HTMLElement | SVGElement>(selector)?.dataset.id ?? null;
     const select = (ids: Id[]): void => {
-      this.tool = "select"; // where the actions are
+      if (!this.adding) this.tool = "select"; // where the actions are
       this.selected = ids;
       this.changed();
     };
@@ -768,7 +761,7 @@ export class ConstructEditor {
         select([...new Set([...from.base, ...rows.slice(Math.min(start, at), Math.max(start, at) + 1)])]);
         this.anchor = { ...from, after: this.selected };
       } else {
-        const single = e.metaKey || e.ctrlKey;
+        const single = e.metaKey || e.ctrlKey || this.adding;
         select(single ? this.toggled(id, this.selected) : [id]);
         this.anchor = this.selected.includes(id) ? { id, base: single ? this.selected : [], after: this.selected } : null;
       }
@@ -776,7 +769,7 @@ export class ConstructEditor {
 
     this.shapes.addEventListener("click", (e) => {
       const id = (e.target as Element).closest("input, select, button") ? null : idAt(e, "li");
-      if (id) select(e.shiftKey || e.metaKey || e.ctrlKey ? this.toggled(id, this.selected) : [id]);
+      if (id) select(e.shiftKey || e.metaKey || e.ctrlKey || this.adding ? this.toggled(id, this.selected) : [id]);
     });
 
     // The graph: a click on a node, or a rectangle around several; it may begin beside the graph.
@@ -812,7 +805,7 @@ export class ConstructEditor {
       if (!press) return;
       const { x, y, id, moved } = press;
       release();
-      const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+      const additive = e.shiftKey || e.metaKey || e.ctrlKey || this.adding;
       if (moved) select([...new Set([...(additive ? this.selected : []), ...nodesIn(this.graph, x, y, e.clientX, e.clientY)])]);
       else if (id) select(additive ? this.toggled(id, this.selected) : [id]);
       else if (!additive) select([]);
@@ -832,7 +825,7 @@ export class ConstructEditor {
     const first = this.curve ? [this.curve] : [];
     if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null, marked: this.drag.ids };
     if (this.drag?.type === "rect" && this.drag.moved && this.pointer) return { sketch: now, target: null, marked: this.inRect(this.drag.start, this.pointer) };
-    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? this.arc?.base ?? this.chain?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : this.chain ? [...this.chain.edges, ...(this.chain.via ? [this.chain.via.on] : [])] : first };
+    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? this.chain?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : this.chain ? [...this.chain.edges, ...(this.chain.via ? [this.chain.via.on] : [])] : first };
     if (this.currentTool === "intersect") {
       const curve = this.curveUnder(this.pointer);
       if (!curve || !this.curve) return { sketch: now, target: null, marked: curve ? [curve] : first };
@@ -855,19 +848,15 @@ export class ConstructEditor {
       // Marked: the input asked for, in the original.
       return { sketch: sketch ?? base, target, marked: [procedure.inputs[points.length - 1]], refused: !sketch };
     }
-    if (this.currentTool === "arc") {
-      const { target, sketch } = this.arcAt(this.pointer);
-      return { sketch: sketch ?? this.arc?.base ?? now, target, marked: target?.kind === "intersection" ? target.of : [], refused: !sketch };
-    }
     if (this.currentTool === "tile") {
       const { target, sketch, next } = this.chainAt(this.pointer);
       return { sketch: sketch ?? this.chain?.base ?? now, target, marked: [...(next?.edges ?? []), ...(next?.via ? [next.via.on] : [])], refused: !sketch };
     }
     if (this.draft) return { ...(this.finished(this.draft, this.pointer) ?? { sketch: this.draft.base, target: null }), marked: [] };
     const target = this.target(now, this.pointer);
-    if (this.currentTool === "select") {
-      const next = this.pickAt(this.pointer, false);
-      return { sketch: now, target: target.kind === "existing" ? target : null, marked: next ? [next.id] : [], turn: next && next.of > 1 ? `${next.position} von ${next.of} hier, Klick wechselt` : "" };
+    if (this.currentTool === "select" || this.adding) {
+      const next = this.pickAt(this.pointer, this.adding);
+      return { sketch: now, target: target.kind === "existing" && !this.adding ? target : null, marked: next ? [next.id] : [], turn: next && next.of > 1 ? `${next.position} von ${next.of} hier, Klick wechselt` : "" };
     }
     return { sketch: withPoint(now, target).sketch, target, marked: target.kind === "intersection" ? target.of : [] };
   }
@@ -993,7 +982,9 @@ export class ConstructEditor {
     if (this.scrolledTo !== this.selected) {
       this.scrolledTo = this.selected;
       // A single element: its row comes into view, a tile's with its look.
-      if (this.selected.length === 1) this.list.parentElement!.querySelector(`li[data-id="${this.selected[0]}"]`)?.scrollIntoView({ block: "nearest" });
+      if (this.selected.length === 1) {
+        for (const host of [this.list, this.shapes]) host.querySelector(`li[data-id="${this.selected[0]}"]`)?.scrollIntoView({ block: "nearest" });
+      }
     }
     if (this.showGraph) {
       if (this.graphed !== construction) {
@@ -1003,7 +994,7 @@ export class ConstructEditor {
       updateGraph(this.graph, missing, marked, hidden, halo);
     }
     const grabs = target?.kind === "existing" && Object.hasOwn(placement, target.id);
-    this.svg.style.cursor = (this.drag?.moved && this.drag.type !== "rect") || this.spaceDown ? "grabbing" : this.currentTool !== "select" ? "crosshair" : grabs ? "move" : "default";
+    this.svg.style.cursor = (this.drag?.moved && this.drag.type !== "rect") || this.spaceDown ? "grabbing" : this.currentTool !== "select" && !this.adding ? "crosshair" : grabs ? "move" : "default";
     return this.statusText(shown);
   }
 
@@ -1028,14 +1019,6 @@ export class ConstructEditor {
     return `Wovon soll ${id} abhängen? Einen Punkt oder einen Schnitt anklicken, der nicht selbst auf ${id} aufbaut · Esc bricht ab`;
   }
 
-  private arcText(target: PointTarget | null, refused = false): string {
-    const end = `Esc ${this.arc ? "bricht ab" : "legt das Werkzeug weg"}`;
-    if (this.arc?.to) return `Welcher Bogen von ${this.arc.from} nach ${this.arc.to}? Auf den gewünschten zeigen und klicken · ${end}`;
-    const which = this.arc ? `Zweites Ende des Bogens (von ${this.arc.from})` : "Erstes Ende des Bogens: ein Punkt auf einem Kreis";
-    if (!refused || !target) return `${which}${target?.kind === "existing" ? `: ${target.id}` : target?.kind === "intersection" ? `: Schnittpunkt von ${target.of.join(" und ")}` : ""} · ${end}`;
-    return target.kind === "free" ? `${which} · ein Punkt oder ein Schnitt · ${end}` : `Kein Kreis geht durch ${this.arc?.from} und diesen Punkt · ${end}`;
-  }
-
   private tileText(refused = false): string {
     if (!this.chain) return "Kachel: erste Ecke oder erste Kante anklicken · Esc legt das Werkzeug weg";
     const way = `Kachel ${this.chain.corners.join(" – ")}`;
@@ -1047,7 +1030,7 @@ export class ConstructEditor {
 
   private applyingText(target: PointTarget | null, refused = false): string {
     const { procedure } = this;
-    if (!procedure) return "Noch keine Gruppe zum Anwenden: Elemente auswählen und rechts bei »Neue Gruppe …« benennen · Esc legt das Werkzeug weg";
+    if (!procedure) return "Noch keine Gruppe zum Anwenden: erst mit »Gruppieren« (G) eine bilden · Esc legt das Werkzeug weg";
     const k = this.applying?.points.length ?? 0;
     const n = procedure.inputs.length;
     const which = `${procedure.group}: Punkt für ${procedure.inputs[k]}${n > 1 ? ` (${k + 1} von ${n})` : ""}`;
@@ -1059,12 +1042,15 @@ export class ConstructEditor {
   private statusText({ target, marked, met, refused, turn }: Shown): string {
     if (this.currentTool === "bind") return this.bindingText(target, refused);
     if (this.currentTool === "apply") return this.applyingText(target, refused);
-    if (this.currentTool === "arc") return this.arcText(target, refused);
     if (this.currentTool === "tile") return this.tileText(refused);
     if (this.currentTool === "intersect") {
       if (!this.curve) return `Erste Gerade oder erster Kreis${marked.length ? `: ${marked[0]}` : ""} · Esc legt das Werkzeug weg`;
       const pair = met ? `: ${marked[0]} und ${marked[1]} ${met.length ? `schneiden sich in ${met.join(" und ")}` : "schneiden sich in dieser Lage nicht"}` : "";
       return `Zweite Gerade oder zweiter Kreis zu ${this.curve}${pair} · Esc bricht ab`;
+    }
+    if (this.adding) {
+      const n = this.selected.length;
+      return `${n ? `${n === 1 ? "1 Element" : `${n} Elemente`} für die Gruppe: weitere anklicken, noch einmal nimmt eines heraus · Eingabetaste: benennen` : "Elemente für eine Gruppe anklicken oder ein Rechteck aufziehen; auch im Graphen und in den Listen"} · Esc ${n ? "leert die Auswahl" : "legt das Werkzeug weg"}`;
     }
     if (this.currentTool === "select") {
       const step = this.drag || marked.length !== 1 ? null : everything(this.history.current).find((s) => s.id === marked[0]);
@@ -1078,8 +1064,8 @@ export class ConstructEditor {
     const step =
       this.currentTool === "point"
         ? "Klicken setzt einen Punkt"
-        : this.currentTool === "line" || this.currentTool === "segment"
-          ? `${this.draft ? "Zweiter" : "Erster"} Punkt der ${this.currentTool === "line" ? "Geraden" : "Strecke"}`
+        : this.currentTool === "line"
+          ? `${this.draft ? "Zweiter" : "Erster"} Punkt der Geraden`
           : this.draft
             ? "Punkt auf dem Kreis"
             : "Mittelpunkt des Kreises";
