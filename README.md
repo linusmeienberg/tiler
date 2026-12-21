@@ -193,6 +193,17 @@ Zirkel legen fehlende Punkte ebenso an. **Schnitt** (S) nimmt zwei Geraden oder
 Kreise und erzeugt alle ihre Schnittpunkte. Mit **Verschieben** (V) zieht man die
 freien Punkte, und alles Abhängige folgt.
 
+Ein Klick mit »Verschieben« wählt ein Element aus, ebenso ein Klick im Graphen
+oder in der Liste. Damit lässt sich der Graph umbauen:
+
+- **Löschen** (Entf) entfernt das Element und alles, was davon abhängt.
+- **Herauslösen** (⇧Entf) entfernt nur das Element selbst: Ein Schnittpunkt wird
+  ein freier Punkt an derselben Stelle; bei einer Geraden oder einem Kreis
+  werden die Schnittpunkte darauf frei. Alles Übrige bleibt, wo es ist.
+- **Anbinden** (B) ist die Umkehrung: Ein freier Punkt wird zu einem Schnittpunkt
+  oder durch einen vorhandenen Punkt ersetzt. Als Ziel kommt alles in Frage,
+  was nicht selbst auf ihm aufbaut.
+
 Rechts stehen der **Graph** und die **Schritte**, beide lassen sich einklappen.
 Im Graphen zeigen die Pfeile von jedem Element auf das, woraus es gebaut ist;
 die freien Punkte liegen unten. Ist er offen, trägt die Zeichnung dieselben
@@ -367,7 +378,7 @@ JSON-Daten, Fehler als Werte. Die öffentlichen Funktionen stehen in
 Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
-auch immer.
+auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.

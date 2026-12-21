@@ -7,7 +7,7 @@ import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
 import { Plane } from "../generate/plane";
-import { ConstructEditor, type ConstructTool } from "../construct/editor";
+import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
 import { isConstructionFile } from "../construct/files";
 import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
@@ -1273,6 +1273,28 @@ async function saveMosaic(format: "png" | "svg" = "png"): Promise<void> {
   }
 }
 
+/** The actions on the selected element, under the move tool. */
+function constructActions(panel: HTMLElement): void {
+  for (const { id, label, shortcut } of CONSTRUCT_ACTIONS) {
+    const b = document.createElement("button");
+    b.dataset.action = id;
+    b.innerHTML = `${label} <kbd>${shortcut}</kbd>`;
+    b.addEventListener("click", () => construct.act(id));
+    b.addEventListener("pointerenter", () => construct.offer(id));
+    b.addEventListener("pointerleave", () => construct.offer(null));
+    panel.append(b);
+  }
+}
+
+function refreshConstructActions(panel: HTMLElement): void {
+  for (const { id, hint } of CONSTRUCT_ACTIONS) {
+    const b = panel.querySelector<HTMLButtonElement>(`[data-action=${id}]`)!;
+    const reason = construct.unavailable(id);
+    b.disabled = reason !== null;
+    b.title = reason ?? hint;
+  }
+}
+
 async function openConstruction(file: File): Promise<void> {
   try {
     await construct.open(file);
@@ -1408,6 +1430,14 @@ createMenubar($("#menubar"), [
   {
     label: "Bearbeiten",
     items: [
+      ...(["prune", "detach"] as const).map((action) => ({
+        label: action === "prune" ? "Element löschen" : "Element herauslösen",
+        shortcut: () => (mode === "construct" ? (action === "prune" ? "Entf" : "⇧Entf") : ""),
+        hint: action === "prune" ? "In der Konstruktion: das ausgewählte Element mit allem löschen, was davon abhängt" : "In der Konstruktion: nur das ausgewählte Element löschen; was darauf aufbaut, bekommt freie Punkte",
+        unavailable: () => (mode !== "construct" ? "Das gibt es in der Konstruktion." : construct.unavailable(action)),
+        action: () => construct.act(action),
+      })),
+      SEPARATOR,
       {
         label: "Alle auswählen",
         shortcut: "⌘A",
@@ -1417,7 +1447,7 @@ createMenubar($("#menubar"), [
       },
       {
         label: "Auswahl löschen",
-        shortcut: "Entf",
+        shortcut: () => (mode === "construct" ? "" : "Entf"),
         hint: "Die ausgewählten Elemente löschen",
         unavailable: () => (mode !== "analyse" ? "Gelöscht wird in der Analyse." : scene.selected?.length ? null : "Nichts ausgewählt."),
         action: deleteSelected,
@@ -1482,14 +1512,20 @@ createMenubar($("#menubar"), [
 ]);
 // Tool lists (L2, L7).
 const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
+/** What can be done with the selected element of the construction. */
+const CONSTRUCT_ACTIONS: { id: ConstructAction; label: string; shortcut: string; hint: string }[] = [
+  { id: "prune", label: "Löschen", shortcut: "Entf", hint: "Das ausgewählte Element löschen, mit allem, was davon abhängt" },
+  { id: "detach", label: "Herauslösen", shortcut: "⇧Entf", hint: "Nur das ausgewählte Element löschen: ein Schnittpunkt wird ein freier Punkt; bei einer Geraden oder einem Kreis werden es die Schnittpunkte darauf. Alles Übrige bleibt, wo es ist" },
+];
 constructTools = createToolList(
   $("#tools-construct"),
   [
-    { id: "move", label: "Verschieben", icon: ICONS.move, key: "V", hint: "freie Punkte ziehen – die Konstruktion folgt; ins Leere ziehen verschiebt die Ansicht" },
+    { id: "move", label: "Verschieben", icon: ICONS.move, key: "V", hint: "freie Punkte ziehen – die Konstruktion folgt; ins Leere ziehen verschiebt die Ansicht; ein Klick wählt ein Element aus", options: constructActions, refreshOptions: refreshConstructActions },
     { id: "point", label: "Punkt", icon: ICONS.point, key: "P", hint: "einen Punkt setzen: frei oder auf den Schnitt zweier Linien" },
     { id: "line", label: "Lineal", icon: ICONS.line, key: "L", hint: "die Gerade durch zwei Punkte: zweimal klicken oder ziehen; fehlende Punkte entstehen dabei" },
     { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
     { id: "intersect", label: "Schnitt", icon: ICONS.intersect, key: "S", hint: "zwei Geraden oder Kreise nacheinander anklicken: alle ihre Schnittpunkte entstehen" },
+    { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
   ],
   () => construct.tool,
   (id) => (construct.tool = (id ?? "move") as ConstructTool),

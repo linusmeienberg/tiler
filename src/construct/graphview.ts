@@ -124,10 +124,11 @@ export function drawGraph(svg: SVGSVGElement, construction: Construction, descri
     dots.join("");
 }
 
-/** Mark elements in the graph, and fade those that do not exist for the present placement. */
-export function updateGraph(svg: SVGSVGElement, values: Values, marked: ReadonlySet<Id>): void {
+/** Mark elements in the graph (`state`: "selected", "doomed" or neither), and fade those that do not exist for the present placement. */
+export function updateGraph(svg: SVGSVGElement, values: Values, marked: ReadonlySet<Id>, state: (id: Id) => string): void {
   for (const g of svg.querySelectorAll<SVGGElement>(".node")) {
     g.classList.toggle("marked", marked.has(g.dataset.id!));
+    for (const s of ["selected", "doomed"]) g.classList.toggle(s, state(g.dataset.id!) === s);
     g.classList.toggle("missing", !values[g.dataset.id!]);
   }
 }

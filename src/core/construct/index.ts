@@ -3,12 +3,14 @@
  *
  * All functions are pure: plain data in, plain data out, no hidden state and no exceptions.
  * The fixtures in `tests/fixtures/construct` state what `evaluate` has to compute,
- * for implementations in any language.
+ * for implementations in any language; those in `tests/fixtures/construct-edits` do so for
+ * `prune`, `detach` and `bind`.
  */
-import type { Added, Construction, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, SvgOptions, Values, Vec } from "./types";
+import type { Added, Construction, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, SvgOptions, Values, Vec } from "./types";
 import * as editing from "./editing";
 import * as evaluation from "./evaluate";
 import * as graph from "./graph";
+import * as rewiring from "./rewiring";
 import * as svg from "./svg";
 
 export type * from "./types";
@@ -117,6 +119,40 @@ export function withCircle(sketch: Sketch, center: Id, through: Id): Added {
  */
 export function withIntersections(sketch: Sketch, a: Id, b: Id): Intersected {
   return editing.withIntersections(sketch, a, b);
+}
+
+/** Delete an element together with everything that depends on it, and the locations no longer needed. */
+export function prune(sketch: Sketch, id: Id): Edited {
+  return rewiring.prune(sketch, id);
+}
+
+/**
+ * Take an element out, but keep what is built on it; points that lose their definition become
+ * free points where they are.
+ *
+ * - An intersection point turns into a free point of the same name.
+ * - A line or circle is deleted, and the intersection points on it become free points.
+ *
+ * Nothing moves. Not possible for a free point, nor if a point to be freed does not exist for
+ * the present placement.
+ */
+export function detach(sketch: Sketch, id: Id): Edited {
+  return rewiring.detach(sketch, id);
+}
+
+/**
+ * Make a free point depend on the rest of the construction: the reverse of `detach`, and the way
+ * to put a construction with free points as its inputs to use.
+ *
+ * - Bound to an intersection, it becomes that intersection point and keeps its name.
+ * - Bound to an existing point, it is replaced by that point everywhere. Elements that become the
+ *   same this way (a line through the same points, for example) are merged into the earlier one.
+ *
+ * Steps are reordered where needed. Not possible if the target depends on the point itself, if it is
+ * an empty spot, or if a line, circle or intersection would be left with the same input twice.
+ */
+export function bind(sketch: Sketch, id: Id, target: PointTarget): Edited {
+  return rewiring.bind(sketch, id, target);
 }
 
 /** The smallest frame around all points and circles, widened on every side by `margin` times its larger side; `null` if there are none. */

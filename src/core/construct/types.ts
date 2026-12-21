@@ -92,6 +92,12 @@ export interface Added {
   id: Id | null;
 }
 
+/** A sketch after a change to its graph. `done` is false where the change is not possible; the sketch is then the old one. */
+export interface Edited {
+  sketch: Sketch;
+  done: boolean;
+}
+
 /** A sketch after intersecting two curves, and the ids of all their intersection points. */
 export interface Intersected {
   sketch: Sketch;

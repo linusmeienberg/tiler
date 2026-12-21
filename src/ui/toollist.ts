@@ -112,6 +112,7 @@ export const ICONS = {
   line: `<path d="M2 16L18 4" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="13" r="2" fill="currentColor"/><circle cx="14" cy="7" r="2" fill="currentColor"/>`,
   compass: `<circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/><circle cx="15.1" cy="4.9" r="1.8" fill="currentColor"/>`,
   intersect: `<path d="M3 4l14 12M3 16L17 4" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.8" fill="currentColor"/>`,
+  bind: `<circle cx="4.5" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 13.5L11 9M11 9H7.5M11 9v3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 3l10 8M18 3L10 13" stroke="currentColor" stroke-width="1.2"/>`,
   select: `<path d="M5 2.5v13l3.3-3.1 2.4 5.1 2.2-1-2.4-5h4.6z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`,
   brush: `<path d="M13.5 3.5l3 3-7 7-3-3z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 10.5c-2 0-3 1.5-3 3.5 0 1-1 2-1.5 2.5 3 .5 6-1 6-3.5" fill="currentColor"/>`,
 };

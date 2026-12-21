@@ -1,0 +1,77 @@
+{
+  "title": "detach needs the point to exist",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "D",
+          "op": "point"
+        },
+        {
+          "id": "E",
+          "op": "point"
+        },
+        {
+          "id": "g",
+          "op": "line",
+          "through": [
+            "A",
+            "B"
+          ]
+        },
+        {
+          "id": "h",
+          "op": "line",
+          "through": [
+            "D",
+            "E"
+          ]
+        },
+        {
+          "id": "C",
+          "op": "intersect",
+          "of": [
+            "g",
+            "h"
+          ],
+          "pick": 0
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": 0,
+        "y": 0
+      },
+      "B": {
+        "x": 1,
+        "y": 0
+      },
+      "D": {
+        "x": 0,
+        "y": 1
+      },
+      "E": {
+        "x": 1,
+        "y": 1
+      }
+    }
+  },
+  "edit": {
+    "op": "detach",
+    "id": "g"
+  },
+  "expected": {
+    "done": false
+  }
+}

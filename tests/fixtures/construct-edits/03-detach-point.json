@@ -1,0 +1,119 @@
+{
+  "title": "detach turns an intersection into a free point",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "k1",
+          "op": "circle",
+          "center": "A",
+          "through": "B"
+        },
+        {
+          "id": "k2",
+          "op": "circle",
+          "center": "B",
+          "through": "A"
+        },
+        {
+          "id": "C",
+          "op": "intersect",
+          "of": [
+            "k1",
+            "k2"
+          ],
+          "pick": 0
+        },
+        {
+          "id": "g",
+          "op": "line",
+          "through": [
+            "A",
+            "C"
+          ]
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": 0,
+        "y": 0
+      },
+      "B": {
+        "x": 2,
+        "y": 0
+      }
+    }
+  },
+  "edit": {
+    "op": "detach",
+    "id": "C"
+  },
+  "expected": {
+    "done": true,
+    "sketch": {
+      "construction": {
+        "format": "tiler-construction",
+        "version": 1,
+        "steps": [
+          {
+            "id": "A",
+            "op": "point"
+          },
+          {
+            "id": "B",
+            "op": "point"
+          },
+          {
+            "id": "k1",
+            "op": "circle",
+            "center": "A",
+            "through": "B"
+          },
+          {
+            "id": "k2",
+            "op": "circle",
+            "center": "B",
+            "through": "A"
+          },
+          {
+            "id": "C",
+            "op": "point"
+          },
+          {
+            "id": "g",
+            "op": "line",
+            "through": [
+              "A",
+              "C"
+            ]
+          }
+        ]
+      },
+      "placement": {
+        "A": {
+          "x": 0,
+          "y": 0
+        },
+        "B": {
+          "x": 2,
+          "y": 0
+        },
+        "C": {
+          "x": 1,
+          "y": 1.7320508075688772
+        }
+      }
+    }
+  }
+}

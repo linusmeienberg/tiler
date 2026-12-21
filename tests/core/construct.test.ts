@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  clipLine, curveAt, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, remove, targetAt, toSvg, validate,
+  bind, clipLine, curveAt, detach, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, prune, remove, targetAt, toSvg, validate,
   withCircle, withDependents, withIntersections, withLine, withPoint,
-  type Construction, type Placement, type Sketch, type Step, type Values,
+  type Construction, type Edited, type Id, type Placement, type PointTarget, type Sketch, type Step, type Values,
 } from "../../src/core/construct";
 
 interface Fixture { title: string; construction: Construction; placement: Placement; expected: Values }
@@ -26,6 +26,34 @@ describe("conformance fixtures", () => {
     const values = evaluate(f.construction, f.placement);
     expect(Object.keys(values)).toEqual(f.construction.steps.map((s) => s.id));
     for (const [id, v] of Object.entries(f.expected)) expectClose(values[id], v);
+  });
+});
+
+interface EditFixture {
+  title: string;
+  sketch: Sketch;
+  edit: { op: "prune" | "detach"; id: Id } | { op: "bind"; id: Id; target: PointTarget };
+  expected: { done: false } | { done: true; sketch: Sketch };
+}
+const edits = Object.values(import.meta.glob<EditFixture>("../fixtures/construct-edits/*.json", { eager: true, import: "default" }));
+
+describe("edit fixtures", () => {
+  it.each(edits.map((f) => [f.title, f] as const))("%s", (_, { sketch, edit, expected }) => {
+    const before = JSON.stringify(sketch);
+    const result: Edited = edit.op === "bind" ? bind(sketch, edit.id, edit.target) : edit.op === "prune" ? prune(sketch, edit.id) : detach(sketch, edit.id);
+    expect(result.done).toBe(expected.done);
+    expectClose(result.sketch, expected.done ? expected.sketch : sketch);
+    expect(validate(result.sketch.construction)).toEqual([]);
+    expect(JSON.stringify(sketch)).toBe(before);
+    // Taking elements out moves nothing that stays.
+    if (edit.op !== "bind") {
+      const [was, is] = [sketch, result.sketch].map((s) => evaluate(s.construction, s.placement));
+      for (const [id, v] of Object.entries(is)) expectClose(v, was[id]);
+    }
+  });
+  it("binding a detached point again restores the construction", () => {
+    const { sketch } = detach({ construction: triangle.construction, placement: triangle.placement }, "C");
+    expect(bind(sketch, "C", { kind: "intersection", of: ["k1", "k2"], pick: 0, at: { x: 0, y: 0 } }).sketch).toEqual({ construction: triangle.construction, placement: triangle.placement });
   });
 });
 

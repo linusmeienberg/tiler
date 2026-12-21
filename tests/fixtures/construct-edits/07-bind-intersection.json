@@ -1,0 +1,147 @@
+{
+  "title": "bind to an intersection defined later: the steps are reordered",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "P",
+          "op": "point"
+        },
+        {
+          "id": "Q",
+          "op": "point"
+        },
+        {
+          "id": "m",
+          "op": "line",
+          "through": [
+            "P",
+            "Q"
+          ]
+        },
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "k1",
+          "op": "circle",
+          "center": "A",
+          "through": "B"
+        },
+        {
+          "id": "k2",
+          "op": "circle",
+          "center": "B",
+          "through": "A"
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": 0,
+        "y": 0
+      },
+      "B": {
+        "x": 2,
+        "y": 0
+      },
+      "P": {
+        "x": 5,
+        "y": 5
+      },
+      "Q": {
+        "x": 6,
+        "y": 5
+      }
+    }
+  },
+  "edit": {
+    "op": "bind",
+    "id": "P",
+    "target": {
+      "kind": "intersection",
+      "of": [
+        "k1",
+        "k2"
+      ],
+      "pick": 1,
+      "at": {
+        "x": 1,
+        "y": -1.7320508075688772
+      }
+    }
+  },
+  "expected": {
+    "done": true,
+    "sketch": {
+      "construction": {
+        "format": "tiler-construction",
+        "version": 1,
+        "steps": [
+          {
+            "id": "Q",
+            "op": "point"
+          },
+          {
+            "id": "A",
+            "op": "point"
+          },
+          {
+            "id": "B",
+            "op": "point"
+          },
+          {
+            "id": "k1",
+            "op": "circle",
+            "center": "A",
+            "through": "B"
+          },
+          {
+            "id": "k2",
+            "op": "circle",
+            "center": "B",
+            "through": "A"
+          },
+          {
+            "id": "P",
+            "op": "intersect",
+            "of": [
+              "k1",
+              "k2"
+            ],
+            "pick": 1
+          },
+          {
+            "id": "m",
+            "op": "line",
+            "through": [
+              "P",
+              "Q"
+            ]
+          }
+        ]
+      },
+      "placement": {
+        "A": {
+          "x": 0,
+          "y": 0
+        },
+        "B": {
+          "x": 2,
+          "y": 0
+        },
+        "Q": {
+          "x": 6,
+          "y": 5
+        }
+      }
+    }
+  }
+}
