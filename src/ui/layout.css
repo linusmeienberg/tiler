@@ -10,7 +10,7 @@ body {
     "tools  stage  mosaic"
     "tools  stage  panel"
     "status status status";
-  grid-template-columns: auto 1fr 260px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: auto auto 1fr auto;
   height: 100%;
 }
@@ -31,10 +31,17 @@ body {
 
 #mosaic-panel {
   grid-area: mosaic;
+  width: 260px;
+}
+
+#construct-side {
+  grid-area: panel;
+  min-height: 0;
 }
 
 #panel {
   grid-area: panel;
+  width: 260px;
   min-height: 0;
 }
 
@@ -53,6 +60,13 @@ body {
       "status";
     grid-template-columns: 1fr;
     grid-template-rows: auto auto 1fr auto auto auto;
+  }
+  #panel,
+  #mosaic-panel {
+    width: auto;
+  }
+  #construct-side {
+    max-height: 40vh;
   }
   #panel {
     max-height: 30vh;

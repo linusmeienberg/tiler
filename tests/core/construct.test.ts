@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  clipLine, emptyConstruction, evaluate, frameAround, freePoints, nextId, parseConstruction, placementFrom, remove, targetAt, toSvg, validate,
-  withCircle, withDependents, withLine, withPoint,
+  clipLine, curveAt, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, remove, targetAt, toSvg, validate,
+  withCircle, withDependents, withIntersections, withLine, withPoint,
   type Construction, type Placement, type Sketch, type Step, type Values,
 } from "../../src/core/construct";
 
@@ -60,6 +60,9 @@ describe("the graph", () => {
     expect(withDependents(triangle.construction, ["C"])).toEqual(["C", "g"]);
     expect(remove(triangle.construction, ["k2"]).steps.map((s) => s.id)).toEqual(["A", "B", "k1"]);
   });
+  it("counts the layers below an element", () => {
+    expect(orders(triangle.construction)).toEqual({ A: 0, B: 0, k1: 1, k2: 1, C: 2, D: 2, g: 3 });
+  });
   it("names new elements", () => {
     expect(nextId(emptyConstruction(), "point")).toBe("A");
     expect(nextId(triangle.construction, "point")).toBe("E");
@@ -105,6 +108,28 @@ describe("adding elements", () => {
     expect(withLine(sketch, "A", "B").id).toBe("h");
     expect(withCircle(sketch, "A", "B")).toEqual({ sketch, id: "k1" });
     expect(withCircle(sketch, "C", "A").id).toBe("k3");
+  });
+  it("finds the curve passing nearest", () => {
+    expect(curveAt(construction, values, { x: 2.05, y: 0 }, 0.2)).toBe("k1");
+    expect(curveAt(construction, values, { x: 0.5, y: 0.87 }, 0.2)).toBe("g");
+    expect(curveAt(construction, values, { x: 0.5, y: 0.87 }, 0.2, ["g"])).toBeNull();
+  });
+  it("adds all intersections of two curves, taking the points that are there", () => {
+    const sketch: Sketch = { construction, placement };
+    // In either order: the same two points.
+    expect(withIntersections(sketch, "k1", "k2")).toEqual({ sketch, ids: ["C", "D"] });
+    expect(withIntersections(sketch, "k2", "k1")).toEqual({ sketch, ids: ["D", "C"] });
+    // g passes through C, and through k1 a second time.
+    const { sketch: next, ids } = withIntersections(sketch, "g", "k1");
+    expect(ids).toEqual(["E", "C"]);
+    expectClose(evaluate(next.construction, next.placement).E, { kind: "point", x: -1, y: -Math.sqrt(3) });
+  });
+  it("adds one point where curves touch, none where they miss", () => {
+    for (const [title, a, b, n] of [["Touching", "k1", "k2", 1], ["Touching", "g", "k1", 1], ["Elements that do not exist", "g", "h", 0], ["Elements that do not exist", "k1", "k2", 0]] as const) {
+      const f = fixtures.find((x) => x.title === title)!;
+      const bare = { construction: remove(f.construction, f.construction.steps.filter((s) => s.op === "intersect").map((s) => s.id)), placement: f.placement };
+      expect(withIntersections(bare, a, b).ids.length).toBe(n);
+    }
   });
   it("frames all points and circles", () => {
     expectClose(frameAround(values, 0), { x: -2, y: -2, w: 6, h: 4 });

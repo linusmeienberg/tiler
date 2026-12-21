@@ -1,6 +1,6 @@
 // Adding elements where the user points (internal; the public functions are in index.ts).
-import type { Added, Construction, Frame, Id, PointTarget, Sketch, Step, Value, Values, Vec } from "./types";
-import { intersect } from "./evaluate";
+import type { Added, Construction, Frame, Id, Intersected, PointTarget, Sketch, Step, Value, Values, Vec } from "./types";
+import { evaluate, intersect } from "./evaluate";
 import { nextId } from "./graph";
 
 const distance = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
@@ -43,6 +43,43 @@ export function targetAt(construction: Construction, values: Values, at: Vec, ra
     }
   }
   return best;
+}
+
+export function curveAt(construction: Construction, values: Values, at: Vec, radius: number, except: Id[]): Id | null {
+  let best: Id | null = null;
+  let reach = radius;
+  for (const { id } of construction.steps) {
+    const value = values[id];
+    if (!value || value.kind === "point" || except.includes(id)) continue;
+    const d = distanceToCurve(value, at);
+    if (d <= reach) [best, reach] = [id, d];
+  }
+  return best;
+}
+
+/** Relative distance below which an intersection is taken for a point that is there (coarser than EPS: at a tangent, rounding grows by its square root). */
+const SAME = 1e-7;
+
+export function withIntersections(sketch: Sketch, a: Id, b: Id): Intersected {
+  const values = evaluate(sketch.construction, sketch.placement);
+  const [p, q] = [values[a], values[b]];
+  if (a === b || !p || !q || p.kind === "point" || q.kind === "point") return { sketch, ids: [] };
+  const points = Object.entries(values).flatMap(([id, v]) => (v?.kind === "point" ? [{ id, x: v.x, y: v.y }] : []));
+  const ids: Id[] = [];
+  for (const pick of p.kind === "line" && q.kind === "line" ? ([0] as const) : ([0, 1] as const)) {
+    const x = intersect(p, q, pick);
+    if (!x) continue;
+    const size = Math.max(...[p, q].map((v) => (v.kind === "circle" ? v.radius : distance(v.a, v.b))));
+    let id = points.find((o) => distance(o, x) <= SAME * size)?.id;
+    if (!id) {
+      const made = withPoint(sketch, { kind: "intersection", of: [a, b], pick, at: x });
+      sketch = made.sketch;
+      id = made.id!;
+      points.push({ id, x: x.x, y: x.y });
+    }
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return { sketch, ids };
 }
 
 const add = (sketch: Sketch, step: Step): Added => ({

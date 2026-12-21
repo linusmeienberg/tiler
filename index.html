@@ -68,10 +68,6 @@
       <p id="mosaic-state" class="info"></p>
     </section>
       <aside id="panel">
-        <div id="side-construct">
-          <h2>Konstruktion</h2>
-          <ol id="construct-steps" class="construct-steps"></ol>
-        </div>
         <div id="side-orbifold">
           <h2>Darstellung</h2>
           <p id="orb-info" class="info"></p>
@@ -95,6 +91,17 @@
         </div>
 
       </aside>
+      <!-- The construction beside its drawing: as a graph and as a list; both fold away. -->
+      <div id="construct-side" hidden>
+        <section id="construct-graph" class="fold">
+          <button class="fold-title">Graph</button>
+          <div class="fold-body"><svg id="construct-graph-view" class="construct-graph"></svg></div>
+        </section>
+        <section id="construct-list" class="fold">
+          <button class="fold-title">Schritte</button>
+          <div class="fold-body"><ol id="construct-steps" class="construct-steps"></ol></div>
+        </section>
+      </div>
     <footer id="status"></footer>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

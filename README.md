@@ -189,8 +189,14 @@ Der Modus **Konstruktion** ist ein eigenes Blatt, unabhängig vom Mosaik.
 **Lineal** (L) zieht die Gerade durch zwei Punkte, **Zirkel** (K) den Kreis um
 einen Punkt durch einen zweiten: zweimal klicken oder ziehen. **Punkt** (P)
 setzt einen freien Punkt oder den Schnittpunkt zweier Linien; Lineal und
-Zirkel legen fehlende Punkte ebenso an. Mit **Verschieben** (V) zieht man die
-freien Punkte (blau), und alles Abhängige folgt.
+Zirkel legen fehlende Punkte ebenso an. **Schnitt** (S) nimmt zwei Geraden oder
+Kreise und erzeugt alle ihre Schnittpunkte. Mit **Verschieben** (V) zieht man die
+freien Punkte, und alles Abhängige folgt.
+
+Rechts stehen der **Graph** und die **Schritte**, beide lassen sich einklappen.
+Im Graphen zeigen die Pfeile von jedem Element auf das, woraus es gebaut ist;
+die freien Punkte liegen unten. Ist er offen, trägt die Zeichnung dieselben
+Farben. Zeigt man auf ein Element, wird es an allen drei Orten hervorgehoben.
 
 »Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
@@ -369,7 +375,7 @@ die Kommentare direkt aus dem Quelltext.
 | Datei | Inhalt |
 |---|---|
 | `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
-| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Dateien (`files.ts`) |
+| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Dateien (`files.ts`) |
 | `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
 | `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |

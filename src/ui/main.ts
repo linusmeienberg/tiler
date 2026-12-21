@@ -2,6 +2,7 @@
 import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR } from "./menu";
+import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
@@ -85,7 +86,7 @@ const canvas = $<HTMLCanvasElement>("#canvas");
 /** The plane of the generation (SVG, under the canvas; the canvas adds D's outline and takes the pointer). */
 const plane = new Plane($("#stage"), canvas);
 /** The construction view: its own drawing, input and history. */
-const construct = new ConstructEditor(canvas, $("#construct-steps"), () => requestRender());
+const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, () => requestRender());
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
 
@@ -1488,6 +1489,7 @@ constructTools = createToolList(
     { id: "point", label: "Punkt", icon: ICONS.point, key: "P", hint: "einen Punkt setzen: frei oder auf den Schnitt zweier Linien" },
     { id: "line", label: "Lineal", icon: ICONS.line, key: "L", hint: "die Gerade durch zwei Punkte: zweimal klicken oder ziehen; fehlende Punkte entstehen dabei" },
     { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
+    { id: "intersect", label: "Schnitt", icon: ICONS.intersect, key: "S", hint: "zwei Geraden oder Kreise nacheinander anklicken: alle ihre Schnittpunkte entstehen" },
   ],
   () => construct.tool,
   (id) => (construct.tool = (id ?? "move") as ConstructTool),
@@ -1615,7 +1617,7 @@ function setMode(m: Mode): void {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
   $("#tools-construct").hidden = m !== "construct";
-  $("#side-construct").hidden = m !== "construct";
+  $("#construct-side").hidden = m !== "construct";
   $("#mosaic-panel").hidden = m === "construct"; // the construction is not part of the mosaic (yet)
   construct.visible = m === "construct";
   $("#tools-analyse").hidden = m !== "analyse";
@@ -1623,7 +1625,7 @@ function setMode(m: Mode): void {
   $("#tools-generate").hidden = m !== "generate";
   // One brush panel, under the brush of the mode shown.
   if (m === "orbifold" || m === "generate") document.querySelector(`#tools-${m} .tool-options`)?.append($("#brush-options"));
-  $("#panel").hidden = m === "analyse"; // the analysis has nothing beside the mosaic panel
+  $("#panel").hidden = m === "analyse" || m === "construct"; // the analysis has nothing beside the mosaic panel, the construction its own sidebars
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
   canvas.hidden = m === "orbifold" || m === "construct";
@@ -1647,6 +1649,12 @@ function setMode(m: Mode): void {
 for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[data-mode]")) {
   btn.addEventListener("click", () => setMode(btn.dataset.mode as Mode));
 }
+createFold($("#construct-list"), () => requestRender());
+// With the graph open, the drawing takes over its colours.
+createFold($("#construct-graph"), (open) => {
+  construct.showGraph = open;
+  requestRender();
+});
 gen.setupPanel(requestRender, (format) => void exportTiling(format));
 groupButtons = buildGroupGrid($("#mosaic-groups"), chooseGroup);
 // Painting on the 3D body.

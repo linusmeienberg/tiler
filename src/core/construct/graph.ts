@@ -20,6 +20,12 @@ export function inputsOf(step: Step): Id[] {
   }
 }
 
+export function orders(construction: Construction): Record<Id, number> {
+  const out: Record<Id, number> = {};
+  for (const step of construction.steps) out[step.id] = Math.max(-1, ...inputsOf(step).map((i) => out[i] ?? -1)) + 1;
+  return out;
+}
+
 export function freePoints(construction: Construction): Id[] {
   return construction.steps.filter((s) => s.op === "point").map((s) => s.id);
 }

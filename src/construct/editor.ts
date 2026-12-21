@@ -1,20 +1,21 @@
 /**
  * The construction view: a sketch of points, lines and circles on an SVG of its
- * own, with four tools (move, point, straightedge, compass). It holds the
+ * own, with its tools (move, point, straightedge, compass, intersection). It holds the
  * sketch with its history and the interaction; all geometry is in core/construct.
  *
  * What a tool would make is shown as it would be: the sketch is extended at the
  * pointer and drawn, the new elements in the draft colour.
  */
 import {
-  clipLine, emptyConstruction, evaluate, frameAround, targetAt, withCircle, withLine, withPoint,
-  type Id, type PointTarget, type Sketch, type Step, type Values, type Vec,
+  clipLine, curveAt, emptyConstruction, evaluate, frameAround, orders, targetAt, withCircle, withIntersections, withLine, withPoint,
+  type Id, type PointTarget, type Sketch, type Step, type Vec,
 } from "../core/construct";
 import { toScreen, toWorld, zoomAt, type View } from "../geometry/view";
 import { History } from "../shared/history";
+import { drawGraph, orderColor, updateGraph } from "./graphview";
 import { autosaveSketch, forgetName, openSketch, restoreSketch, saveSketch } from "./files";
 
-export type ConstructTool = "move" | "point" | "line" | "circle";
+export type ConstructTool = "move" | "point" | "line" | "circle" | "intersect";
 
 /** How near the pointer has to be to a point or an intersection, and how far a press becomes a drag (pixels). */
 const HIT_PX = 10;
@@ -31,7 +32,18 @@ interface Draft {
   pressed: Vec | null;
 }
 
+/** What the view shows: the sketch as it would be after a click now, what that click aims at, and the elements to mark. */
+interface Shown {
+  sketch: Sketch;
+  target: PointTarget | null;
+  marked: Id[];
+  /** The intersection tool on its second curve: the points of the two. */
+  met?: Id[];
+}
+
 export class ConstructEditor {
+  /** The graph is open: the drawing has the colours of its layers. */
+  showGraph = false;
   private readonly svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   private readonly history = new History<Sketch>(restoreSketch() ?? EMPTY);
   private view: View | null = null;
@@ -40,13 +52,19 @@ export class ConstructEditor {
   private pointer: Vec | null = null;
   private drag: Drag | null = null;
   private draft: Draft | null = null;
+  /** The first of two curves to intersect. */
+  private curve: Id | null = null;
   private spaceDown = false;
-  private listed: Sketch | null = null;
+  /** The element pointed at in the graph or in the list. */
+  private pointedAt: Id | null = null;
+  private listed: Sketch["construction"] | null = null;
+  private graphed: Sketch["construction"] | null = null;
 
-  /** `after`: the element in the stage it is placed behind; `list`: where the steps are listed; `changed`: something has to be redrawn. */
+  /** `after`: the element in the stage it is placed behind; `list` and `graph`: where the steps are listed and drawn as a graph; `changed`: something has to be redrawn. */
   constructor(
     after: HTMLElement,
     private readonly list: HTMLElement,
+    private readonly graph: SVGSVGElement,
     private readonly changed: () => void,
   ) {
     this.svg.classList.add("construction");
@@ -81,7 +99,7 @@ export class ConstructEditor {
 
   undo(): void {
     // A line or circle begun is taken back first.
-    if (this.draft) this.cancel();
+    if (this.draft || this.curve) this.cancel();
     else this.history.undo();
     this.changed();
   }
@@ -134,7 +152,7 @@ export class ConstructEditor {
       e.preventDefault();
       this.spaceDown = true;
     } else if (e.key === "Escape") {
-      if (this.draft || this.drag) this.cancel();
+      if (this.draft || this.drag || this.curve) this.cancel();
       else this.tool = "move";
     } else if (e.key === "f" || e.key === "F") this.fit();
     else if (e.key === "+" || e.key === "=") zoom(1.25);
@@ -147,6 +165,26 @@ export class ConstructEditor {
   private cancel(): void {
     this.draft = null;
     this.drag = null;
+    this.curve = null;
+  }
+
+  private curveUnder(s: Vec): Id | null {
+    const { construction, placement } = this.history.current;
+    return curveAt(construction, evaluate(construction, placement), toWorld(this.view!, s), HIT_PX / this.view!.scale, this.curve ? [this.curve] : []);
+  }
+
+  /** A click of the intersection tool: the first curve, then the second. Two that do not meet are left as they are. */
+  private pickCurve(s: Vec): void {
+    const id = this.curveUnder(s);
+    if (!id) return;
+    if (!this.curve) {
+      this.curve = id;
+      return;
+    }
+    const { sketch, ids } = withIntersections(this.history.current, this.curve, id);
+    if (!ids.length) return;
+    this.curve = null;
+    this.history.apply(sketch);
   }
 
   private target(sketch: Sketch, s: Vec): PointTarget {
@@ -194,6 +232,7 @@ export class ConstructEditor {
         if (free) this.drag = { type: "move", id: free.id, offset: { x: free.at.x - w.x, y: free.at.y - w.y }, sketch };
         else pan();
       } else if (this.currentTool === "point") this.history.apply(withPoint(sketch, this.target(sketch, s)).sketch);
+      else if (this.currentTool === "intersect") this.pickCurve(s);
       else if (this.draft) this.finish(s);
       else {
         const first = withPoint(sketch, this.target(sketch, s));
@@ -235,6 +274,20 @@ export class ConstructEditor {
       this.pointer = null;
       this.changed();
     });
+    for (const [host, selector] of [
+      [this.graph, ".node"],
+      [this.list, "li"],
+    ] as const) {
+      host.addEventListener("pointerover", (e) => {
+        const el = (e.target as Element).closest<HTMLElement | SVGElement>(selector);
+        this.pointedAt = el?.dataset.id ?? null;
+        this.changed();
+      });
+      host.addEventListener("pointerleave", () => {
+        this.pointedAt = null;
+        this.changed();
+      });
+    }
     this.svg.addEventListener("contextmenu", (e) => e.preventDefault());
     this.svg.addEventListener(
       "wheel",
@@ -253,15 +306,25 @@ export class ConstructEditor {
 
   // --- drawing ------------------------------------------------------------------------
 
-  /** The sketch as it would be after a click now, and what that click aims at. */
-  private shown(): { sketch: Sketch; target: PointTarget | null } {
+  private shown(): Shown {
     const now = this.history.current;
-    if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null };
-    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? now, target: null };
-    if (this.draft) return this.finished(this.draft, this.pointer) ?? { sketch: this.draft.base, target: null };
+    const first = this.curve ? [this.curve] : [];
+    if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null, marked: [this.drag.id] };
+    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? now, target: null, marked: this.pointedAt ? [this.pointedAt] : first };
+    if (this.currentTool === "intersect") {
+      const curve = this.curveUnder(this.pointer);
+      if (!curve || !this.curve) return { sketch: now, target: null, marked: curve ? [curve] : first };
+      const { sketch, ids } = withIntersections(now, this.curve, curve);
+      return { sketch, target: null, marked: [this.curve, curve, ...ids], met: ids };
+    }
+    if (this.draft) return { ...(this.finished(this.draft, this.pointer) ?? { sketch: this.draft.base, target: null }), marked: [] };
     const target = this.target(now, this.pointer);
-    if (this.currentTool === "move") return { sketch: now, target: target.kind === "existing" ? target : null };
-    return { sketch: withPoint(now, target).sketch, target };
+    if (this.currentTool === "move") {
+      if (target.kind === "existing") return { sketch: now, target, marked: [target.id] };
+      const curve = this.curveUnder(this.pointer);
+      return { sketch: now, target: null, marked: curve ? [curve] : [] };
+    }
+    return { sketch: withPoint(now, target).sketch, target, marked: target.kind === "intersection" ? target.of : [] };
   }
 
   /** Draw at this size; returns the text for the status line. */
@@ -270,26 +333,31 @@ export class ConstructEditor {
     this.size = { width, height };
     if (first || !this.view) this.fit();
     const view = this.view!;
-    const { sketch, target } = this.shown();
+    const shown = this.shown();
+    const { sketch, target } = shown;
+    const marked = new Set(shown.marked);
     const { construction, placement } = this.history.current;
     const values = evaluate(sketch.construction, sketch.placement);
     const before = construction.steps.length; // steps are only ever appended
+    const order = this.showGraph ? orders(construction) : {};
+    const highest = Math.max(0, ...Object.values(order));
 
     const curves: string[] = [];
     const points: string[] = [];
     sketch.construction.steps.forEach((step, i) => {
       const v = values[step.id];
       if (!v) return;
-      const draft = i >= before ? " draft" : "";
+      const draft = (i >= before ? " draft" : "") + (marked.has(step.id) ? " marked" : "");
+      const color = (property: string): string => (this.showGraph && i < before ? ` style="${property}:${orderColor(order[step.id], highest)}"` : "");
       if (v.kind === "line") {
         const ends = clipLine(toScreen(view, v.a), toScreen(view, v.b), { x: -5, y: -5, w: width + 10, h: height + 10 });
-        if (ends) curves.push(`<line class="curve${draft}" x1="${ends[0].x}" y1="${ends[0].y}" x2="${ends[1].x}" y2="${ends[1].y}"/>`);
+        if (ends) curves.push(`<line class="curve${draft}"${color("stroke")} x1="${ends[0].x}" y1="${ends[0].y}" x2="${ends[1].x}" y2="${ends[1].y}"/>`);
       } else if (v.kind === "circle") {
         const c = toScreen(view, v.center);
-        curves.push(`<circle class="curve${draft}" cx="${c.x}" cy="${c.y}" r="${v.radius * view.scale}"/>`);
+        curves.push(`<circle class="curve${draft}"${color("stroke")} cx="${c.x}" cy="${c.y}" r="${v.radius * view.scale}"/>`);
       } else {
         const p = toScreen(view, v);
-        points.push(`<circle class="point${step.op === "point" ? " free" : ""}${draft}" cx="${p.x}" cy="${p.y}" r="4"/>`);
+        points.push(`<circle class="point${step.op === "point" ? " free" : ""}${draft}"${color("fill")} cx="${p.x}" cy="${p.y}" r="4"/>`);
         // Ids are letters, digits, _ and - (checked by the core).
         points.push(`<text class="name${draft}" x="${p.x + 8}" y="${p.y - 8}">${step.id}</text>`);
       }
@@ -299,32 +367,52 @@ export class ConstructEditor {
       points.push(`<circle class="aim" cx="${p.x}" cy="${p.y}" r="9"/>`);
     }
     this.svg.innerHTML = curves.join("") + points.join("");
+    const missing = sketch.construction === construction ? values : evaluate(construction, placement);
+    if (this.listed !== construction) {
+      this.listed = construction;
+      this.renderList(construction.steps);
+    }
+    for (const row of this.list.children as Iterable<HTMLElement>) {
+      const id = row.dataset.id!;
+      row.classList.toggle("marked", marked.has(id));
+      row.classList.toggle("missing", !missing[id]);
+      row.title = missing[id] ? "" : "Existiert in dieser Lage nicht";
+    }
+    if (this.showGraph) {
+      if (this.graphed !== construction) {
+        this.graphed = construction;
+        drawGraph(this.graph, construction, describe);
+      }
+      updateGraph(this.graph, missing, marked);
+    }
     const grabs = target?.kind === "existing" && Object.hasOwn(placement, target.id);
     this.svg.style.cursor = this.drag || this.spaceDown ? "grabbing" : this.currentTool !== "move" ? "crosshair" : grabs ? "move" : "grab";
-    if (this.drag?.type === "move" || this.listed !== this.history.current) this.renderList(construction.steps, values);
-    return this.statusText(target);
+    return this.statusText(shown);
   }
 
-  private renderList(steps: Step[], values: Values): void {
-    this.listed = this.drag ? null : this.history.current;
+  private renderList(steps: Step[]): void {
     this.list.replaceChildren(
       ...steps.map((step) => {
         const row = document.createElement("li");
+        row.dataset.id = step.id;
         row.append(Object.assign(document.createElement("b"), { textContent: step.id }), " " + describe(step));
-        if (!values[step.id]) {
-          row.className = "missing";
-          row.title = "Existiert in dieser Lage nicht";
-        }
         return row;
       }),
     );
   }
 
-  private statusText(target: PointTarget | null): string {
+  private statusText({ target, marked, met }: Shown): string {
+    if (this.currentTool === "intersect") {
+      if (!this.curve) return `Erste Gerade oder erster Kreis${marked.length ? `: ${marked[0]}` : ""} · Esc legt das Werkzeug weg`;
+      const pair = met ? `: ${marked[0]} und ${marked[1]} ${met.length ? `schneiden sich in ${met.join(" und ")}` : "schneiden sich in dieser Lage nicht"}` : "";
+      return `Zweite Gerade oder zweiter Kreis zu ${this.curve}${pair} · Esc bricht ab`;
+    }
     if (this.currentTool === "move") {
       const step = target?.kind === "existing" ? this.history.current.construction.steps.find((s) => s.id === target.id) : null;
       if (step) return step.op === "point" ? `${step.id}: ziehen verschiebt den Punkt und alles, was von ihm abhängt` : `${step.id}: ${describe(step)} – folgt aus der Konstruktion und lässt sich nicht verschieben`;
-      return "Freie Punkte (blau) ziehen · ins Leere ziehen oder Scrollen verschiebt die Ansicht · ⌘+Scrollen zoomt · F passt ein";
+      const curve = this.history.current.construction.steps.find((s) => s.id === marked[0]);
+      if (curve) return `${curve.id}: ${describe(curve)}`;
+      return "Freie Punkte ziehen · ins Leere ziehen oder Scrollen verschiebt die Ansicht · ⌘+Scrollen zoomt · F passt ein";
     }
     const aim =
       target?.kind === "existing" ? `Punkt ${target.id}` : target?.kind === "intersection" ? `Schnittpunkt von ${target.of.join(" und ")}` : "freier Punkt";

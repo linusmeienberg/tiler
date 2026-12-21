@@ -92,6 +92,12 @@ export interface Added {
   id: Id | null;
 }
 
+/** A sketch after intersecting two curves, and the ids of all their intersection points. */
+export interface Intersected {
+  sketch: Sketch;
+  ids: Id[];
+}
+
 /** A point with its coordinates. */
 export interface PointValue {
   kind: "point";

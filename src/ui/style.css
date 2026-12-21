@@ -728,3 +728,113 @@ footer {
 .construct-steps .missing {
   opacity: 0.45;
 }
+
+/* Elements pointed at – in the drawing, the graph or the list. */
+.construction .curve.marked {
+  stroke-width: 3;
+}
+
+.construction .point.marked {
+  stroke: #ea580c;
+  stroke-width: 2.5;
+}
+
+/* Sidebars that fold away (src/ui/fold.ts). */
+#construct-side {
+  display: flex;
+}
+
+.fold {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  border-left: 1px solid #d6d3d1;
+}
+
+#construct-graph:not(.folded) {
+  width: 320px;
+}
+
+.fold-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #78716c;
+}
+
+.fold-title::before {
+  content: "▾";
+}
+
+.fold-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 12px;
+}
+
+.fold.folded {
+  width: 34px;
+}
+
+.fold.folded .fold-title {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 12px 8px;
+  writing-mode: vertical-rl;
+}
+
+.fold.folded .fold-body {
+  display: none;
+}
+
+.construct-steps li {
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.construct-steps li.marked {
+  background: #ffedd5;
+}
+
+.construct-graph {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.construct-graph .edge {
+  stroke: #78716c;
+  stroke-width: 1;
+}
+
+.construct-graph .node text {
+  font: bold 12px system-ui, sans-serif;
+  fill: white;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.construct-graph .node.light text {
+  fill: #1c1917;
+}
+
+.construct-graph .node.marked circle {
+  stroke: #ea580c;
+  stroke-width: 3;
+}
+
+.construct-graph .node.missing {
+  opacity: 0.35;
+}

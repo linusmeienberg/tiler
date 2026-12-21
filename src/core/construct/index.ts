@@ -5,7 +5,7 @@
  * The fixtures in `tests/fixtures/construct` state what `evaluate` has to compute,
  * for implementations in any language.
  */
-import type { Added, Construction, Frame, Id, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, SvgOptions, Values, Vec } from "./types";
+import type { Added, Construction, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, SvgOptions, Values, Vec } from "./types";
 import * as editing from "./editing";
 import * as evaluation from "./evaluate";
 import * as graph from "./graph";
@@ -36,6 +36,11 @@ export function kindOf(step: Step): Kind {
 /** The ids of the steps a step is built from, in the order of its definition. */
 export function inputsOf(step: Step): Id[] {
   return graph.inputsOf(step);
+}
+
+/** How many layers of steps every element stands on: 0 for free points, otherwise one more than the highest of its inputs. */
+export function orders(construction: Construction): Record<Id, number> {
+  return graph.orders(construction);
 }
 
 /** The free points of a construction, in order: the points a `Placement` has to locate. */
@@ -86,6 +91,11 @@ export function targetAt(construction: Construction, values: Values, at: Vec, ra
   return editing.targetAt(construction, values, at, radius);
 }
 
+/** The line or circle passing nearest to `at`, within `radius`; those in `except` are left out. `null`: none. */
+export function curveAt(construction: Construction, values: Values, at: Vec, radius: number, except: Id[] = []): Id | null {
+  return editing.curveAt(construction, values, at, radius, except);
+}
+
 /** Add the point a target stands for: an existing point stays as it is, otherwise a new `intersect` or `point` step follows. */
 export function withPoint(sketch: Sketch, target: PointTarget): Added {
   return editing.withPoint(sketch, target);
@@ -99,6 +109,14 @@ export function withLine(sketch: Sketch, a: Id, b: Id): Added {
 /** Add the circle around `center` through `through`; if it is there already, that is the result. `null` for a point with itself. */
 export function withCircle(sketch: Sketch, center: Id, through: Id): Added {
   return editing.withCircle(sketch, center, through);
+}
+
+/**
+ * Add all intersection points of two lines or circles that exist for the sketch's placement: none, one or two.
+ * Where a point lies already, that point is taken instead of a new one.
+ */
+export function withIntersections(sketch: Sketch, a: Id, b: Id): Intersected {
+  return editing.withIntersections(sketch, a, b);
 }
 
 /** The smallest frame around all points and circles, widened on every side by `margin` times its larger side; `null` if there are none. */
