@@ -1,0 +1,102 @@
+{
+  "title": "Line and circle",
+  "description": "Pick 0 comes first along the line, whatever the order of the inputs.",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "B",
+        "op": "point"
+      },
+      {
+        "id": "M",
+        "op": "point"
+      },
+      {
+        "id": "R",
+        "op": "point"
+      },
+      {
+        "id": "g",
+        "op": "line",
+        "through": [
+          "A",
+          "B"
+        ]
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "M",
+        "through": "R"
+      },
+      {
+        "id": "P",
+        "op": "intersect",
+        "of": [
+          "g",
+          "k1"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "Q",
+        "op": "intersect",
+        "of": [
+          "g",
+          "k1"
+        ],
+        "pick": 1
+      },
+      {
+        "id": "S",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "g"
+        ],
+        "pick": 0
+      }
+    ]
+  },
+  "placement": {
+    "A": {
+      "x": -10,
+      "y": 3
+    },
+    "B": {
+      "x": 10,
+      "y": 3
+    },
+    "M": {
+      "x": 0,
+      "y": 0
+    },
+    "R": {
+      "x": 5,
+      "y": 0
+    }
+  },
+  "expected": {
+    "P": {
+      "kind": "point",
+      "x": -4,
+      "y": 3
+    },
+    "Q": {
+      "kind": "point",
+      "x": 4,
+      "y": 3
+    },
+    "S": {
+      "kind": "point",
+      "x": -4,
+      "y": 3
+    }
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "title": "bind to a point: it takes the place, equal elements are merged",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "k1",
+          "op": "circle",
+          "center": "A",
+          "through": "B"
+        },
+        {
+          "id": "k2",
+          "op": "circle",
+          "center": "B",
+          "through": "A"
+        },
+        {
+          "id": "C",
+          "op": "intersect",
+          "of": [
+            "k1",
+            "k2"
+          ],
+          "pick": 0
+        },
+        {
+          "id": "g",
+          "op": "line",
+          "through": [
+            "A",
+            "C"
+          ]
+        },
+        {
+          "id": "D",
+          "op": "point"
+        },
+        {
+          "id": "k3",
+          "op": "circle",
+          "center": "A",
+          "through": "D"
+        },
+        {
+          "id": "E",
+          "op": "intersect",
+          "of": [
+            "k3",
+            "k2"
+          ],
+          "pick": 0
+        },
+        {
+          "id": "h",
+          "op": "line",
+          "through": [
+            "E",
+            "B"
+          ]
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": 0,
+        "y": 0
+      },
+      "B": {
+        "x": 2,
+        "y": 0
+      },
+      "D": {
+        "x": 3,
+        "y": 1
+      }
+    }
+  },
+  "edit": {
+    "op": "bind",
+    "id": "D",
+    "target": {
+      "kind": "existing",
+      "id": "B",
+      "at": {
+        "x": 2,
+        "y": 0
+      }
+    }
+  },
+  "expected": {
+    "done": true,
+    "sketch": {
+      "construction": {
+        "format": "tiler-construction",
+        "version": 1,
+        "steps": [
+          {
+            "id": "A",
+            "op": "point"
+          },
+          {
+            "id": "B",
+            "op": "point"
+          },
+          {
+            "id": "k1",
+            "op": "circle",
+            "center": "A",
+            "through": "B"
+          },
+          {
+            "id": "k2",
+            "op": "circle",
+            "center": "B",
+            "through": "A"
+          },
+          {
+            "id": "C",
+            "op": "intersect",
+            "of": [
+              "k1",
+              "k2"
+            ],
+            "pick": 0
+          },
+          {
+            "id": "g",
+            "op": "line",
+            "through": [
+              "A",
+              "C"
+            ]
+          },
+          {
+            "id": "h",
+            "op": "line",
+            "through": [
+              "C",
+              "B"
+            ]
+          }
+        ]
+      },
+      "placement": {
+        "A": {
+          "x": 0,
+          "y": 0
+        },
+        "B": {
+          "x": 2,
+          "y": 0
+        }
+      }
+    }
+  }
+}

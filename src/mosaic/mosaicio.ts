@@ -32,6 +32,7 @@ import {
 } from "./mosaic";
 import { contentFromPicture, loadSvgPicture, rasterPicture, tileOf, tileRegion, type AppMosaic, type Picture } from "./picture";
 import { planeDocument } from "./svg";
+import { saveFile } from "../shared/savefile";
 import { isPng, readText, withText } from "./pngtext";
 
 const AUTOSAVE_KEY = "tiler.mosaic";
@@ -107,26 +108,9 @@ export async function saveMosaicFile(m: AppMosaic, format: "png" | "svg" = "png"
     blob = new Blob([png as BlobPart], { type: "image/png" });
   }
   const suggested = pictureFileName(currentName, m.group.patch.conway, format);
-  const type = format === "svg" ? { description: "tiler-Mosaik (SVG)", accept: { "image/svg+xml": [".svg"] } } : { description: "tiler-Mosaik (PNG)", accept: { "image/png": [".png"] } };
-  const picker = (window as unknown as { showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
-  if (picker) {
-    try {
-      const handle = await picker({ suggestedName: suggested, types: [type] });
-      const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      currentName = baseName(handle.name);
-      return;
-    } catch (e) {
-      if ((e as DOMException).name === "AbortError") return; // the user cancelled
-      // otherwise fall back to a plain download
-    }
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = suggested;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  const type: { description: string; accept: Record<string, string[]> } = format === "svg" ? { description: "tiler-Mosaik (SVG)", accept: { "image/svg+xml": [".svg"] } } : { description: "tiler-Mosaik (PNG)", accept: { "image/png": [".png"] } };
+  const saved = await saveFile(blob, suggested, type);
+  if (saved) currentName = baseName(saved);
 }
 
 /** Read a mosaic from a file the user picked; throws an Error with a message for the user. */

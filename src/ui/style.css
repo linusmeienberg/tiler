@@ -661,3 +661,479 @@ footer {
   margin: 6px auto 0;
   font-size: 12px;
 }
+
+/* Construction view (src/construct/editor.ts). */
+#stage svg.construction {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: white;
+  touch-action: none;
+  user-select: none;
+}
+
+.construction .curve {
+  fill: none;
+  stroke: #57534e;
+  stroke-width: 1.2;
+}
+
+.construction .point {
+  fill: #1c1917;
+  stroke: white;
+  stroke-width: 1.5;
+}
+
+/* Free points: the ones that can be dragged. */
+.construction .point.free {
+  fill: #2563eb;
+}
+
+.construction .name {
+  font: 15px Georgia, serif;
+  fill: #1c1917;
+}
+
+.construction .curve.draft {
+  stroke: #ea580c;
+}
+
+.construction .point.draft,
+.construction .name.draft {
+  fill: #ea580c;
+}
+
+.construction .aim {
+  fill: none;
+  stroke: #ea580c;
+  stroke-width: 1.5;
+}
+
+.construct-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #57534e;
+  line-height: 1.6;
+}
+
+.construct-steps b {
+  display: inline-block;
+  min-width: 26px;
+  font-family: Georgia, serif;
+  color: #1c1917;
+}
+
+.construct-steps .missing {
+  opacity: 0.45;
+}
+
+/* Elements pointed at – in the drawing, the graph or the list. */
+.construction .curve.marked {
+  stroke-width: 3;
+}
+
+.construction .point.marked {
+  stroke: #ea580c;
+  stroke-width: 2.5;
+}
+
+/* Sidebars that fold away (src/ui/fold.ts). */
+#construct-side {
+  display: flex;
+}
+
+.fold {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  border-left: 1px solid #d6d3d1;
+}
+
+#construct-graph:not(.folded) {
+  width: 320px;
+}
+
+.fold-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #78716c;
+}
+
+.fold-title::before {
+  content: "▾";
+}
+
+.fold-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 12px;
+}
+
+.fold.folded {
+  width: 34px;
+}
+
+.fold.folded .fold-title {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 12px 8px;
+  writing-mode: vertical-rl;
+}
+
+.fold.folded .fold-body {
+  display: none;
+}
+
+.construct-steps li {
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.construct-steps li.marked {
+  background: #ffedd5;
+}
+
+.construct-graph {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.construct-graph .edge {
+  stroke: #78716c;
+  stroke-width: 1;
+}
+
+.construct-graph .node text {
+  font: bold 12px system-ui, sans-serif;
+  fill: white;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.construct-graph .node.light text {
+  fill: #1c1917;
+}
+
+.construct-graph .node.marked circle {
+  stroke: #ea580c;
+  stroke-width: 3;
+}
+
+.construct-graph .node.missing {
+  opacity: 0.35;
+}
+
+/* The selected element, and what an action pointed at would do. */
+.construction .halo {
+  fill: none;
+  stroke-width: 7;
+  stroke-opacity: 0.35;
+  stroke: #2563eb;
+}
+
+.construction .halo.doomed {
+  stroke: #dc2626;
+}
+
+.construction .halo.freed {
+  stroke: #16a34a;
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
+.construct-steps li,
+.construct-graph .node {
+  cursor: pointer;
+  -webkit-user-select: none; /* Shift-click adds to the selection, it does not mark text */
+  user-select: none;
+}
+
+.construct-steps li.selected {
+  background: #dbeafe;
+}
+
+.construct-steps li.doomed {
+  background: #fee2e2;
+}
+
+.construct-graph .node.selected circle {
+  stroke: #2563eb;
+  stroke-width: 4;
+}
+
+.construct-graph .node.doomed circle {
+  stroke: #dc2626;
+  stroke-width: 4;
+}
+
+.tool-options > button[data-action] {
+  flex: 1 1 100%;
+  padding: 2px 6px;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tool-options > button[data-action] kbd {
+  margin-left: 0;
+  font-size: 10px;
+}
+
+.tool-options > button:disabled {
+  color: #a8a29e;
+  cursor: default;
+}
+
+.construction .frame {
+  fill: rgb(37 99 235 / 0.08);
+  stroke: #2563eb;
+  stroke-dasharray: 4 3;
+}
+
+/* Hidden elements, while they are selected or pointed at. */
+.construction .hidden {
+  opacity: 0.45;
+}
+
+.construct-steps li.hidden,
+.construct-graph .node.hidden {
+  opacity: 0.45;
+}
+
+.construct-steps small {
+  padding: 0 5px;
+  border-radius: 7px;
+  background: #e7e5e4;
+  font-size: 11px;
+}
+
+.graph-frame {
+  position: fixed;
+  pointer-events: none;
+  border: 1px dashed #2563eb;
+  background: rgb(37 99 235 / 0.08);
+}
+
+#construct-graph .fold-body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Groups (src/construct/groups.ts). */
+.fold-body h3 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #78716c;
+}
+
+.fold-body h3:first-child {
+  margin-top: 0;
+}
+
+.group-line,
+.group-settings,
+.group-new {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.group-settings {
+  padding: 2px 0 6px 20px;
+}
+
+.construct-groups button {
+  flex: none;
+  padding: 1px 5px;
+  font-size: 13px;
+}
+
+.construct-groups .group-line button {
+  border-color: transparent;
+  background: none;
+}
+
+.construct-groups .group-line button:hover {
+  background: #e7e5e4;
+}
+
+.construct-groups button[aria-pressed="true"]:not(.group-eye) {
+  background: #dbeafe;
+}
+
+.construct-groups input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.construct-groups input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 5px;
+  font-size: 13px;
+}
+
+.construct-groups input[type="color"] {
+  flex: none;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.construct-groups .group-eye svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.construct-groups .group-eye[aria-pressed="false"] {
+  color: #a8a29e;
+}
+
+.construct-groups .group-name {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+
+.group-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-name small {
+  color: #78716c;
+}
+
+#construct-collections:not(.folded) {
+  width: 265px;
+}
+
+/* A section of the tool list. */
+.tool-section {
+  margin: 8px 0 4px;
+  padding: 10px 10px 0;
+  border-top: 1px solid #d6d3d1;
+  font-size: 11px;
+  font-weight: 600;
+  color: #78716c;
+}
+
+.tool-options .group-new {
+  flex: 1 1 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tool-options .group-new > * {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+
+/* The groups under the tool "apply". */
+.tool-options.procedures {
+  font-size: 12px;
+  color: #78716c;
+}
+
+.tool-options.procedures button {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.tool-options.procedures button > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tiles of the construction, and the edges of one begun. */
+.construction path {
+  vector-effect: non-scaling-stroke;
+}
+
+.construction .edge {
+  fill: none;
+  stroke: #ea580c;
+  stroke-width: 4;
+}
+
+.construction .tile.marked {
+  stroke-width: 4;
+}
+
+.construction .tile {
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.construction .tile.draft {
+  fill-opacity: 0.6;
+}
+
+.tile-look,
+.tile-colour {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tile-look {
+  gap: 10px;
+  padding: 0 0 4px 30px;
+}
+
+.tile-look input[type="color"] {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.tile-colour.off input {
+  opacity: 0.25;
+}
+
+.tile-look button,
+.tile-look select {
+  padding: 0 5px;
+  font-size: 12px;
+}
+
+.tile-look button[aria-pressed="true"] {
+  background: #dbeafe;
+}

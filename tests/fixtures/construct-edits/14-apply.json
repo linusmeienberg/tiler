@@ -1,0 +1,262 @@
+{
+  "title": "apply copies a group onto other points, without its own tag",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "k1",
+          "op": "circle",
+          "center": "A",
+          "through": "B",
+          "tags": [
+            "bisector",
+            "helper"
+          ]
+        },
+        {
+          "id": "k2",
+          "op": "circle",
+          "center": "B",
+          "through": "A",
+          "tags": [
+            "bisector",
+            "helper"
+          ]
+        },
+        {
+          "id": "C",
+          "op": "intersect",
+          "of": [
+            "k1",
+            "k2"
+          ],
+          "pick": 0,
+          "tags": [
+            "bisector",
+            "helper"
+          ]
+        },
+        {
+          "id": "D",
+          "op": "intersect",
+          "of": [
+            "k1",
+            "k2"
+          ],
+          "pick": 1,
+          "tags": [
+            "bisector",
+            "helper"
+          ]
+        },
+        {
+          "id": "g",
+          "op": "line",
+          "through": [
+            "C",
+            "D"
+          ],
+          "tags": [
+            "bisector"
+          ]
+        },
+        {
+          "id": "P",
+          "op": "point"
+        },
+        {
+          "id": "Q",
+          "op": "point"
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": 0,
+        "y": 0
+      },
+      "B": {
+        "x": 2,
+        "y": 0
+      },
+      "P": {
+        "x": 5,
+        "y": 1
+      },
+      "Q": {
+        "x": 5,
+        "y": 4
+      }
+    }
+  },
+  "edit": {
+    "op": "apply",
+    "group": "bisector",
+    "points": [
+      "P",
+      "Q"
+    ]
+  },
+  "expected": {
+    "done": true,
+    "sketch": {
+      "construction": {
+        "format": "tiler-construction",
+        "version": 1,
+        "steps": [
+          {
+            "id": "A",
+            "op": "point"
+          },
+          {
+            "id": "B",
+            "op": "point"
+          },
+          {
+            "id": "k1",
+            "op": "circle",
+            "center": "A",
+            "through": "B",
+            "tags": [
+              "bisector",
+              "helper"
+            ]
+          },
+          {
+            "id": "k2",
+            "op": "circle",
+            "center": "B",
+            "through": "A",
+            "tags": [
+              "bisector",
+              "helper"
+            ]
+          },
+          {
+            "id": "C",
+            "op": "intersect",
+            "of": [
+              "k1",
+              "k2"
+            ],
+            "pick": 0,
+            "tags": [
+              "bisector",
+              "helper"
+            ]
+          },
+          {
+            "id": "D",
+            "op": "intersect",
+            "of": [
+              "k1",
+              "k2"
+            ],
+            "pick": 1,
+            "tags": [
+              "bisector",
+              "helper"
+            ]
+          },
+          {
+            "id": "g",
+            "op": "line",
+            "through": [
+              "C",
+              "D"
+            ],
+            "tags": [
+              "bisector"
+            ]
+          },
+          {
+            "id": "P",
+            "op": "point"
+          },
+          {
+            "id": "Q",
+            "op": "point"
+          },
+          {
+            "id": "k3",
+            "op": "circle",
+            "center": "P",
+            "through": "Q",
+            "tags": [
+              "helper"
+            ]
+          },
+          {
+            "id": "k4",
+            "op": "circle",
+            "center": "Q",
+            "through": "P",
+            "tags": [
+              "helper"
+            ]
+          },
+          {
+            "id": "E",
+            "op": "intersect",
+            "of": [
+              "k3",
+              "k4"
+            ],
+            "pick": 0,
+            "tags": [
+              "helper"
+            ]
+          },
+          {
+            "id": "F",
+            "op": "intersect",
+            "of": [
+              "k3",
+              "k4"
+            ],
+            "pick": 1,
+            "tags": [
+              "helper"
+            ]
+          },
+          {
+            "id": "h",
+            "op": "line",
+            "through": [
+              "E",
+              "F"
+            ]
+          }
+        ]
+      },
+      "placement": {
+        "A": {
+          "x": 0,
+          "y": 0
+        },
+        "B": {
+          "x": 2,
+          "y": 0
+        },
+        "P": {
+          "x": 5,
+          "y": 1
+        },
+        "Q": {
+          "x": 5,
+          "y": 4
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.55 system-ui, sans-serif; color: #1c1917; background: #fafaf9; display: flex; }
+a { color: #2563eb; text-decoration: none; }
+a:hover { text-decoration: underline; }
+#nav { flex: none; width: 230px; height: 100vh; position: sticky; top: 0; overflow: auto; padding: 20px; border-right: 1px solid #d6d3d1; }
+#nav > a { display: block; padding: 1px 0; font-size: 14px; }
+#nav h4 { margin: 18px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #78716c; }
+#content { flex: 1; min-width: 0; max-width: 900px; padding: 24px 36px 80px; }
+h1 { margin: 0 0 12px; font-size: 26px; }
+h2 { margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #d6d3d1; font-size: 20px; }
+h3 { margin: 0 0 8px; font-size: 16px; }
+h3 a { color: inherit; }
+.item { margin: 0 0 30px; scroll-margin-top: 16px; }
+code { font: 13px/1.5 ui-monospace, Menlo, monospace; }
+p code, li code { background: #eeecea; border-radius: 3px; padding: 1px 4px; }
+pre { margin: 0 0 10px; padding: 10px 14px; background: #fff; border: 1px solid #e7e5e4; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre .comment { color: #78716c; }
+.pair { display: flex; gap: 16px; align-items: flex-start; }
+.pair img { flex: none; width: 300px; background: #fff; border: 1px solid #e7e5e4; border-radius: 6px; }
+.pair pre { flex: 1; min-width: 0; }
+@media (max-width: 800px) {
+  body, .pair { display: block; }
+  #nav { width: auto; height: auto; position: static; border: 0; }
+  #content { padding: 16px; }
+  .pair img { width: 100%; max-width: 300px; }
+}

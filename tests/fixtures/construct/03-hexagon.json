@@ -1,0 +1,136 @@
+{
+  "title": "Regular hexagon",
+  "description": "The radius stepped off six times around the circle.",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "O",
+        "op": "point"
+      },
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "O",
+        "through": "A"
+      },
+      {
+        "id": "k2",
+        "op": "circle",
+        "center": "A",
+        "through": "O"
+      },
+      {
+        "id": "B",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "k3",
+        "op": "circle",
+        "center": "B",
+        "through": "O"
+      },
+      {
+        "id": "C",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k3"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "k4",
+        "op": "circle",
+        "center": "C",
+        "through": "O"
+      },
+      {
+        "id": "D",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k4"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "k5",
+        "op": "circle",
+        "center": "D",
+        "through": "O"
+      },
+      {
+        "id": "E",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k5"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "k6",
+        "op": "circle",
+        "center": "E",
+        "through": "O"
+      },
+      {
+        "id": "F",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k6"
+        ],
+        "pick": 0
+      }
+    ]
+  },
+  "placement": {
+    "O": {
+      "x": 0,
+      "y": 0
+    },
+    "A": {
+      "x": 1,
+      "y": 0
+    }
+  },
+  "expected": {
+    "B": {
+      "kind": "point",
+      "x": 0.5000000000000001,
+      "y": 0.8660254037844386
+    },
+    "C": {
+      "kind": "point",
+      "x": -0.49999999999999983,
+      "y": 0.8660254037844387
+    },
+    "D": {
+      "kind": "point",
+      "x": -1.0,
+      "y": 1.2246467991473532e-16
+    },
+    "E": {
+      "kind": "point",
+      "x": -0.5000000000000004,
+      "y": -0.8660254037844384
+    },
+    "F": {
+      "kind": "point",
+      "x": 0.5000000000000001,
+      "y": -0.8660254037844386
+    }
+  }
+}

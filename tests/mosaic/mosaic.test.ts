@@ -4,7 +4,6 @@ import { GROUPS } from "../../src/groups/table";
 import {
   EMPTY_MOSAIC,
   fromFile,
-  History,
   toFile,
   withContent,
   withGroup,
@@ -13,6 +12,7 @@ import {
   tableGroup,
   type Mosaic,
 } from "../../src/mosaic/mosaic";
+import { History } from "../../src/shared/history";
 
 const group = tableGroup;
 

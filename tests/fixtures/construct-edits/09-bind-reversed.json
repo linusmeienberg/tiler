@@ -1,0 +1,180 @@
+{
+  "title": "bind merges a line of opposite direction: the solutions on it change places",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "M",
+          "op": "point"
+        },
+        {
+          "id": "R",
+          "op": "point"
+        },
+        {
+          "id": "k1",
+          "op": "circle",
+          "center": "M",
+          "through": "R"
+        },
+        {
+          "id": "g",
+          "op": "line",
+          "through": [
+            "A",
+            "B"
+          ]
+        },
+        {
+          "id": "D",
+          "op": "point"
+        },
+        {
+          "id": "h",
+          "op": "line",
+          "through": [
+            "B",
+            "D"
+          ]
+        },
+        {
+          "id": "X",
+          "op": "intersect",
+          "of": [
+            "h",
+            "k1"
+          ],
+          "pick": 0
+        },
+        {
+          "id": "i",
+          "op": "line",
+          "through": [
+            "X",
+            "M"
+          ]
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": -10,
+        "y": 3
+      },
+      "B": {
+        "x": 10,
+        "y": 3
+      },
+      "M": {
+        "x": 0,
+        "y": 0
+      },
+      "R": {
+        "x": 5,
+        "y": 0
+      },
+      "D": {
+        "x": -9,
+        "y": 9
+      }
+    }
+  },
+  "edit": {
+    "op": "bind",
+    "id": "D",
+    "target": {
+      "kind": "existing",
+      "id": "A",
+      "at": {
+        "x": -10,
+        "y": 3
+      }
+    }
+  },
+  "expected": {
+    "done": true,
+    "sketch": {
+      "construction": {
+        "format": "tiler-construction",
+        "version": 1,
+        "steps": [
+          {
+            "id": "A",
+            "op": "point"
+          },
+          {
+            "id": "B",
+            "op": "point"
+          },
+          {
+            "id": "M",
+            "op": "point"
+          },
+          {
+            "id": "R",
+            "op": "point"
+          },
+          {
+            "id": "k1",
+            "op": "circle",
+            "center": "M",
+            "through": "R"
+          },
+          {
+            "id": "g",
+            "op": "line",
+            "through": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "id": "X",
+            "op": "intersect",
+            "of": [
+              "g",
+              "k1"
+            ],
+            "pick": 1
+          },
+          {
+            "id": "i",
+            "op": "line",
+            "through": [
+              "X",
+              "M"
+            ]
+          }
+        ]
+      },
+      "placement": {
+        "A": {
+          "x": -10,
+          "y": 3
+        },
+        "B": {
+          "x": 10,
+          "y": 3
+        },
+        "M": {
+          "x": 0,
+          "y": 0
+        },
+        "R": {
+          "x": 5,
+          "y": 0
+        }
+      }
+    }
+  }
+}

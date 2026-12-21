@@ -1,0 +1,170 @@
+{
+  "title": "apply pulls in curves outside the group; on a line of opposite direction the solutions change places",
+  "sketch": {
+    "construction": {
+      "format": "tiler-construction",
+      "version": 1,
+      "steps": [
+        {
+          "id": "A",
+          "op": "point"
+        },
+        {
+          "id": "B",
+          "op": "point"
+        },
+        {
+          "id": "M",
+          "op": "point"
+        },
+        {
+          "id": "R",
+          "op": "point"
+        },
+        {
+          "id": "g",
+          "op": "line",
+          "through": [
+            "A",
+            "B"
+          ]
+        },
+        {
+          "id": "k1",
+          "op": "circle",
+          "center": "M",
+          "through": "R"
+        },
+        {
+          "id": "X",
+          "op": "intersect",
+          "of": [
+            "g",
+            "k1"
+          ],
+          "pick": 0,
+          "tags": [
+            "x"
+          ]
+        },
+        {
+          "id": "Y",
+          "op": "intersect",
+          "of": [
+            "k1",
+            "g"
+          ],
+          "pick": 1
+        }
+      ]
+    },
+    "placement": {
+      "A": {
+        "x": -10,
+        "y": 3
+      },
+      "B": {
+        "x": 10,
+        "y": 3
+      },
+      "M": {
+        "x": 0,
+        "y": 0
+      },
+      "R": {
+        "x": 5,
+        "y": 0
+      }
+    }
+  },
+  "edit": {
+    "op": "apply",
+    "group": "x",
+    "points": [
+      "B",
+      "A",
+      "M",
+      "R"
+    ]
+  },
+  "expected": {
+    "done": true,
+    "sketch": {
+      "construction": {
+        "format": "tiler-construction",
+        "version": 1,
+        "steps": [
+          {
+            "id": "A",
+            "op": "point"
+          },
+          {
+            "id": "B",
+            "op": "point"
+          },
+          {
+            "id": "M",
+            "op": "point"
+          },
+          {
+            "id": "R",
+            "op": "point"
+          },
+          {
+            "id": "g",
+            "op": "line",
+            "through": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "id": "k1",
+            "op": "circle",
+            "center": "M",
+            "through": "R"
+          },
+          {
+            "id": "X",
+            "op": "intersect",
+            "of": [
+              "g",
+              "k1"
+            ],
+            "pick": 0,
+            "tags": [
+              "x"
+            ]
+          },
+          {
+            "id": "Y",
+            "op": "intersect",
+            "of": [
+              "k1",
+              "g"
+            ],
+            "pick": 1
+          }
+        ]
+      },
+      "placement": {
+        "A": {
+          "x": -10,
+          "y": 3
+        },
+        "B": {
+          "x": 10,
+          "y": 3
+        },
+        "M": {
+          "x": 0,
+          "y": 0
+        },
+        "R": {
+          "x": 5,
+          "y": 0
+        }
+      }
+    }
+  }
+}

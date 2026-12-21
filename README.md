@@ -183,6 +183,90 @@ mit den Originalpfaden, nicht als Rasterbild. Die Ebene, der SVG-Export und
 die `.tiling.svg`-Datei bleiben so bei jeder Vergrößerung scharf. Gerastert
 wird erst dort, wo es nicht anders geht: für den Körper in 3D und für PNG.
 
+### 6. Konstruieren mit Zirkel und Lineal
+
+Der Modus **Konstruktion** ist ein eigenes Blatt, unabhängig vom Mosaik.
+**Lineal** (L) zieht die Gerade durch zwei Punkte, **Zirkel** (K) den Kreis um
+einen Punkt durch einen zweiten: zweimal klicken oder ziehen. **Punkt** (P)
+setzt einen freien Punkt oder den Schnittpunkt zweier Linien; Lineal und
+Zirkel legen fehlende Punkte ebenso an. **Schnitt** (S) nimmt zwei Geraden oder
+Kreise und erzeugt alle ihre Schnittpunkte. Mit **Auswahl** (V) zieht man die
+freien Punkte, und alles Abhängige folgt.
+
+Dasselbe Werkzeug wählt Elemente aus: mit einem Klick (noch einmal am selben Ort
+nimmt das nächste, das dort liegt), mit einem Rechteck – auch im Graphen –, oder in der Liste.
+Shift ergänzt; in der Liste nimmt Shift alle Zeilen bis zur angeklickten, ⌘/Strg eine einzelne. Das Rechteck nimmt Punkte und Kreise, die ganz darin liegen, und
+Geraden, wenn ihre beiden Punkte darin liegen. Ausgewählte freie Punkte bewegen
+sich zusammen. Mit der Auswahl lässt sich der Graph umbauen:
+
+- **Löschen** (Entf) entfernt die Elemente und alles, was davon abhängt.
+- **Herauslösen** (⇧Entf) entfernt nur die Elemente selbst: Ein Schnittpunkt wird
+  ein freier Punkt an derselben Stelle; bei einer Geraden oder einem Kreis
+  werden die Schnittpunkte darauf frei. Alles Übrige bleibt, wo es ist.
+- **Anbinden** (B) ist die Umkehrung: Ein freier Punkt wird zu einem Schnittpunkt
+  oder durch einen vorhandenen Punkt ersetzt. Als Ziel kommt alles in Frage,
+  was nicht selbst auf ihm aufbaut.
+
+Rechts stehen **Gruppen und Kacheln**, der **Graph** und die **Schritte**; alle
+drei lassen sich einklappen.
+Im Graphen zeigen die Pfeile von jedem Element auf das, woraus es gebaut ist;
+die freien Punkte liegen unten. Ist er offen, trägt die Zeichnung dieselben
+Farben. Zeigt man auf ein Element, wird es an allen drei Orten hervorgehoben.
+
+**Ausblenden** (H) räumt Hilfslinien weg: Es teilt die ausgewählten Elemente der
+Gruppe »konstruktionshelfer« zu, die ausgeblendet ist. Noch einmal H auf dieselben
+Elemente holt sie zurück, ⇧H zeigt oder verbirgt die ganze Gruppe. Ausgeblendetes
+lässt sich in der Zeichnung nicht treffen; im Graphen und in der Liste bleibt es
+blass stehen, und zeigt man dort darauf oder wählt es aus, erscheint es auch in
+der Zeichnung.
+
+**Gruppieren** (G) fasst Elemente zu einer Gruppe zusammen: anklicken oder
+einrahmen, dann benennen. Ein Element kann in mehreren sein. Die Leiste
+»Gruppen und Kacheln« zeigt sie alle.
+Das Häkchen teilt die Auswahl einer Gruppe zu, das Auge blendet sie aus, ein
+Klick auf den Namen wählt ihre Elemente aus, und »⋯« öffnet Name, Farbe und
+Strichart. Ausgeblendet ist ein Element, wenn eine seiner Gruppen es ist; bei
+mehreren Farben gilt die der untersten Gruppe.
+
+**Kacheln** sind keine Konstruktionsschritte, sondern werden aus der fertigen
+Konstruktion ausgeschnitten: Flächen, die eine geschlossene Kette aus Strecken
+(Abschnitten von Geraden) und Bögen (Abschnitten von Kreisen) umrandet. Mit dem
+Werkzeug **Kachel** (M) klickt man reihum die Ecken an. Zur nächsten Ecke führt eine
+Strecke; fehlt ihre Gerade, entsteht sie als Hilfslinie. Klickt man vorher auf einen
+Kreis durch die letzte Ecke, führt ein Bogen auf der angeklickten Seite dorthin. Auch
+Kanten anderer Kacheln kann man anklicken. Zurück am Anfang ist die Kachel fertig;
+die Eingabetaste schliesst sie. Strecken und Bögen gehören zu ihrer Kachel: Sie
+entstehen und verschwinden mit ihr.
+
+In der Leiste »Gruppen und Kacheln« hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
+Linientyp; sind mehrere ausgewählt, gilt eine Änderung für alle. Kacheln lassen sich
+wie alles andere gruppieren, ausblenden und mit »Anwenden« kopieren. Verschiebt man
+einen Punkt so, dass ein Ende nicht mehr auf seiner Linie liegt, gibt es die Kachel in dieser Lage nicht.
+
+Eine eigene Gruppe ist zugleich eine wiederverwendbare Konstruktion. Ihre Eingänge
+sind die Punkte, auf denen sie aufbaut, ohne sie selbst zu erzeugen: Die Gruppe der
+Mittelsenkrechten macht aus zwei Punkten eine Gerade. **Anwenden** (A) fügt eine
+Kopie hinzu, die von anderen Punkten ausgeht. Man klickt sie der Reihe nach an;
+ein Klick ins Leere setzt einen freien Punkt, und die Eingabetaste setzt die Kopie
+mit freien Punkten so ab, wie die Vorschau sie zeigt. Liegt ein Schnittpunkt der
+Gruppe auf einer Linie, die nicht dazugehört, kommt diese mit. Was es schon gibt,
+entsteht nicht doppelt. Die Kopie gehört nicht zur Gruppe, behält aber alle anderen
+(Hilfslinien bleiben also ausgeblendet), und ist danach unabhängig vom Original.
+Eine Gruppe darf Kopien anderer Gruppen enthalten; so baut man sich sein Repertoire
+selbst auf. Es gehört zur Konstruktion und wird mit ihr gespeichert.
+
+»Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
+die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
+Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
+Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
+verschoben. Ebenso getrennt sind Gruppen und Aussehen: Welche Elemente zu einer
+Gruppe gehören, steht als `tags` bei den Schritten; wie sie aussieht, als CSS im
+`<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Kacheln haben im JSON einen eigenen
+Abschnitt `tiles` neben den Schritten (`steps`): Jede nennt in `boundary` der Reihe nach ihre Strecken und Bögen
+(`on`: ihre Linie, `from`, `to`; Bögen im Uhrzeigersinn). Füllung und Linientyp stehen als
+CSS-Regel für die Kachel im `<style>` (`#T1 { fill: … }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
+Zeichnung übrig.
+
 ## Bedienung auf einen Blick
 
 | | Maus und Tasten |
@@ -337,8 +421,26 @@ Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
 einschließlich `groups` und die Logik in `analysis` und `mosaic` ist alles
 ohne DOM; die Tests liegen in denselben Ordnern.
 
+Die Pakete in `src/core/` sind der Kern ohne Oberfläche, so geschrieben, dass
+er sich in andere Sprachen übertragen lässt: reine Funktionen über einfache
+JSON-Daten, Fehler als Werte. Die öffentlichen Funktionen stehen in
+`index.ts`, die Datentypen in `types.ts`. Dafür sorgen
+`src/core/tsconfig.json` (kein DOM), `tests/core/boundaries.test.ts` (keine
+Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
+beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
+Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
+auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
+`tests/fixtures/construct-tiles/` für Kacheln.
+
+**Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
+die Kommentare direkt aus dem Quelltext.
+
 | Datei | Inhalt |
 |---|---|
+| `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
+| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Kacheln (`tiles.ts`), Dateien (`files.ts`) |
+| `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
+| `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
 | `src/groups/patch.ts` | der Orbifold-Patch: Prüfung, Fluten, Symmetrieelemente, Verschiebungen, Normalform |
 | `src/groups/table.ts`, `src/groups/notation.ts` | die 17 Gruppen; Conway-Notation, Preisprobe |

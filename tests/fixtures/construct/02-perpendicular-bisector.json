@@ -1,0 +1,90 @@
+{
+  "title": "Perpendicular bisector",
+  "description": "The line through both meets of two circles halves the segment.",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "B",
+        "op": "point"
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "A",
+        "through": "B"
+      },
+      {
+        "id": "k2",
+        "op": "circle",
+        "center": "B",
+        "through": "A"
+      },
+      {
+        "id": "C",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "D",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 1
+      },
+      {
+        "id": "g",
+        "op": "line",
+        "through": [
+          "A",
+          "B"
+        ]
+      },
+      {
+        "id": "h",
+        "op": "line",
+        "through": [
+          "C",
+          "D"
+        ]
+      },
+      {
+        "id": "M",
+        "op": "intersect",
+        "of": [
+          "g",
+          "h"
+        ],
+        "pick": 0
+      }
+    ]
+  },
+  "placement": {
+    "A": {
+      "x": 1,
+      "y": 1
+    },
+    "B": {
+      "x": 5,
+      "y": 3
+    }
+  },
+  "expected": {
+    "M": {
+      "kind": "point",
+      "x": 3,
+      "y": 2
+    }
+  }
+}

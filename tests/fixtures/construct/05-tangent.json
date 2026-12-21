@@ -1,0 +1,130 @@
+{
+  "title": "Touching",
+  "description": "A line and a circle, and two circles, that touch: both picks give the same point.",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "B",
+        "op": "point"
+      },
+      {
+        "id": "M",
+        "op": "point"
+      },
+      {
+        "id": "R",
+        "op": "point"
+      },
+      {
+        "id": "N",
+        "op": "point"
+      },
+      {
+        "id": "g",
+        "op": "line",
+        "through": [
+          "A",
+          "B"
+        ]
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "M",
+        "through": "R"
+      },
+      {
+        "id": "k2",
+        "op": "circle",
+        "center": "N",
+        "through": "R"
+      },
+      {
+        "id": "P",
+        "op": "intersect",
+        "of": [
+          "g",
+          "k1"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "Q",
+        "op": "intersect",
+        "of": [
+          "g",
+          "k1"
+        ],
+        "pick": 1
+      },
+      {
+        "id": "S",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "T",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 1
+      }
+    ]
+  },
+  "placement": {
+    "A": {
+      "x": -3,
+      "y": 1
+    },
+    "B": {
+      "x": 3,
+      "y": 1
+    },
+    "M": {
+      "x": 0,
+      "y": 0
+    },
+    "R": {
+      "x": 1,
+      "y": 0
+    },
+    "N": {
+      "x": 3,
+      "y": 0
+    }
+  },
+  "expected": {
+    "P": {
+      "kind": "point",
+      "x": 0,
+      "y": 1
+    },
+    "Q": {
+      "kind": "point",
+      "x": 0,
+      "y": 1
+    },
+    "S": {
+      "kind": "point",
+      "x": 1,
+      "y": 0
+    },
+    "T": {
+      "kind": "point",
+      "x": 1,
+      "y": 0
+    }
+  }
+}

@@ -10,12 +10,14 @@
     <header id="topbar">
       <nav id="menubar" aria-label="Menü"></nav>
       <div class="segmented mode" id="mode">
+        <button data-mode="construct" title="Mit Zirkel und Lineal konstruieren">Konstruktion</button>
         <button data-mode="analyse" title="Bild laden, Symmetrieelemente einzeichnen, Gruppe prüfen">Analyse</button>
         <button data-mode="orbifold" title="Den Orbifold des Mosaiks in 3D ansehen und bemalen">Orbifold</button>
         <button data-mode="generate" title="Das Mosaik als Pflasterung der Ebene ansehen, bemalen und exportieren">Generierung</button>
       </div>
     </header>
     <div id="tools-area">
+      <div id="tools-construct"></div>
       <div id="tools-analyse"></div>
       <div id="tools-orbifold"></div>
       <div id="tools-generate"></div>
@@ -34,6 +36,7 @@
     <!-- File inputs opened from the menu. -->
     <input type="file" id="file" accept="image/*" hidden />
     <input type="file" id="mosaic-file" accept=".png,image/png,.svg,image/svg+xml,.json,application/json" hidden />
+    <input type="file" id="construction-file" accept=".svg,image/svg+xml" hidden />
     <main id="stage">
       <canvas id="canvas"></canvas>
       <!-- Empty state of the analysis (8.1): only the two ways in. -->
@@ -88,6 +91,27 @@
         </div>
 
       </aside>
+      <!-- The construction beside its drawing: its groups and tiles, its graph, and its steps; all of them fold away. -->
+      <div id="construct-side" hidden>
+        <section id="construct-collections" class="fold">
+          <button class="fold-title">Gruppen und Kacheln</button>
+          <div class="fold-body">
+            <h3>Gruppen</h3>
+            <div id="construct-groups" class="construct-groups"></div>
+            <div id="construct-tiles"></div>
+          </div>
+        </section>
+        <section id="construct-graph" class="fold">
+          <button class="fold-title">Graph</button>
+          <div class="fold-body"><svg id="construct-graph-view" class="construct-graph"></svg></div>
+        </section>
+        <section id="construct-list" class="fold">
+          <button class="fold-title">Schritte</button>
+          <div class="fold-body">
+            <ol id="construct-steps" class="construct-steps"></ol>
+          </div>
+        </section>
+      </div>
     <footer id="status"></footer>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

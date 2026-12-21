@@ -19,6 +19,8 @@ export interface ToolDef {
   key?: string;
   /** What the tool is for. */
   hint: string;
+  /** Title of a new section, which begins with this tool. */
+  section?: string;
   /** null if applicable, otherwise why not. */
   unavailable?: () => string | null;
   /** Builds the content of the tool's submenu (settings). */
@@ -44,6 +46,7 @@ export function createToolList(
 ): ToolList {
   host.classList.add("toollist");
   const rows = tools.map((t) => {
+    if (t.section) host.append(Object.assign(document.createElement("h3"), { className: "tool-section", textContent: t.section }));
     const row = document.createElement("div");
     row.className = "tool";
     const button = document.createElement("button");
@@ -108,6 +111,13 @@ export const ICONS = {
   mirror: `<path d="M10 2v16" stroke="currentColor" stroke-width="2"/><path d="M3 10h4M5 8l-2 2 2 2M17 10h-4M15 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
   glide: `<path d="M10 2v16" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><path d="M4 6h3M5.5 4.5l1.5 1.5-1.5 1.5M16 14h-3M14.5 12.5l-1.5 1.5 1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
   point: `<circle cx="10" cy="10" r="3" fill="currentColor"/><path d="M10 2v4M10 14v4M2 10h4M14 10h4" stroke="currentColor" stroke-width="1.4"/>`,
+  line: `<path d="M2 16L18 4" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="13" r="2" fill="currentColor"/><circle cx="14" cy="7" r="2" fill="currentColor"/>`,
+  compass: `<circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/><circle cx="15.1" cy="4.9" r="1.8" fill="currentColor"/>`,
+  intersect: `<path d="M3 4l14 12M3 16L17 4" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.8" fill="currentColor"/>`,
+  bind: `<circle cx="4.5" cy="15.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 13.5L11 9M11 9H7.5M11 9v3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 3l10 8M18 3L10 13" stroke="currentColor" stroke-width="1.2"/>`,
+  group: `<rect x="2.5" y="2.5" width="15" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="7" cy="12.5" r="1.8" fill="currentColor"/><circle cx="13" cy="12.5" r="1.8" fill="currentColor"/><circle cx="10" cy="7" r="1.8" fill="currentColor"/>`,
+  apply: `<circle cx="4" cy="4.5" r="2" fill="currentColor"/><circle cx="4" cy="15.5" r="2" fill="currentColor"/><path d="M6.5 5.5L10 8.5M6.5 14.5L10 11.5" stroke="currentColor" stroke-width="1.4"/><rect x="10" y="6.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
+  tile: `<path d="M4 16V8A6 6 0 0 1 16 8V16z" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`,
   select: `<path d="M5 2.5v13l3.3-3.1 2.4 5.1 2.2-1-2.4-5h4.6z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`,
   brush: `<path d="M13.5 3.5l3 3-7 7-3-3z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 10.5c-2 0-3 1.5-3 3.5 0 1-1 2-1.5 2.5 3 .5 6-1 6-3.5" fill="currentColor"/>`,
 };
