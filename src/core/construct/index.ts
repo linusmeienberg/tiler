@@ -2,10 +2,11 @@
  * The construction engine: public functions.
  *
  * All functions are pure: plain data in, plain data out, no hidden state and no exceptions.
- * An implementation in another language is correct if it passes the fixtures in
- * `tests/fixtures/construct`.
+ * The fixtures in `tests/fixtures/construct` state what `evaluate` has to compute,
+ * for implementations in any language.
  */
-import type { Construction, Frame, Id, Kind, ParseResult, Placement, Problem, Step, SvgOptions, Values, Vec } from "./types";
+import type { Added, Construction, Frame, Id, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, SvgOptions, Values, Vec } from "./types";
+import * as editing from "./editing";
 import * as evaluation from "./evaluate";
 import * as graph from "./graph";
 import * as svg from "./svg";
@@ -74,6 +75,35 @@ export function remove(construction: Construction, ids: Id[]): Construction {
  */
 export function nextId(construction: Construction, kind: Kind): Id {
   return graph.nextId(construction, kind);
+}
+
+/**
+ * What a point tool at `at` aims at: the nearest existing point within `radius`, otherwise the
+ * nearest intersection of two lines or circles within it, otherwise the empty spot.
+ * `values` are those of the construction.
+ */
+export function targetAt(construction: Construction, values: Values, at: Vec, radius: number): PointTarget {
+  return editing.targetAt(construction, values, at, radius);
+}
+
+/** Add the point a target stands for: an existing point stays as it is, otherwise a new `intersect` or `point` step follows. */
+export function withPoint(sketch: Sketch, target: PointTarget): Added {
+  return editing.withPoint(sketch, target);
+}
+
+/** Add the line through two points; if there is one already (in either direction), that is the result. `null` for a point with itself. */
+export function withLine(sketch: Sketch, a: Id, b: Id): Added {
+  return editing.withLine(sketch, a, b);
+}
+
+/** Add the circle around `center` through `through`; if it is there already, that is the result. `null` for a point with itself. */
+export function withCircle(sketch: Sketch, center: Id, through: Id): Added {
+  return editing.withCircle(sketch, center, through);
+}
+
+/** The smallest frame around all points and circles, widened on every side by `margin` times its larger side; `null` if there are none. */
+export function frameAround(values: Values, margin: number): Frame | null {
+  return editing.frameAround(values, margin);
 }
 
 /**

@@ -6,8 +6,8 @@
 
 export interface MenuItem {
   label: string;
-  /** Shown on the right, e.g. "⌘S"; the key handling itself is up to the caller. */
-  shortcut?: string;
+  /** Shown on the right, e.g. "⌘S" (a function: asked when the menu opens); the key handling itself is up to the caller. */
+  shortcut?: string | (() => string);
   /** What the item does (omitted for submenus and separators). */
   action?: () => void;
   /** Called when the menu opens: null if applicable, otherwise the reason why not. */
@@ -62,7 +62,7 @@ export function createMenubar(host: HTMLElement, menus: Menu[]): () => void {
       }
       const right = Object.assign(document.createElement("span"), {
         className: "menu-shortcut",
-        textContent: item.submenu ? "▸" : (item.shortcut ?? ""),
+        textContent: item.submenu ? "▸" : (typeof item.shortcut === "function" ? item.shortcut() : (item.shortcut ?? "")),
       });
       row.append(label, right);
       if (item.submenu) {

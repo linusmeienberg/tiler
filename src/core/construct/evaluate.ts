@@ -1,5 +1,5 @@
 // Coordinates of all elements (internal; the public functions are in index.ts).
-import type { CircleValue, Construction, IntersectStep, LineValue, Placement, PointValue, Value, Values, Vec } from "./types";
+import type { CircleValue, Construction, LineValue, Placement, PointValue, Value, Values, Vec } from "./types";
 
 /** Relative tolerance below which lines are parallel, points equal, and circles touch. */
 const EPS = 1e-12;
@@ -33,19 +33,19 @@ export function evaluate(construction: Construction, placement: Placement): Valu
       const p = point(step.through);
       if (c && p && !same(c, p)) value = { kind: "circle", center: { x: c.x, y: c.y }, radius: length(sub(p, c)) };
     } else {
-      value = intersect(step, values[step.of[0]] ?? null, values[step.of[1]] ?? null);
+      value = intersect(values[step.of[0]] ?? null, values[step.of[1]] ?? null, step.pick);
     }
     values[step.id] = value;
   }
   return values;
 }
 
-function intersect(step: IntersectStep, p: Value | null, q: Value | null): PointValue | null {
+export function intersect(p: Value | null, q: Value | null, pick: 0 | 1): PointValue | null {
   if (!p || !q) return null;
   if (p.kind === "line" && q.kind === "line") return lineLine(p, q);
-  if (p.kind === "line" && q.kind === "circle") return lineCircle(p, q, step.pick);
-  if (p.kind === "circle" && q.kind === "line") return lineCircle(q, p, step.pick);
-  if (p.kind === "circle" && q.kind === "circle") return circleCircle(p, q, step.pick);
+  if (p.kind === "line" && q.kind === "circle") return lineCircle(p, q, pick);
+  if (p.kind === "circle" && q.kind === "line") return lineCircle(q, p, pick);
+  if (p.kind === "circle" && q.kind === "circle") return circleCircle(p, q, pick);
   return null;
 }
 

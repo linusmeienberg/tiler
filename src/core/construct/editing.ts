@@ -1,0 +1,89 @@
+// Adding elements where the user points (internal; the public functions are in index.ts).
+import type { Added, Construction, Frame, Id, PointTarget, Sketch, Step, Value, Values, Vec } from "./types";
+import { intersect } from "./evaluate";
+import { nextId } from "./graph";
+
+const distance = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
+
+/** How far a line or circle passes from a location. */
+function distanceToCurve(v: Value, at: Vec): number {
+  if (v.kind === "circle") return Math.abs(distance(v.center, at) - v.radius);
+  if (v.kind === "point") return distance(v, at);
+  const d = { x: v.b.x - v.a.x, y: v.b.y - v.a.y };
+  return Math.abs(d.x * (at.y - v.a.y) - d.y * (at.x - v.a.x)) / Math.hypot(d.x, d.y);
+}
+
+export function targetAt(construction: Construction, values: Values, at: Vec, radius: number): PointTarget {
+  let best: PointTarget = { kind: "free", at: { x: at.x, y: at.y } };
+  let reach = radius;
+  // Clearly nearer only: among equals (several curves through one point) the earliest stays.
+  const nearer = (p: Vec): boolean => {
+    const d = distance(p, at);
+    if (d > reach || (best.kind !== "free" && d > reach - 1e-6 * radius)) return false;
+    reach = d;
+    return true;
+  };
+  const curves: { id: Id; value: Value }[] = [];
+  for (const { id } of construction.steps) {
+    const value = values[id];
+    if (!value) continue;
+    if (value.kind !== "point") {
+      if (distanceToCurve(value, at) <= radius) curves.push({ id, value });
+    } else if (nearer(value)) best = { kind: "existing", id, at: { x: value.x, y: value.y } };
+  }
+  if (best.kind === "existing") return best;
+  for (let j = 1; j < curves.length; j++) {
+    for (let i = 0; i < j; i++) {
+      const [p, q] = [curves[i], curves[j]];
+      const lines = p.value.kind === "line" && q.value.kind === "line";
+      for (const pick of lines ? ([0] as const) : ([0, 1] as const)) {
+        const x = intersect(p.value, q.value, pick);
+        if (x && nearer(x)) best = { kind: "intersection", of: [p.id, q.id], pick, at: { x: x.x, y: x.y } };
+      }
+    }
+  }
+  return best;
+}
+
+const add = (sketch: Sketch, step: Step): Added => ({
+  sketch: { ...sketch, construction: { ...sketch.construction, steps: [...sketch.construction.steps, step] } },
+  id: step.id,
+});
+
+export function withPoint(sketch: Sketch, target: PointTarget): Added {
+  if (target.kind === "existing") return { sketch, id: target.id };
+  const id = nextId(sketch.construction, "point");
+  if (target.kind === "intersection") return add(sketch, { id, op: "intersect", of: [...target.of], pick: target.pick });
+  return add({ ...sketch, placement: { ...sketch.placement, [id]: { x: target.at.x, y: target.at.y } } }, { id, op: "point" });
+}
+
+export function withLine(sketch: Sketch, a: Id, b: Id): Added {
+  if (a === b) return { sketch, id: null };
+  const same = sketch.construction.steps.find((s) => s.op === "line" && s.through.includes(a) && s.through.includes(b));
+  if (same) return { sketch, id: same.id };
+  return add(sketch, { id: nextId(sketch.construction, "line"), op: "line", through: [a, b] });
+}
+
+export function withCircle(sketch: Sketch, center: Id, through: Id): Added {
+  if (center === through) return { sketch, id: null };
+  const same = sketch.construction.steps.find((s) => s.op === "circle" && s.center === center && s.through === through);
+  if (same) return { sketch, id: same.id };
+  return add(sketch, { id: nextId(sketch.construction, "circle"), op: "circle", center, through });
+}
+
+export function frameAround(values: Values, margin: number): Frame | null {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const include = (x: number, y: number, r: number): void => {
+    x0 = Math.min(x0, x - r);
+    y0 = Math.min(y0, y - r);
+    x1 = Math.max(x1, x + r);
+    y1 = Math.max(y1, y + r);
+  };
+  for (const v of Object.values(values)) {
+    if (v?.kind === "point") include(v.x, v.y, 0);
+    else if (v?.kind === "circle") include(v.center.x, v.center.y, v.radius);
+  }
+  if (x0 > x1) return null;
+  const m = margin * (Math.max(x1 - x0, y1 - y0) || 1);
+  return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+}

@@ -3,7 +3,7 @@
  * of their public files, so it is always that of the code; with the conformance
  * fixtures as drawn examples.
  */
-import { evaluate, toSvg, type Construction, type Frame, type Placement, type Values } from "../core/construct";
+import { evaluate, frameAround, toSvg, type Construction, type Placement } from "../core/construct";
 import functions from "../core/construct/index.ts?raw";
 import types from "../core/construct/types.ts?raw";
 import { codeToHtml, parseSource, textToHtml, type DocItem } from "./parse";
@@ -28,30 +28,9 @@ const entry = (item: DocItem): string => `
     ${textToHtml(item.text)}
   </section>`;
 
-/** Around all points and circles, with a margin. */
-function frameOf(values: Values): Frame {
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (const v of Object.values(values)) {
-    if (v?.kind === "point") {
-      xs.push(v.x);
-      ys.push(v.y);
-    } else if (v?.kind === "circle") {
-      xs.push(v.center.x - v.radius, v.center.x + v.radius);
-      ys.push(v.center.y - v.radius, v.center.y + v.radius);
-    }
-  }
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  const w = Math.max(...xs) - x;
-  const h = Math.max(...ys) - y;
-  const m = 0.1 * Math.max(w, h);
-  return { x: x - m, y: y - m, w: w + 2 * m, h: h + 2 * m };
-}
-
 function example(f: Fixture): string {
   const values = evaluate(f.construction, f.placement);
-  const svg = toSvg(f.construction, values, { frame: frameOf(values), title: f.title });
+  const svg = toSvg(f.construction, values, { frame: frameAround(values, 0.1)!, title: f.title });
   const steps = f.construction.steps.map((s) => "  " + JSON.stringify(s)).join(",\n");
   return `
   <section class="item example">

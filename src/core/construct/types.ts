@@ -71,6 +71,27 @@ export interface Construction {
 /** Where the free points lie: one location for every `point` step. */
 export type Placement = Record<Id, Vec>;
 
+/** A construction in place: the steps together with the locations of the free points. */
+export interface Sketch {
+  construction: Construction;
+  placement: Placement;
+}
+
+/**
+ * What a point tool aims at: a point that is there already, an intersection
+ * without a point so far, or an empty spot (a new free point).
+ */
+export type PointTarget =
+  | { kind: "existing"; id: Id; at: Vec }
+  | { kind: "intersection"; of: [Id, Id]; pick: 0 | 1; at: Vec }
+  | { kind: "free"; at: Vec };
+
+/** A sketch after adding an element, and the id of that element; `null`: nothing could be added. */
+export interface Added {
+  sketch: Sketch;
+  id: Id | null;
+}
+
 /** A point with its coordinates. */
 export interface PointValue {
   kind: "point";

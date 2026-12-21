@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  clipLine, emptyConstruction, evaluate, freePoints, nextId, parseConstruction, placementFrom, remove, toSvg, validate, withDependents,
-  type Construction, type Placement, type Step, type Values,
+  clipLine, emptyConstruction, evaluate, frameAround, freePoints, nextId, parseConstruction, placementFrom, remove, targetAt, toSvg, validate,
+  withCircle, withDependents, withLine, withPoint,
+  type Construction, type Placement, type Sketch, type Step, type Values,
 } from "../../src/core/construct";
 
 interface Fixture { title: string; construction: Construction; placement: Placement; expected: Values }
@@ -70,6 +71,44 @@ describe("the graph", () => {
   it("takes only the free points from an SVG's locations", () => {
     expect(freePoints(triangle.construction)).toEqual(["A", "B"]);
     expect(placementFrom(triangle.construction, { A: { x: 1, y: 2 }, C: { x: 0, y: 0 } })).toEqual({ placement: { A: { x: 1, y: 2 } }, missing: ["B"] });
+  });
+});
+
+describe("adding elements", () => {
+  const { construction, placement } = triangle;
+  const values = evaluate(construction, placement);
+  const aim = (x: number, y: number) => targetAt(construction, values, { x, y }, 0.2);
+
+  it("aims at points, then intersections, then the empty spot", () => {
+    expect(aim(1.1, Math.sqrt(3))).toMatchObject({ kind: "existing", id: "C" });
+    // g leaves k1 again on the other side of A; B is a point, although k1 passes through it too.
+    const t = aim(-1.05, -Math.sqrt(3));
+    expect(t).toMatchObject({ kind: "intersection", of: ["k1", "g"], pick: 0 });
+    expectClose(t.at, { x: -1, y: -Math.sqrt(3) });
+    expect(aim(2.05, 0)).toMatchObject({ kind: "existing", id: "B" });
+    expect(aim(0.6, 0.3)).toEqual({ kind: "free", at: { x: 0.6, y: 0.3 } });
+  });
+  it("adds the point aimed at, where it was aimed at", () => {
+    const sketch: Sketch = { construction, placement };
+    expect(withPoint(sketch, aim(2, 0))).toEqual({ sketch, id: "B" });
+    for (const at of [aim(-1, -Math.sqrt(3)), aim(0.6, 0.3)]) {
+      const { sketch: next, id } = withPoint(sketch, at);
+      expect(validate(next.construction)).toEqual([]);
+      expectClose(evaluate(next.construction, next.placement)[id!], { kind: "point", ...at.at });
+    }
+    expect(sketch.construction).toBe(triangle.construction);
+  });
+  it("does not draw the same line or circle twice", () => {
+    const sketch: Sketch = { construction, placement };
+    expect(withLine(sketch, "C", "A")).toEqual({ sketch, id: "g" });
+    expect(withLine(sketch, "A", "A").id).toBeNull();
+    expect(withLine(sketch, "A", "B").id).toBe("h");
+    expect(withCircle(sketch, "A", "B")).toEqual({ sketch, id: "k1" });
+    expect(withCircle(sketch, "C", "A").id).toBe("k3");
+  });
+  it("frames all points and circles", () => {
+    expectClose(frameAround(values, 0), { x: -2, y: -2, w: 6, h: 4 });
+    expect(frameAround({}, 0.1)).toBeNull();
   });
 });
 

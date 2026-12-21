@@ -108,6 +108,9 @@ export const ICONS = {
   mirror: `<path d="M10 2v16" stroke="currentColor" stroke-width="2"/><path d="M3 10h4M5 8l-2 2 2 2M17 10h-4M15 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
   glide: `<path d="M10 2v16" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><path d="M4 6h3M5.5 4.5l1.5 1.5-1.5 1.5M16 14h-3M14.5 12.5l-1.5 1.5 1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>`,
   point: `<circle cx="10" cy="10" r="3" fill="currentColor"/><path d="M10 2v4M10 14v4M2 10h4M14 10h4" stroke="currentColor" stroke-width="1.4"/>`,
+  move: `<path d="M10 2v16M2 10h16M7.5 4.5L10 2l2.5 2.5M7.5 15.5L10 18l2.5-2.5M4.5 7.5L2 10l2.5 2.5M15.5 7.5L18 10l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  line: `<path d="M2 16L18 4" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="13" r="2" fill="currentColor"/><circle cx="14" cy="7" r="2" fill="currentColor"/>`,
+  compass: `<circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/><circle cx="15.1" cy="4.9" r="1.8" fill="currentColor"/>`,
   select: `<path d="M5 2.5v13l3.3-3.1 2.4 5.1 2.2-1-2.4-5h4.6z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>`,
   brush: `<path d="M13.5 3.5l3 3-7 7-3-3z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 10.5c-2 0-3 1.5-3 3.5 0 1-1 2-1.5 2.5 3 .5 6-1 6-3.5" fill="currentColor"/>`,
 };

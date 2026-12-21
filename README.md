@@ -183,6 +183,22 @@ mit den Originalpfaden, nicht als Rasterbild. Die Ebene, der SVG-Export und
 die `.tiling.svg`-Datei bleiben so bei jeder Vergrößerung scharf. Gerastert
 wird erst dort, wo es nicht anders geht: für den Körper in 3D und für PNG.
 
+### 6. Konstruieren mit Zirkel und Lineal
+
+Der Modus **Konstruktion** ist ein eigenes Blatt, unabhängig vom Mosaik.
+**Lineal** (L) zieht die Gerade durch zwei Punkte, **Zirkel** (K) den Kreis um
+einen Punkt durch einen zweiten: zweimal klicken oder ziehen. **Punkt** (P)
+setzt einen freien Punkt oder den Schnittpunkt zweier Linien; Lineal und
+Zirkel legen fehlende Punkte ebenso an. Mit **Verschieben** (V) zieht man die
+freien Punkte (blau), und alles Abhängige folgt.
+
+»Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
+die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
+Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
+Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
+verschoben. Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
+Zeichnung übrig.
+
 ## Bedienung auf einen Blick
 
 | | Maus und Tasten |
@@ -353,6 +369,8 @@ die Kommentare direkt aus dem Quelltext.
 | Datei | Inhalt |
 |---|---|
 | `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
+| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Dateien (`files.ts`) |
+| `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
 | `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
 | `src/groups/patch.ts` | der Orbifold-Patch: Prüfung, Fluten, Symmetrieelemente, Verschiebungen, Normalform |

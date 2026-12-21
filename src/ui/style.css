@@ -661,3 +661,70 @@ footer {
   margin: 6px auto 0;
   font-size: 12px;
 }
+
+/* Construction view (src/construct/editor.ts). */
+#stage svg.construction {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: white;
+  touch-action: none;
+  user-select: none;
+}
+
+.construction .curve {
+  fill: none;
+  stroke: #57534e;
+  stroke-width: 1.2;
+}
+
+.construction .point {
+  fill: #1c1917;
+  stroke: white;
+  stroke-width: 1.5;
+}
+
+/* Free points: the ones that can be dragged. */
+.construction .point.free {
+  fill: #2563eb;
+}
+
+.construction .name {
+  font: 15px Georgia, serif;
+  fill: #1c1917;
+}
+
+.construction .curve.draft {
+  stroke: #ea580c;
+}
+
+.construction .point.draft,
+.construction .name.draft {
+  fill: #ea580c;
+}
+
+.construction .aim {
+  fill: none;
+  stroke: #ea580c;
+  stroke-width: 1.5;
+}
+
+.construct-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #57534e;
+  line-height: 1.6;
+}
+
+.construct-steps b {
+  display: inline-block;
+  min-width: 26px;
+  font-family: Georgia, serif;
+  color: #1c1917;
+}
+
+.construct-steps .missing {
+  opacity: 0.45;
+}

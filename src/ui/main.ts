@@ -6,13 +6,16 @@ import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview } from "../analysis/draw";
 import { Plane } from "../generate/plane";
+import { ConstructEditor, type ConstructTool } from "../construct/editor";
+import { isConstructionFile } from "../construct/files";
 import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
 import { overlayCheck, type OverlayResult } from "../analysis/deviation";
 import { contentRectOf, pictureOf, sourceFor, svgDataUrl, svgPicture, thumbnail, type AppMosaic } from "../mosaic/picture";
 import { intoPatch, type Stroke } from "../mosaic/cell";
-import { History, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
+import { History } from "../shared/history";
+import { placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "../mosaic/mosaicio";
 import { GROUPS } from "../groups/table";
 import { buildGroupGrid, mosaicState, showGroupGrid } from "./mosaic-ui";
@@ -65,7 +68,7 @@ function loadOrb(): Promise<Orb> {
   return orbLoading;
 }
 
-type Mode = "analyse" | "orbifold" | "generate";
+type Mode = "construct" | "analyse" | "orbifold" | "generate";
 const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
@@ -81,6 +84,8 @@ const stage = $<HTMLDivElement>("#stage");
 const canvas = $<HTMLCanvasElement>("#canvas");
 /** The plane of the generation (SVG, under the canvas; the canvas adds D's outline and takes the pointer). */
 const plane = new Plane($("#stage"), canvas);
+/** The construction view: its own drawing, input and history. */
+const construct = new ConstructEditor(canvas, $("#construct-steps"), () => requestRender());
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
 
@@ -96,7 +101,7 @@ let image: HTMLImageElement | null = null;
 let imageSvg: string | null = null;
 let mode: Mode = loadMode();
 let view: View = { scale: 1, ox: 0, oy: 0 };
-const views: Record<Mode, View | null> = { analyse: null, orbifold: null, generate: null };
+const views: Record<Mode, View | null> = { construct: null, analyse: null, orbifold: null, generate: null };
 /** Orbifold mode: which pattern it shows, and the torus settings. */
 const torus: TorusSettings = { view: "orbifold", swap: false, shift: 0, inflate: 0.35, slide: 0, marks: true };
 let size = { width: 0, height: 0, dpr: 1 };
@@ -793,6 +798,10 @@ function render(): void {
   $("#empty-start").hidden = !empty;
   $("#photo-credit").classList.toggle("off", mode !== "analyse" || empty);
   if (mode !== "analyse") renderContradiction(null);
+  if (mode === "construct") {
+    status.textContent = construct.render(size.width, size.height);
+    return;
+  }
   if (mode === "orbifold") {
     renderOrbifold();
     return;
@@ -865,6 +874,7 @@ function renderStatus(): void {
     hints[tool] + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
 }
 
+let constructTools: ToolList | null = null;
 let analysisTools: ToolList | null = null;
 let orbifoldTools: ToolList | null = null;
 let generateTools: ToolList | null = null;
@@ -884,6 +894,7 @@ function brushLabel(): string {
 }
 
 function renderToolbar(): void {
+  constructTools?.render();
   analysisTools?.render();
   orbifoldTools?.render();
   generateTools?.render();
@@ -939,7 +950,8 @@ function moveHandle(ref: HandleRef, to: Point): void {
 }
 
 function fitView(): void {
-  if (mode === "orbifold") orb?.resetCamera();
+  if (mode === "construct") construct.fit();
+  else if (mode === "orbifold") orb?.resetCamera();
   else if (mode === "generate") view = gen.fitView(size.width, size.height);
   else if (image) view = fitRect(image.naturalWidth, image.naturalHeight, size.width, size.height);
   requestRender();
@@ -1113,12 +1125,14 @@ window.addEventListener("keydown", (e) => {
   // Menu shortcuts.
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
-    if (mosaic.current.group) void saveMosaic();
+    if (mode === "construct") void saveConstruction();
+    else if (mosaic.current.group) void saveMosaic();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
     e.preventDefault();
-    openPhoto();
+    if (mode === "construct") $<HTMLInputElement>("#construction-file").click();
+    else openPhoto();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && mode === "analyse") {
@@ -1128,8 +1142,12 @@ window.addEventListener("keydown", (e) => {
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
-    // Analysis: its own history (drawn elements). Elsewhere: the mosaic's.
-    if (mode === "analyse") undo();
+    // Construction and analysis have their own histories. Elsewhere: the mosaic's.
+    if (mode === "construct") {
+      if (e.shiftKey) construct.redo();
+      else construct.undo();
+    }
+    else if (mode === "analyse") undo();
     else if (e.shiftKey) mosaic.redo();
     else mosaic.undo();
     requestRender();
@@ -1137,6 +1155,10 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.metaKey || e.ctrlKey) return;
 
+  if (mode === "construct") {
+    if (!constructTools?.handleKey(e)) construct.handleKey(e);
+    return;
+  }
   if (mode === "orbifold") {
     if (orbifoldTools?.handleKey(e)) return;
     if (e.key === "f" || e.key === "F") fitView();
@@ -1187,7 +1209,9 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   if (e.key === "Shift") shiftDown = false;
   if (!(e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type))) {
-    if (mode === "analyse") analysisTools?.handleKey(e);
+    if (mode === "construct") {
+      if (!constructTools?.handleKey(e)) construct.handleKey(e);
+    } else if (mode === "analyse") analysisTools?.handleKey(e);
     else if (mode === "orbifold") orbifoldTools?.handleKey(e);
     else if (mode === "generate") generateTools?.handleKey(e);
   }
@@ -1218,7 +1242,8 @@ stage.addEventListener("drop", (e) => {
   stage.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
   if (!file) return;
-  if (isMosaicFile(file)) void openMosaic(file);
+  if (isConstructionFile(file.name)) void openConstruction(file);
+  else if (isMosaicFile(file)) void openMosaic(file);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
     loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
@@ -1244,6 +1269,25 @@ async function saveMosaic(format: "png" | "svg" = "png"): Promise<void> {
     showMessage(null);
   } catch (err) {
     showMessage(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)} Erst eine Gruppe wählen oder in der Analyse bestimmen, dann noch einmal speichern.`);
+  }
+}
+
+async function openConstruction(file: File): Promise<void> {
+  try {
+    await construct.open(file);
+    showMessage(null);
+    if (mode !== "construct") setMode("construct");
+  } catch (err) {
+    showMessage(`${err instanceof Error ? err.message : String(err)} Die bisherige Konstruktion bleibt unverändert – eine andere Datei öffnen: Datei → Konstruktion öffnen ….`);
+  }
+}
+
+async function saveConstruction(): Promise<void> {
+  try {
+    await construct.save();
+    showMessage(null);
+  } catch (err) {
+    showMessage(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -1289,8 +1333,13 @@ async function exportTiling(format: "png" | "svg" = "png"): Promise<void> {
 const README = "https://github.com/linusmeienberg/tiler#readme";
 const CREDITS = "https://github.com/linusmeienberg/tiler/blob/main/public/beispiele/NACHWEIS.md";
 
-/** Datei → Neu: no photo, no elements, an empty mosaic (the mosaic's undo keeps the old one). */
+/** Datei → Neu, in the construction: an empty one (undoable). Elsewhere: no photo, no elements, an empty mosaic (the mosaic's undo keeps the old one). */
 function newWorkspace(): void {
+  if (mode === "construct") {
+    construct.clear();
+    showMessage(null);
+    return;
+  }
   checkpoint();
   scene = emptyScene();
   image = null;
@@ -1312,13 +1361,22 @@ createMenubar($("#menubar"), [
   {
     label: "Datei",
     items: [
-      { label: "Neu", hint: "Einen neuen, leeren Arbeitsbereich: ohne Foto, ohne Elemente, ohne Mosaik", action: newWorkspace },
+      { label: "Neu", hint: "In der Konstruktion: ein leeres Blatt (⌘Z nimmt es zurück). Sonst: ein leerer Arbeitsbereich ohne Foto, Elemente und Mosaik", action: newWorkspace },
       SEPARATOR,
-      { label: "Foto öffnen …", shortcut: "⌘O", hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
+      { label: "Konstruktion öffnen …", shortcut: () => (mode === "construct" ? "⌘O" : ""), hint: "Eine gespeicherte Konstruktion öffnen (».construction.svg«)", action: () => $<HTMLInputElement>("#construction-file").click() },
+      {
+        label: "Konstruktion speichern",
+        shortcut: () => (mode === "construct" ? "⌘S" : ""),
+        hint: "Als »name.construction.svg« speichern: eine Zeichnung für jedes Grafikprogramm, die Konstruktionsschritte stecken in der Datei",
+        unavailable: () => (construct.isEmpty ? "Noch nichts konstruiert." : null),
+        action: () => void saveConstruction(),
+      },
+      SEPARATOR,
+      { label: "Foto öffnen …", shortcut: () => (mode === "construct" ? "" : "⌘O"), hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
       { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png« oder ».tiling.svg«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
         label: "Mosaik speichern",
-        shortcut: "⌘S",
+        shortcut: () => (mode === "construct" ? "" : "⌘S"),
         hint: "Als Bild »name.symbol.tiling.png« speichern: eine nahtlose Kachel mit der Malerei, die Symmetriegruppe steckt in der Datei",
         unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
         action: () => void saveMosaic(),
@@ -1423,6 +1481,17 @@ createMenubar($("#menubar"), [
 ]);
 // Tool lists (L2, L7).
 const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
+constructTools = createToolList(
+  $("#tools-construct"),
+  [
+    { id: "move", label: "Verschieben", icon: ICONS.move, key: "V", hint: "freie Punkte ziehen – die Konstruktion folgt; ins Leere ziehen verschiebt die Ansicht" },
+    { id: "point", label: "Punkt", icon: ICONS.point, key: "P", hint: "einen Punkt setzen: frei oder auf den Schnitt zweier Linien" },
+    { id: "line", label: "Lineal", icon: ICONS.line, key: "L", hint: "die Gerade durch zwei Punkte: zweimal klicken oder ziehen; fehlende Punkte entstehen dabei" },
+    { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
+  ],
+  () => construct.tool,
+  (id) => (construct.tool = (id ?? "move") as ConstructTool),
+);
 analysisTools = createToolList(
   $("#tools-analyse"),
   [
@@ -1527,7 +1596,7 @@ new ResizeObserver(() => {
 function loadMode(): Mode {
   try {
     const m = localStorage.getItem(MODE_KEY);
-    return m === "generate" || m === "orbifold" ? m : "analyse";
+    return m === "construct" || m === "generate" || m === "orbifold" ? m : "analyse";
   } catch {
     return "analyse";
   }
@@ -1545,15 +1614,19 @@ function setMode(m: Mode): void {
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
   }
+  $("#tools-construct").hidden = m !== "construct";
+  $("#side-construct").hidden = m !== "construct";
+  $("#mosaic-panel").hidden = m === "construct"; // the construction is not part of the mosaic (yet)
+  construct.visible = m === "construct";
   $("#tools-analyse").hidden = m !== "analyse";
   $("#tools-orbifold").hidden = m !== "orbifold";
   $("#tools-generate").hidden = m !== "generate";
   // One brush panel, under the brush of the mode shown.
-  if (m !== "analyse") document.querySelector(`#tools-${m} .tool-options`)?.append($("#brush-options"));
+  if (m === "orbifold" || m === "generate") document.querySelector(`#tools-${m} .tool-options`)?.append($("#brush-options"));
   $("#panel").hidden = m === "analyse"; // the analysis has nothing beside the mosaic panel
   $("#side-generate").hidden = m !== "generate";
   $("#side-orbifold").hidden = m !== "orbifold";
-  canvas.hidden = m === "orbifold";
+  canvas.hidden = m === "orbifold" || m === "construct";
   plane.visible = m === "generate";
   orb?.setActive(m === "orbifold");
   if (m === "orbifold" && !orb) {
@@ -1566,8 +1639,9 @@ function setMode(m: Mode): void {
   }
   canvas.style.cursor = m === "generate" ? "grab" : tool === "select" ? "default" : "crosshair";
   const saved = views[m];
+  // The construction keeps its own view.
   if (saved) view = saved;
-  else if (size.width > 0) fitView();
+  else if (size.width > 0 && m !== "construct") fitView();
   requestRender();
 }
 for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[data-mode]")) {
@@ -1586,6 +1660,12 @@ $<HTMLInputElement>("#mosaic-file").addEventListener("change", (e) => {
   const file = input.files?.[0];
   input.value = ""; // the same file can be opened again
   if (file) void openMosaic(file);
+});
+$<HTMLInputElement>("#construction-file").addEventListener("change", (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) void openConstruction(file);
 });
 $("#orb-undo").addEventListener("click", () => {
   mosaic.undo();
