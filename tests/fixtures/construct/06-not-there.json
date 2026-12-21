@@ -1,0 +1,128 @@
+{
+  "title": "Elements that do not exist",
+  "description": "Parallel lines, circles apart, a line through equal points – and everything built on them – are null.",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "B",
+        "op": "point"
+      },
+      {
+        "id": "C",
+        "op": "point"
+      },
+      {
+        "id": "D",
+        "op": "point"
+      },
+      {
+        "id": "g",
+        "op": "line",
+        "through": [
+          "A",
+          "B"
+        ]
+      },
+      {
+        "id": "h",
+        "op": "line",
+        "through": [
+          "C",
+          "D"
+        ]
+      },
+      {
+        "id": "P",
+        "op": "intersect",
+        "of": [
+          "g",
+          "h"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "A",
+        "through": "C"
+      },
+      {
+        "id": "k2",
+        "op": "circle",
+        "center": "B",
+        "through": "D"
+      },
+      {
+        "id": "Q",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "k3",
+        "op": "circle",
+        "center": "Q",
+        "through": "A"
+      },
+      {
+        "id": "E",
+        "op": "point"
+      },
+      {
+        "id": "i",
+        "op": "line",
+        "through": [
+          "A",
+          "E"
+        ]
+      },
+      {
+        "id": "R",
+        "op": "intersect",
+        "of": [
+          "i",
+          "h"
+        ],
+        "pick": 0
+      }
+    ]
+  },
+  "placement": {
+    "A": {
+      "x": 0,
+      "y": 0
+    },
+    "B": {
+      "x": 10,
+      "y": 0
+    },
+    "C": {
+      "x": 0,
+      "y": 1
+    },
+    "D": {
+      "x": 10,
+      "y": 1
+    },
+    "E": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  "expected": {
+    "P": null,
+    "Q": null,
+    "k3": null,
+    "i": null,
+    "R": null
+  }
+}

@@ -337,8 +337,23 @@ Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
 einschließlich `groups` und die Logik in `analysis` und `mosaic` ist alles
 ohne DOM; die Tests liegen in denselben Ordnern.
 
+Die Pakete in `src/core/` sind der Kern ohne Oberfläche, so geschrieben, dass
+er sich in andere Sprachen übertragen lässt: reine Funktionen über einfache
+JSON-Daten, Fehler als Werte. Die öffentlichen Funktionen stehen in
+`index.ts`, die Datentypen in `types.ts`. Dafür sorgen
+`src/core/tsconfig.json` (kein DOM), `tests/core/boundaries.test.ts` (keine
+Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
+beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
+Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
+auch immer.
+
+**Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
+die Kommentare direkt aus dem Quelltext.
+
 | Datei | Inhalt |
 |---|---|
+| `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
+| `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
 | `src/groups/patch.ts` | der Orbifold-Patch: Prüfung, Fluten, Symmetrieelemente, Verschiebungen, Normalform |
 | `src/groups/table.ts`, `src/groups/notation.ts` | die 17 Gruppen; Conway-Notation, Preisprobe |

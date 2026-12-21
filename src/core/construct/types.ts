@@ -1,0 +1,138 @@
+/**
+ * Data types of the construction engine: compass-and-straightedge
+ * constructions as a list of steps, and where their free points lie.
+ *
+ * All types are plain JSON data. Coordinates are those of an SVG document:
+ * x to the right, y down.
+ */
+
+/** Name of a step and of the element it makes. Letters, digits, `_` and `-`, starting with a letter or `_`. */
+export type Id = string;
+
+/** A location in the plane. */
+export interface Vec {
+  x: number;
+  y: number;
+}
+
+/** A free point: the only step without inputs. Its location is not part of the construction, but of a `Placement`. */
+export interface PointStep {
+  id: Id;
+  op: "point";
+}
+
+/** The straightedge: the infinite line through two points, directed from the first to the second. */
+export interface LineStep {
+  id: Id;
+  op: "line";
+  through: [Id, Id];
+}
+
+/** The compass: the circle around the point `center` through the point `through`. */
+export interface CircleStep {
+  id: Id;
+  op: "circle";
+  center: Id;
+  through: Id;
+}
+
+/**
+ * An intersection point of two lines or circles.
+ *
+ * Two lines meet in one point; `pick` is then 0. Otherwise `pick` chooses one of two solutions
+ * by its position relative to the inputs, so that a dragged construction does not jump between them:
+ *
+ * - line and circle: along the direction of the line, 0 comes first, 1 second;
+ * - two circles: seen from the center of `of[0]` towards the center of `of[1]`, with u this direction
+ *   and v the direction to the solution, 0 has u.x·v.y − u.y·v.x > 0, 1 has it < 0.
+ *
+ * Where the two touch, both picks give the same point.
+ */
+export interface IntersectStep {
+  id: Id;
+  op: "intersect";
+  of: [Id, Id];
+  pick: 0 | 1;
+}
+
+/** One step of a construction. */
+export type Step = PointStep | LineStep | CircleStep | IntersectStep;
+
+/**
+ * A construction in general: how each element follows from earlier ones, without coordinates.
+ * A step may only use steps before it in the list.
+ */
+export interface Construction {
+  format: "tiler-construction";
+  version: 1;
+  steps: Step[];
+}
+
+/** Where the free points lie: one location for every `point` step. */
+export type Placement = Record<Id, Vec>;
+
+/** A point with its coordinates. */
+export interface PointValue {
+  kind: "point";
+  x: number;
+  y: number;
+}
+
+/** A line through `a` and `b`, directed from `a` to `b`. */
+export interface LineValue {
+  kind: "line";
+  a: Vec;
+  b: Vec;
+}
+
+/** A circle by center and radius. */
+export interface CircleValue {
+  kind: "circle";
+  center: Vec;
+  radius: number;
+}
+
+/** An element with coordinates. */
+export type Value = PointValue | LineValue | CircleValue;
+
+/** The kind of an element: what a step makes. */
+export type Kind = Value["kind"];
+
+/**
+ * All elements with coordinates. `null`: the element does not exist for this placement
+ * (circles that do not meet, parallel lines, a line through two equal points, or an input that does not exist).
+ */
+export type Values = Record<Id, Value | null>;
+
+/** What is wrong with a construction, at which step, and (where it applies) with which input. */
+export interface Problem {
+  code:
+    | "not-a-construction"
+    | "bad-step"
+    | "bad-id"
+    | "duplicate-id"
+    | "unknown-input"
+    | "wrong-kind";
+  /** Index of the step in the list; −1: the document as a whole. */
+  step: number;
+  input?: Id;
+}
+
+/** A construction read from JSON, or the problems that prevent it. */
+export type ParseResult = { ok: true; construction: Construction } | { ok: false; problems: Problem[] };
+
+/** An axis-aligned rectangle. */
+export interface Frame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** How `toSvg` draws a construction. */
+export interface SvgOptions {
+  /** The part of the plane shown; lines end at its border. */
+  frame: Frame;
+  /** Title of the document. */
+  title?: string;
+}

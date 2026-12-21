@@ -1,0 +1,102 @@
+{
+  "title": "Equilateral triangle",
+  "description": "Euclid I.1: two circles through each other's centers meet at the apex. Both picks.",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "B",
+        "op": "point"
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "A",
+        "through": "B"
+      },
+      {
+        "id": "k2",
+        "op": "circle",
+        "center": "B",
+        "through": "A"
+      },
+      {
+        "id": "C",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "D",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 1
+      },
+      {
+        "id": "g",
+        "op": "line",
+        "through": [
+          "A",
+          "C"
+        ]
+      }
+    ]
+  },
+  "placement": {
+    "A": {
+      "x": 0,
+      "y": 0
+    },
+    "B": {
+      "x": 2,
+      "y": 0
+    }
+  },
+  "expected": {
+    "A": {
+      "kind": "point",
+      "x": 0,
+      "y": 0
+    },
+    "k1": {
+      "kind": "circle",
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "radius": 2
+    },
+    "C": {
+      "kind": "point",
+      "x": 1,
+      "y": 1.7320508075688772
+    },
+    "D": {
+      "kind": "point",
+      "x": 1,
+      "y": -1.7320508075688772
+    },
+    "g": {
+      "kind": "line",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 1,
+        "y": 1.7320508075688772
+      }
+    }
+  }
+}
