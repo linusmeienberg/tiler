@@ -135,7 +135,7 @@ export interface Export {
  */
 export async function exportView(c: PlaneContent, view: View, width: number, height: number, format: "png" | "svg"): Promise<Export | null> {
   const frame = { x: -view.ox / view.scale, y: -view.oy / view.scale, w: width / view.scale, h: height / view.scale };
-  const href = c.picture ? c.picture.image.toDataURL("image/png") : null;
+  const href = c.picture ? c.picture.image.url() : null;
   // Crystallographic name (p4m) in the file name, as the Conway symbol has * in it.
   const name = `tiler-${groupOf(c.patch.conway).iuc}`;
   if (format === "svg") {

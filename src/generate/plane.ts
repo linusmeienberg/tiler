@@ -64,10 +64,12 @@ export class Plane {
     this.defs.replaceChildren(...built.defs);
     this.screen.setAttribute("fill", built.fill);
     this.root.replaceChildren(this.screen);
-    // The picture as a blob URL (a data URL of a big canvas would block for a while).
+    // A raster as a blob URL (a data URL of a big canvas would block for a while); an SVG by its source.
     const image = built.image;
-    if (image && c.picture) {
-      c.picture.image.toBlob((blob) => {
+    const source = c.picture?.image.canvas;
+    if (image && c.picture && !source) image.setAttribute("href", c.picture.image.url());
+    else if (image && source) {
+      source.toBlob((blob) => {
         if (!blob || gen !== this.generation) return;
         if (this.url) URL.revokeObjectURL(this.url);
         this.url = URL.createObjectURL(blob);

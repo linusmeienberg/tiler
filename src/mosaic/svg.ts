@@ -19,13 +19,14 @@ import { apply, type Isometry, type Point } from "../geometry/isometry";
 import { centroid, reach } from "../geometry/polygon";
 import { copies as copiesOf, translations, type Patch } from "../groups/patch";
 import type { Stroke } from "./cell";
+import type { Picture } from "./picture";
 
 const NS = "http://www.w3.org/2000/svg";
 
 export interface PlaneContent {
   patch: Patch;
-  /** The mosaic's picture of `rect` (pattern coordinates); null: white. */
-  picture: { image: HTMLCanvasElement; rect: { x: number; y: number; w: number; h: number } } | null;
+  /** The mosaic's picture of `rect` (pattern coordinates; a raster or an SVG); null: white. */
+  picture: { image: Picture; rect: { x: number; y: number; w: number; h: number } } | null;
   strokes: readonly Stroke[];
 }
 
