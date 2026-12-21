@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  apply, appearance, arcNear, bind, defaultTileStyle, detach, elementsOf, evaluate, evaluateShapes, frameAround, nextId, outline, parseConstruction, pathData, procedureOf, prune, removeTag, renameTag,
+  apply, appearance, arcNear, bind, circlesThrough, defaultTileStyle, detach, elementsOf, evaluate, evaluateShapes, frameAround, nextId, outline, parseConstruction, pathData, procedureOf, prune, removeTag, renameTag,
   shapesAt, shapesIn, shapesOf, tag, tagsOf, tileStylesFrom, tileStyleSheet, toSvg, validate, withArc, withDependents, withLine, withPoint, withSegment, withTile,
   type Construction, type Placement, type ShapeValues, type Sketch,
 } from "../../src/core/construct";
@@ -67,6 +67,10 @@ describe("drawing shapes", () => {
     expect(arcNear(start, "B", "C", { x: -2, y: 0 })).toEqual({ on: "k1", from: "C", to: "B" });
     expect(arcNear(start, "C", "D", { x: 3.9, y: 0 })).toEqual({ on: "k2", from: "D", to: "C" });
     expect(arcNear(start, "A", "B", { x: 0, y: 0 })).toBeNull();
+    // On a given circle only.
+    expect(arcNear(start, "C", "D", { x: 3.9, y: 0 }, "k1")).toEqual({ on: "k1", from: "D", to: "C" });
+    expect(arcNear(start, "B", "C", { x: 0, y: 0 }, "k2")).toBeNull();
+    expect(["A", "B", "C", "g"].map((id) => circlesThrough(start, id))).toEqual([["k2"], ["k1"], ["k1", "k2"], []]);
   });
   it("closes tiles", () => {
     let s = withArc(start, "k1", "B", "C").sketch;

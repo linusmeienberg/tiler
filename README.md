@@ -234,7 +234,8 @@ fertigen Konstruktion ausgeschnitten:
   Punkte an und dann den gewünschten Bogen, denn zwei Punkte teilen jeden Kreis in zwei.
 - **Kachel** (M): eine Fläche, die eine geschlossene Kette aus Strecken und Bögen
   umrandet. Man klickt reihum: eine Ecke (es entsteht eine Strecke) oder eine
-  vorhandene Kante. Zurück am Anfang ist sie fertig; die Eingabetaste schliesst sie.
+  vorhandene Kante. Klickt man zuerst auf einen Kreis durch die letzte Ecke, führt
+  ein Bogen zur nächsten, und zwar auf der angeklickten Seite. Zurück am Anfang ist sie fertig; die Eingabetaste schliesst sie.
 
 Rechts unter den Schritten hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
 Linientyp; sind mehrere ausgewählt, gilt eine Änderung für alle. Kacheln lassen sich

@@ -219,9 +219,14 @@ export function withSegment(sketch: Sketch, from: Id, to: Id): Added {
   return shaping.withSegment(sketch, from, to);
 }
 
-/** Of all arcs between two points, on any circle that passes through both, the one nearest to `at`. `null`: there is no such circle. */
-export function arcNear(sketch: Sketch, from: Id, to: Id, at: Vec): Pick<ArcEdge, "on" | "from" | "to"> | null {
-  return shaping.arcNear(sketch, from, to, at);
+/** The circles that pass through a point, whether they are defined by it or not. */
+export function circlesThrough(sketch: Sketch, point: Id): Id[] {
+  return shaping.circlesThrough(sketch, point);
+}
+
+/** Of all arcs between two points, on any circle that passes through both (or only on `circle`), the one nearest to `at`. `null`: there is no such circle. */
+export function arcNear(sketch: Sketch, from: Id, to: Id, at: Vec, circle?: Id): Pick<ArcEdge, "on" | "from" | "to"> | null {
+  return shaping.arcNear(sketch, from, to, at, circle);
 }
 
 /** Add an arc on the circle `on` (see `ArcEdge` for its direction); if it is there already, that is the result. `null` for a point with itself. */

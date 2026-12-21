@@ -1559,7 +1559,7 @@ constructTools = createToolList(
     { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
     { id: "segment", label: "Strecke", icon: ICONS.segment, key: "T", hint: "der Abschnitt einer Geraden zwischen zwei Punkten; fehlt die Gerade, entsteht sie als Hilfslinie" },
     { id: "arc", label: "Bogen", icon: ICONS.arc, key: "O", hint: "der Abschnitt eines Kreises zwischen zwei Punkten: beide anklicken, dann den gewünschten Bogen" },
-    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder vorhandene Kanten anklicken, bis sie geschlossen ist" },
+    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder vorhandene Kanten anklicken, bis sie geschlossen ist; für einen Bogen vor der nächsten Ecke den Kreis anklicken" },
     { id: "apply", label: "Anwenden", icon: ICONS.apply, key: "A", hint: "eine eigene Gruppe als Konstruktion wiederverwenden: eine Kopie, die von anderen Punkten ausgeht; diese nacheinander anklicken", options: (panel) => panel.classList.add("procedures"), refreshOptions: refreshProcedures },
   ],
   () => construct.tool,

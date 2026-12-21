@@ -192,12 +192,19 @@ export function withSegment(sketch: Sketch, from: Id, to: Id): Added {
   return withSegmentOn(line.sketch, line.id!, from, to);
 }
 
-export function arcNear(sketch: Sketch, from: Id, to: Id, at: Vec): Pick<ArcEdge, "on" | "from" | "to"> | null {
+export function circlesThrough(sketch: Sketch, point: Id): Id[] {
+  const values = evaluate(sketch.construction, sketch.placement);
+  const p = values[point];
+  if (p?.kind !== "point") return [];
+  return Object.entries(values).flatMap(([id, v]) => (v?.kind === "circle" && Math.abs(distance(p, v.center) - v.radius) <= ON * v.radius ? [id] : []));
+}
+
+export function arcNear(sketch: Sketch, from: Id, to: Id, at: Vec, circle?: Id): Pick<ArcEdge, "on" | "from" | "to"> | null {
   const values = evaluate(sketch.construction, sketch.placement);
   let best: Pick<ArcEdge, "on" | "from" | "to"> | null = null;
   let reach = Infinity;
   for (const { id: on, op } of sketch.construction.steps) {
-    if (op !== "circle") continue;
+    if (op !== "circle" || (circle !== undefined && on !== circle)) continue;
     for (const arc of [{ on, from, to }, { on, from: to, to: from }]) {
       const v = edgeValue({ op: "arc", ...arc }, values);
       const d = v ? distanceToEdge(v, at) : Infinity;

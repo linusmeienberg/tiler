@@ -7,7 +7,7 @@
  * pointer and drawn, the new elements in the draft colour.
  */
 import {
-  appearance, apply, arcNear, bind, clipLine, curveAt, defaultStyle, defaultTileStyle, detach, elementsAt, elementsIn, elementsOf, emptyConstruction, evaluate, evaluateShapes, frameAround,
+  appearance, apply, arcNear, bind, circlesThrough, clipLine, curveAt, defaultStyle, defaultTileStyle, detach, elementsAt, elementsIn, elementsOf, emptyConstruction, evaluate, evaluateShapes, frameAround,
   orders, pathData, procedureOf, prune, remove, removeTag, renameTag, shapesAt, shapesIn, shapesOf, tag, tagsOf, targetAt, untag,
   withArc, withCircle, withDependents, withIntersections, withLine, withPoint, withSegment, withTile,
   type Edge, type Id, type PointTarget, type Procedure, type ShapeValues, type Sketch, type Step, type Tag, type Tile, type TileStyle, type Values, type Vec,
@@ -58,6 +58,8 @@ interface Chain {
   base: Sketch;
   corners: Id[];
   edges: Id[];
+  /** A circle through the last corner: the next edge is an arc on it, the one that passes `at`, where it was clicked. */
+  via?: { on: Id; at: Vec };
 }
 
 /** What the view shows: the sketch as it would be after a click now, what that click aims at, and the elements to mark. */
@@ -308,14 +310,24 @@ export class ConstructEditor {
 
   /**
    * The tile tool at s (or at the point `corner`): a point goes on by a segment, an edge that is there by itself.
+   * A circle through the last corner goes on by an arc on it, to the point that follows.
    * `sketch` null: not possible; `closed`: the tile is complete, and in `sketch`.
    */
   private chainAt(s: Vec, corner?: Id): { target: PointTarget | null; sketch: Sketch | null; next: Chain | null; closed: boolean } {
-    const { base, corners, edges } = this.chain ?? { base: this.history.current, corners: [], edges: [] };
+    const { base, corners, edges, via }: Chain = this.chain ?? { base: this.history.current, corners: [], edges: [] };
     const view = this.view!;
     const target: PointTarget = corner ? { kind: "existing", id: corner, at: s } : this.target(base, s);
-    const over = corner || target.kind !== "free" ? null : shapesAt(this.reachableShapes(base), toWorld(view, s), HIT_PX / view.scale).edges[0];
+    // A circle chosen already waits for a point; until then, another click on a circle chooses again.
+    const over = corner || via || target.kind !== "free" ? null : shapesAt(this.reachableShapes(base), toWorld(view, s), HIT_PX / view.scale).edges[0];
     const refused = { target: over ? null : target, sketch: null, next: this.chain, closed: false };
+    if (!corner && !over && target.kind === "free" && corners.length) {
+      const at = toWorld(view, s);
+      const through = circlesThrough(base, corners[corners.length - 1]);
+      const others = base.construction.steps.map((x) => x.id).filter((id) => !through.includes(id));
+      const on = curveAt(base.construction, this.reachable(base), at, HIT_PX / view.scale, others);
+      if (on) return { target: null, sketch: base, next: { base, corners, edges, via: { on, at } }, closed: false };
+      if (via) return refused;
+    }
     let next: Chain;
     if (over) {
       const e = shapesOf(base.construction).edges.find((x) => x.id === over)!;
@@ -333,7 +345,10 @@ export class ConstructEditor {
       const p = withPoint(base, target);
       if (!corners.length) next = { base: p.sketch, corners: [p.id!], edges: [] };
       else {
-        const made = this.segment(p.sketch, corners[corners.length - 1], p.id!);
+        const last = corners[corners.length - 1];
+        const arc = via && arcNear(p.sketch, last, p.id!, via.at, via.on);
+        if (via && !arc) return refused;
+        const made = arc ? withArc(p.sketch, arc.on, arc.from, arc.to) : this.segment(p.sketch, last, p.id!);
         if (!made.id || edges.includes(made.id)) return refused;
         next = { base: made.sketch, corners: [...corners, p.id!], edges: [...edges, made.id] };
       }
@@ -817,7 +832,7 @@ export class ConstructEditor {
     const first = this.curve ? [this.curve] : [];
     if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null, marked: this.drag.ids };
     if (this.drag?.type === "rect" && this.drag.moved && this.pointer) return { sketch: now, target: null, marked: this.inRect(this.drag.start, this.pointer) };
-    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? this.arc?.base ?? this.chain?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : (this.chain?.edges ?? first) };
+    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? this.arc?.base ?? this.chain?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : this.chain ? [...this.chain.edges, ...(this.chain.via ? [this.chain.via.on] : [])] : first };
     if (this.currentTool === "intersect") {
       const curve = this.curveUnder(this.pointer);
       if (!curve || !this.curve) return { sketch: now, target: null, marked: curve ? [curve] : first };
@@ -846,7 +861,7 @@ export class ConstructEditor {
     }
     if (this.currentTool === "tile") {
       const { target, sketch, next } = this.chainAt(this.pointer);
-      return { sketch: sketch ?? this.chain?.base ?? now, target, marked: next?.edges ?? [], refused: !sketch };
+      return { sketch: sketch ?? this.chain?.base ?? now, target, marked: [...(next?.edges ?? []), ...(next?.via ? [next.via.on] : [])], refused: !sketch };
     }
     if (this.draft) return { ...(this.finished(this.draft, this.pointer) ?? { sketch: this.draft.base, target: null }), marked: [] };
     const target = this.target(now, this.pointer);
@@ -1024,8 +1039,10 @@ export class ConstructEditor {
   private tileText(refused = false): string {
     if (!this.chain) return "Kachel: erste Ecke oder erste Kante anklicken · Esc legt das Werkzeug weg";
     const way = `Kachel ${this.chain.corners.join(" – ")}`;
+    const { via, corners } = this.chain;
+    if (via) return `${way} · Bogen auf ${via.on} ab ${corners[corners.length - 1]}: ${refused ? "der nächste Punkt muss auf diesem Kreis liegen" : "jetzt die nächste Ecke auf dem Kreis; ein Klick auf die andere Seite nimmt den anderen Bogen"} · Esc bricht ab`;
     if (refused) return `${way} · hier geht es nicht weiter: die Kante muss am Ende anschliessen, und keine Ecke kommt zweimal vor`;
-    return `${way} · weiter mit einer Ecke (Strecke) oder einer vorhandenen Kante; zurück am Anfang ist sie fertig, die Eingabetaste schliesst sie · Esc bricht ab`;
+    return `${way} · weiter mit einer Ecke (Strecke), einem Kreis durch die letzte Ecke (Bogen) oder einer vorhandenen Kante; zurück am Anfang ist sie fertig (Eingabetaste) · Esc bricht ab`;
   }
 
   private applyingText(target: PointTarget | null, refused = false): string {
