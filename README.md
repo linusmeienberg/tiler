@@ -190,14 +190,17 @@ Der Modus **Konstruktion** ist ein eigenes Blatt, unabhängig vom Mosaik.
 einen Punkt durch einen zweiten: zweimal klicken oder ziehen. **Punkt** (P)
 setzt einen freien Punkt oder den Schnittpunkt zweier Linien; Lineal und
 Zirkel legen fehlende Punkte ebenso an. **Schnitt** (S) nimmt zwei Geraden oder
-Kreise und erzeugt alle ihre Schnittpunkte. Mit **Verschieben** (V) zieht man die
+Kreise und erzeugt alle ihre Schnittpunkte. Mit **Auswahl** (V) zieht man die
 freien Punkte, und alles Abhängige folgt.
 
-Ein Klick mit »Verschieben« wählt ein Element aus, ebenso ein Klick im Graphen
-oder in der Liste. Damit lässt sich der Graph umbauen:
+Dasselbe Werkzeug wählt Elemente aus: mit einem Klick (noch einmal am selben Ort
+nimmt das nächste, das dort liegt), mit einem Rechteck, oder im Graphen und in der Liste;
+Shift ergänzt. Das Rechteck nimmt Punkte und Kreise, die ganz darin liegen, und
+Geraden, wenn ihre beiden Punkte darin liegen. Ausgewählte freie Punkte bewegen
+sich zusammen. Mit der Auswahl lässt sich der Graph umbauen:
 
-- **Löschen** (Entf) entfernt das Element und alles, was davon abhängt.
-- **Herauslösen** (⇧Entf) entfernt nur das Element selbst: Ein Schnittpunkt wird
+- **Löschen** (Entf) entfernt die Elemente und alles, was davon abhängt.
+- **Herauslösen** (⇧Entf) entfernt nur die Elemente selbst: Ein Schnittpunkt wird
   ein freier Punkt an derselben Stelle; bei einer Geraden oder einem Kreis
   werden die Schnittpunkte darauf frei. Alles Übrige bleibt, wo es ist.
 - **Anbinden** (B) ist die Umkehrung: Ein freier Punkt wird zu einem Schnittpunkt

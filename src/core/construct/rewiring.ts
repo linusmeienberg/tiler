@@ -10,16 +10,16 @@ function sketchOf(sketch: Sketch, steps: Step[]): Sketch {
   return { construction: { ...sketch.construction, steps }, placement };
 }
 
-export function prune(sketch: Sketch, id: Id): Edited {
-  const { steps } = remove(sketch.construction, [id]);
+export function prune(sketch: Sketch, ids: Id[]): Edited {
+  const { steps } = remove(sketch.construction, ids);
   return steps.length === sketch.construction.steps.length ? { sketch, done: false } : { sketch: sketchOf(sketch, steps), done: true };
 }
 
-export function detach(sketch: Sketch, id: Id): Edited {
+export function detach(sketch: Sketch, ids: Id[]): Edited {
   const { construction, placement } = sketch;
-  const step = construction.steps.find((s) => s.id === id);
-  if (!step || step.op === "point") return { sketch, done: false };
-  const freed = step.op === "intersect" ? [id] : construction.steps.filter((s) => s.op === "intersect" && s.of.includes(id)).map((s) => s.id);
+  const taken = construction.steps.filter((s) => s.op !== "point" && ids.includes(s.id)).map((s) => s.id);
+  if (!taken.length) return { sketch, done: false };
+  const freed = construction.steps.filter((s) => s.op === "intersect" && [s.id, ...s.of].some((i) => taken.includes(i))).map((s) => s.id);
   const values = evaluate(construction, placement);
   const located = { ...placement };
   for (const f of freed) {
@@ -27,7 +27,7 @@ export function detach(sketch: Sketch, id: Id): Edited {
     if (v?.kind !== "point") return { sketch, done: false };
     located[f] = { x: v.x, y: v.y };
   }
-  const steps = construction.steps.filter((s) => s.id !== id || freed.includes(id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point" } : s));
+  const steps = construction.steps.filter((s) => !taken.includes(s.id) || freed.includes(s.id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point" } : s));
   return { sketch: sketchOf({ construction, placement: located }, steps), done: true };
 }
 

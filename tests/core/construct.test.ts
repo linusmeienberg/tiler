@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bind, clipLine, curveAt, detach, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, prune, remove, targetAt, toSvg, validate,
+  bind, clipLine, curveAt, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, prune, remove, targetAt, toSvg, validate,
   withCircle, withDependents, withIntersections, withLine, withPoint,
   type Construction, type Edited, type Id, type Placement, type PointTarget, type Sketch, type Step, type Values,
 } from "../../src/core/construct";
@@ -32,7 +32,7 @@ describe("conformance fixtures", () => {
 interface EditFixture {
   title: string;
   sketch: Sketch;
-  edit: { op: "prune" | "detach"; id: Id } | { op: "bind"; id: Id; target: PointTarget };
+  edit: { op: "prune" | "detach"; ids: Id[] } | { op: "bind"; id: Id; target: PointTarget };
   expected: { done: false } | { done: true; sketch: Sketch };
 }
 const edits = Object.values(import.meta.glob<EditFixture>("../fixtures/construct-edits/*.json", { eager: true, import: "default" }));
@@ -40,7 +40,7 @@ const edits = Object.values(import.meta.glob<EditFixture>("../fixtures/construct
 describe("edit fixtures", () => {
   it.each(edits.map((f) => [f.title, f] as const))("%s", (_, { sketch, edit, expected }) => {
     const before = JSON.stringify(sketch);
-    const result: Edited = edit.op === "bind" ? bind(sketch, edit.id, edit.target) : edit.op === "prune" ? prune(sketch, edit.id) : detach(sketch, edit.id);
+    const result: Edited = edit.op === "bind" ? bind(sketch, edit.id, edit.target) : edit.op === "prune" ? prune(sketch, edit.ids) : detach(sketch, edit.ids);
     expect(result.done).toBe(expected.done);
     expectClose(result.sketch, expected.done ? expected.sketch : sketch);
     expect(validate(result.sketch.construction)).toEqual([]);
@@ -52,7 +52,7 @@ describe("edit fixtures", () => {
     }
   });
   it("binding a detached point again restores the construction", () => {
-    const { sketch } = detach({ construction: triangle.construction, placement: triangle.placement }, "C");
+    const { sketch } = detach({ construction: triangle.construction, placement: triangle.placement }, ["C"]);
     expect(bind(sketch, "C", { kind: "intersection", of: ["k1", "k2"], pick: 0, at: { x: 0, y: 0 } }).sketch).toEqual({ construction: triangle.construction, placement: triangle.placement });
   });
 });
@@ -141,6 +141,14 @@ describe("adding elements", () => {
     expect(curveAt(construction, values, { x: 2.05, y: 0 }, 0.2)).toBe("k1");
     expect(curveAt(construction, values, { x: 0.5, y: 0.87 }, 0.2)).toBe("g");
     expect(curveAt(construction, values, { x: 0.5, y: 0.87 }, 0.2, ["g"])).toBeNull();
+  });
+  it("lists the elements at a place, points first", () => {
+    expect(elementsAt(construction, values, { x: 0.05, y: 0 }, 0.2)).toEqual(["A", "g", "k2"]);
+    expect(elementsAt(construction, values, { x: 9, y: 0 }, 0.2)).toEqual([]);
+  });
+  it("finds the elements inside a frame", () => {
+    expect(elementsIn(values, { x: -0.5, y: -0.5, w: 2, h: 3 })).toEqual(["A", "C", "g"]);
+    expect(elementsIn(values, { x: -2.1, y: -2.1, w: 4.2, h: 4.2 })).toEqual(["A", "B", "k1", "C", "D", "g"]);
   });
   it("adds all intersections of two curves, taking the points that are there", () => {
     const sketch: Sketch = { construction, placement };

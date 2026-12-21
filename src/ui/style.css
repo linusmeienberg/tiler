@@ -860,6 +860,8 @@ footer {
 .construct-steps li,
 .construct-graph .node {
   cursor: pointer;
+  -webkit-user-select: none; /* Shift-click adds to the selection, it does not mark text */
+  user-select: none;
 }
 
 .construct-steps li.selected {
@@ -897,4 +899,10 @@ footer {
 .tool-options > button:disabled {
   color: #a8a29e;
   cursor: default;
+}
+
+.construction .frame {
+  fill: rgb(37 99 235 / 0.08);
+  stroke: #2563eb;
+  stroke-dasharray: 4 3;
 }

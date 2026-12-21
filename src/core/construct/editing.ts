@@ -57,6 +57,23 @@ export function curveAt(construction: Construction, values: Values, at: Vec, rad
   return best;
 }
 
+export function elementsAt(construction: Construction, values: Values, at: Vec, radius: number): Id[] {
+  const hits: { id: Id; curve: boolean; d: number }[] = [];
+  for (const { id } of construction.steps) {
+    const value = values[id];
+    const d = value ? distanceToCurve(value, at) : Infinity;
+    if (value && d <= radius) hits.push({ id, curve: value.kind !== "point", d });
+  }
+  return hits.sort((p, q) => Number(p.curve) - Number(q.curve) || p.d - q.d).map((h) => h.id);
+}
+
+export function elementsIn(values: Values, frame: Frame): Id[] {
+  const inside = (p: Vec, r = 0): boolean => p.x - r >= frame.x && p.x + r <= frame.x + frame.w && p.y - r >= frame.y && p.y + r <= frame.y + frame.h;
+  return Object.entries(values)
+    .filter(([, v]) => v && (v.kind === "point" ? inside(v) : v.kind === "line" ? inside(v.a) && inside(v.b) : inside(v.center, v.radius)))
+    .map(([id]) => id);
+}
+
 /** Relative distance below which an intersection is taken for a point that is there (coarser than EPS: at a tangent, rounding grows by its square root). */
 const SAME = 1e-7;
 

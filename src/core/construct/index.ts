@@ -98,6 +98,19 @@ export function curveAt(construction: Construction, values: Values, at: Vec, rad
   return editing.curveAt(construction, values, at, radius, except);
 }
 
+/** All elements passing within `radius` of `at`: points first, then lines and circles, each from the nearest to the farthest. */
+export function elementsAt(construction: Construction, values: Values, at: Vec, radius: number): Id[] {
+  return editing.elementsAt(construction, values, at, radius);
+}
+
+/**
+ * The elements inside a frame: points in it, circles entirely in it, and lines (which are infinite) if both
+ * points that define them are in it.
+ */
+export function elementsIn(values: Values, frame: Frame): Id[] {
+  return editing.elementsIn(values, frame);
+}
+
 /** Add the point a target stands for: an existing point stays as it is, otherwise a new `intersect` or `point` step follows. */
 export function withPoint(sketch: Sketch, target: PointTarget): Added {
   return editing.withPoint(sketch, target);
@@ -121,23 +134,23 @@ export function withIntersections(sketch: Sketch, a: Id, b: Id): Intersected {
   return editing.withIntersections(sketch, a, b);
 }
 
-/** Delete an element together with everything that depends on it, and the locations no longer needed. */
-export function prune(sketch: Sketch, id: Id): Edited {
-  return rewiring.prune(sketch, id);
+/** Delete elements together with everything that depends on them, and the locations no longer needed. Unknown ids are ignored. */
+export function prune(sketch: Sketch, ids: Id[]): Edited {
+  return rewiring.prune(sketch, ids);
 }
 
 /**
- * Take an element out, but keep what is built on it; points that lose their definition become
+ * Take elements out, but keep what is built on them; points that lose their definition become
  * free points where they are.
  *
  * - An intersection point turns into a free point of the same name.
  * - A line or circle is deleted, and the intersection points on it become free points.
  *
- * Nothing moves. Not possible for a free point, nor if a point to be freed does not exist for
- * the present placement.
+ * Nothing moves. Free points and unknown ids among the elements are passed over. Not possible if there
+ * is nothing else among them, nor if a point to be freed does not exist for the present placement.
  */
-export function detach(sketch: Sketch, id: Id): Edited {
-  return rewiring.detach(sketch, id);
+export function detach(sketch: Sketch, ids: Id[]): Edited {
+  return rewiring.detach(sketch, ids);
 }
 
 /**

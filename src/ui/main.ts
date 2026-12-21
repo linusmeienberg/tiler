@@ -1136,9 +1136,10 @@ window.addEventListener("keydown", (e) => {
     else openPhoto();
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && mode === "analyse") {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && (mode === "analyse" || mode === "construct")) {
     e.preventDefault();
-    setSelection(scene.elements.map((x) => x.id));
+    if (mode === "construct") construct.selectAll();
+    else setSelection(scene.elements.map((x) => x.id));
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
@@ -1273,7 +1274,7 @@ async function saveMosaic(format: "png" | "svg" = "png"): Promise<void> {
   }
 }
 
-/** The actions on the selected element, under the move tool. */
+/** The actions on the selected elements, under the selection tool. */
 function constructActions(panel: HTMLElement): void {
   for (const { id, label, shortcut } of CONSTRUCT_ACTIONS) {
     const b = document.createElement("button");
@@ -1431,9 +1432,9 @@ createMenubar($("#menubar"), [
     label: "Bearbeiten",
     items: [
       ...(["prune", "detach"] as const).map((action) => ({
-        label: action === "prune" ? "Element löschen" : "Element herauslösen",
+        label: action === "prune" ? "Elemente löschen" : "Elemente herauslösen",
         shortcut: () => (mode === "construct" ? (action === "prune" ? "Entf" : "⇧Entf") : ""),
-        hint: action === "prune" ? "In der Konstruktion: das ausgewählte Element mit allem löschen, was davon abhängt" : "In der Konstruktion: nur das ausgewählte Element löschen; was darauf aufbaut, bekommt freie Punkte",
+        hint: action === "prune" ? "In der Konstruktion: die ausgewählten Elemente mit allem löschen, was davon abhängt" : "In der Konstruktion: nur die ausgewählten Elemente löschen; was darauf aufbaut, bekommt freie Punkte",
         unavailable: () => (mode !== "construct" ? "Das gibt es in der Konstruktion." : construct.unavailable(action)),
         action: () => construct.act(action),
       })),
@@ -1441,9 +1442,9 @@ createMenubar($("#menubar"), [
       {
         label: "Alle auswählen",
         shortcut: "⌘A",
-        hint: "Alle eingezeichneten Elemente auswählen: sie bestimmen dann den Orbifold",
-        unavailable: () => (mode !== "analyse" ? "Ausgewählt wird in der Analyse." : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
-        action: () => setSelection(scene.elements.map((x) => x.id)),
+        hint: "Alle Elemente der Konstruktion oder der Analyse auswählen (in der Analyse bestimmen sie dann den Orbifold)",
+        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : mode !== "analyse" ? "Ausgewählt wird in der Analyse und in der Konstruktion." : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        action: () => (mode === "construct" ? construct.selectAll() : setSelection(scene.elements.map((x) => x.id))),
       },
       {
         label: "Auswahl löschen",
@@ -1512,15 +1513,15 @@ createMenubar($("#menubar"), [
 ]);
 // Tool lists (L2, L7).
 const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
-/** What can be done with the selected element of the construction. */
+/** What can be done with the selected elements of the construction. */
 const CONSTRUCT_ACTIONS: { id: ConstructAction; label: string; shortcut: string; hint: string }[] = [
-  { id: "prune", label: "Löschen", shortcut: "Entf", hint: "Das ausgewählte Element löschen, mit allem, was davon abhängt" },
-  { id: "detach", label: "Herauslösen", shortcut: "⇧Entf", hint: "Nur das ausgewählte Element löschen: ein Schnittpunkt wird ein freier Punkt; bei einer Geraden oder einem Kreis werden es die Schnittpunkte darauf. Alles Übrige bleibt, wo es ist" },
+  { id: "prune", label: "Löschen", shortcut: "Entf", hint: "Die ausgewählten Elemente löschen, mit allem, was davon abhängt" },
+  { id: "detach", label: "Herauslösen", shortcut: "⇧Entf", hint: "Nur die ausgewählten Elemente löschen: ein Schnittpunkt wird ein freier Punkt; bei einer Geraden oder einem Kreis werden es die Schnittpunkte darauf. Alles Übrige bleibt, wo es ist" },
 ];
 constructTools = createToolList(
   $("#tools-construct"),
   [
-    { id: "move", label: "Verschieben", icon: ICONS.move, key: "V", hint: "freie Punkte ziehen – die Konstruktion folgt; ins Leere ziehen verschiebt die Ansicht; ein Klick wählt ein Element aus", options: constructActions, refreshOptions: refreshConstructActions },
+    { id: "select", label: "Auswahl", icon: ICONS.select, key: "V", hint: "Elemente auswählen (Klick, Shift-Klick, Rechteck aufziehen) und freie Punkte ziehen – die Konstruktion folgt", options: constructActions, refreshOptions: refreshConstructActions },
     { id: "point", label: "Punkt", icon: ICONS.point, key: "P", hint: "einen Punkt setzen: frei oder auf den Schnitt zweier Linien" },
     { id: "line", label: "Lineal", icon: ICONS.line, key: "L", hint: "die Gerade durch zwei Punkte: zweimal klicken oder ziehen; fehlende Punkte entstehen dabei" },
     { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
@@ -1528,7 +1529,7 @@ constructTools = createToolList(
     { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
   ],
   () => construct.tool,
-  (id) => (construct.tool = (id ?? "move") as ConstructTool),
+  (id) => (construct.tool = (id ?? "select") as ConstructTool),
 );
 analysisTools = createToolList(
   $("#tools-analyse"),

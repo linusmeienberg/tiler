@@ -57,7 +57,9 @@
   },
   "edit": {
     "op": "prune",
-    "id": "B"
+    "ids": [
+      "B"
+    ]
   },
   "expected": {
     "done": true,

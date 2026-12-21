@@ -57,7 +57,9 @@
   },
   "edit": {
     "op": "detach",
-    "id": "A"
+    "ids": [
+      "A"
+    ]
   },
   "expected": {
     "done": false
