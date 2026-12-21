@@ -1,7 +1,7 @@
 // A construction as an SVG document (internal; the public functions are in index.ts).
 import type { Construction, Frame, SvgOptions, Tag, Values, Vec } from "./types";
-import { evaluateShapes, pathData, shapesOf } from "./shapes";
-import { appearance, defaultStyle, defaultTileStyle, styleSheet, tileStyleSheet } from "./style";
+import { evaluateTiles, pathData, tilesOf } from "./tiles";
+import { defaultStyle, defaultTileStyle, styleSheet, tileStyleSheet } from "./style";
 
 const escape = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -49,18 +49,12 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
       points.push(`<text ${css("name")} x="${v.x + 6 * unit}" y="${v.y - 6 * unit}">${escape(step.id)}</text>`);
     }
   }
-  const shapes = evaluateShapes(construction, values);
-  const looks = appearance({ construction, placement: {}, ...(options.style ? { style: options.style } : {}) });
-  const { edges, tiles } = shapesOf(construction);
-  const path = (id: string, op: string, css: string): string => {
-    const v = shapes[id];
-    return v ? `<path id="${escape(id)}" data-op="${op}" ${css} d="${pathData(v)}"/>` : "";
-  };
-  // The edges of a tile are drawn with it.
-  const drawn = new Set(tiles.filter((t) => shapes[t.id] && !looks[t.id].hidden).flatMap((t) => t.boundary));
+  const tiles = evaluateTiles(construction, values);
   const usual = defaultTileStyle();
-  const areas = tiles.map((t) => path(t.id, "tile", classes("tile", t.tags))).filter(Boolean);
-  const cuts = edges.filter((e) => !drawn.has(e.id)).map((e) => path(e.id, e.op, classes("edge", e.tags))).filter(Boolean);
+  const areas = tilesOf(construction).flatMap(({ id, tags }) => {
+    const v = tiles[id];
+    return v ? [`<path id="${escape(id)}" data-op="tile" ${classes("tile", tags)} d="${pathData(v)}"/>`] : [];
+  });
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.w}" height="${frame.h}" viewBox="${frame.x} ${frame.y} ${frame.w} ${frame.h}">`,
@@ -73,7 +67,6 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
     `<g fill="none" stroke="#57534e" stroke-width="${unit}">`,
     ...curves,
     `</g>`,
-    ...(cuts.length ? [`<g fill="none" stroke="#1c1917" stroke-width="${2 * unit}">`, ...cuts, `</g>`] : []),
     `<g font-family="Georgia, serif" font-size="${14 * unit}" fill="#1c1917">`,
     ...points,
     `</g>`,

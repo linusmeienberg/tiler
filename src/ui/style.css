@@ -1079,22 +1079,17 @@ footer {
   white-space: nowrap;
 }
 
-/* Edges and tiles of the construction. */
+/* Tiles of the construction, and the edges of one begun. */
 .construction path {
   vector-effect: non-scaling-stroke;
 }
 
 .construction .edge {
   fill: none;
-  stroke: #1c1917;
-  stroke-width: 2.5;
-}
-
-.construction .edge.draft {
   stroke: #ea580c;
+  stroke-width: 4;
 }
 
-.construction .edge.marked,
 .construction .tile.marked {
   stroke-width: 4;
 }
@@ -1109,19 +1104,19 @@ footer {
   fill-opacity: 0.6;
 }
 
-.shape-look,
-.shape-colour {
+.tile-look,
+.tile-colour {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.shape-look {
+.tile-look {
   gap: 10px;
   padding: 0 0 4px 30px;
 }
 
-.shape-look input[type="color"] {
+.tile-look input[type="color"] {
   width: 24px;
   height: 20px;
   padding: 0;
@@ -1129,16 +1124,16 @@ footer {
   background: none;
 }
 
-.shape-colour.off input {
+.tile-colour.off input {
   opacity: 0.25;
 }
 
-.shape-look button,
-.shape-look select {
+.tile-look button,
+.tile-look select {
   padding: 0 5px;
   font-size: 12px;
 }
 
-.shape-look button[aria-pressed="true"] {
+.tile-look button[aria-pressed="true"] {
   background: #dbeafe;
 }

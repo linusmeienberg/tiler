@@ -235,7 +235,8 @@ Werkzeug **Kachel** (M) klickt man reihum die Ecken an. Zur nächsten Ecke führ
 Strecke; fehlt ihre Gerade, entsteht sie als Hilfslinie. Klickt man vorher auf einen
 Kreis durch die letzte Ecke, führt ein Bogen auf der angeklickten Seite dorthin. Auch
 Kanten anderer Kacheln kann man anklicken. Zurück am Anfang ist die Kachel fertig;
-die Eingabetaste schliesst sie.
+die Eingabetaste schliesst sie. Strecken und Bögen gehören zu ihrer Kachel: Sie
+entstehen und verschwinden mit ihr.
 
 In der Leiste »Gruppen und Kacheln« hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
 Linientyp; sind mehrere ausgewählt, gilt eine Änderung für alle. Kacheln lassen sich
@@ -261,8 +262,8 @@ Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
 verschoben. Ebenso getrennt sind Gruppen und Aussehen: Welche Elemente zu einer
 Gruppe gehören, steht als `tags` bei den Schritten; wie sie aussieht, als CSS im
 `<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Kacheln haben im JSON einen eigenen
-Abschnitt `shapes` neben den Schritten (`steps`): `edges` sind Strecken und Bögen (`on`: ihre Linie, `from`, `to`; Bögen
-im Uhrzeigersinn), `tiles` die Kacheln mit den Kanten der Reihe nach in `boundary`. Füllung und Linientyp stehen als
+Abschnitt `tiles` neben den Schritten (`steps`): Jede nennt in `boundary` der Reihe nach ihre Strecken und Bögen
+(`on`: ihre Linie, `from`, `to`; Bögen im Uhrzeigersinn). Füllung und Linientyp stehen als
 CSS-Regel für die Kachel im `<style>` (`#T1 { fill: … }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
 Zeichnung übrig.
 
@@ -429,7 +430,7 @@ Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
 auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
-`tests/fixtures/construct-shapes/` für Strecken, Bögen und Kacheln.
+`tests/fixtures/construct-tiles/` für Kacheln.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.
@@ -437,7 +438,7 @@ die Kommentare direkt aus dem Quelltext.
 | Datei | Inhalt |
 |---|---|
 | `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
-| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Kacheln (`shapes.ts`), Dateien (`files.ts`) |
+| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Kacheln (`tiles.ts`), Dateien (`files.ts`) |
 | `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
 | `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |

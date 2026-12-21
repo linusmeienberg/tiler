@@ -4,17 +4,17 @@
  * All functions are pure: plain data in, plain data out, no hidden state and no exceptions.
  * The fixtures in `tests/fixtures/construct` state what `evaluate` has to compute,
  * for implementations in any language; those in `tests/fixtures/construct-edits` do so for
- * `prune`, `detach`, `bind` and `apply`, those in `tests/fixtures/construct-shapes` for `evaluateShapes`.
+ * `prune`, `detach`, `bind` and `apply`, those in `tests/fixtures/construct-tiles` for `evaluateTiles`.
  */
-import type { Added, Applied, ArcEdge, Construction, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Procedure, ShapeKind, ShapeValue, ShapeValues, Shapes, Sketch, Step, Style, SvgOptions, Tag, TagStyle, TileStyle, Values, Vec } from "./types";
+import type { Added, Applied, ArcEdge, Construction, Edge, EdgeValue, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Procedure, SegmentEdge, Sketch, Step, Style, SvgOptions, Tag, TagStyle, Tile, TileStyle, TileValue, TileValues, Values, Vec } from "./types";
 import * as editing from "./editing";
 import * as evaluation from "./evaluate";
 import * as graph from "./graph";
 import * as procedures from "./procedure";
 import * as rewiring from "./rewiring";
-import * as shaping from "./shapes";
 import * as styling from "./style";
 import * as svg from "./svg";
+import * as tiling from "./tiles";
 
 export type * from "./types";
 
@@ -55,8 +55,8 @@ export function freePoints(construction: Construction): Id[] {
 
 /**
  * Check a construction: ids well-formed and unique, inputs defined earlier and of the right kind
- * (points for `line` and `circle`, lines or circles for `intersect`), segments on lines and arcs on circles, and
- * tiles bounded by one closed chain of edges. An empty list: it is valid.
+ * (points for `line` and `circle`, lines or circles for `intersect`), and
+ * tiles bounded by one closed chain of segments on lines and arcs on circles. An empty list: it is valid.
  */
 export function validate(construction: Construction): Problem[] {
   return graph.validate(construction);
@@ -82,9 +82,9 @@ export function remove(construction: Construction, ids: Id[]): Construction {
 
 /**
  * The next free name for a new element: points A, B, …, Z, A1, B1, …;
- * lines g, h, …, z, g1, …; circles k1, k2, …; segments s1, …; arcs b1, …; tiles T1, ….
+ * lines g, h, …, z, g1, …; circles k1, k2, …; tiles T1, ….
  */
-export function nextId(construction: Construction, kind: Kind | ShapeKind): Id {
+export function nextId(construction: Construction, kind: Kind | "tile"): Id {
   return graph.nextId(construction, kind);
 }
 
@@ -148,10 +148,10 @@ export function prune(sketch: Sketch, ids: Id[]): Edited {
  * free points where they are.
  *
  * - An intersection point turns into a free point of the same name.
- * - A line or circle is deleted, and the intersection points on it become free points. Segments and arcs
- *   on it are deleted, too, and so are the tiles they bound.
+ * - A line or circle is deleted, and the intersection points on it become free points. Tiles
+ *   with an edge on it are deleted, too.
  *
- * Nothing moves, and the points keep their tags. Free points, edges, tiles and unknown ids among the elements are passed over. Not possible if there
+ * Nothing moves, and the points keep their tags. Free points, tiles and unknown ids among the elements are passed over. Not possible if there
  * is nothing else among them, nor if a point to be freed does not exist for the present placement.
  */
 export function detach(sketch: Sketch, ids: Id[]): Edited {
@@ -182,7 +182,7 @@ export function bind(sketch: Sketch, id: Id, target: PointTarget): Edited {
  * - Lines and circles cannot be inputs: where an intersection point of the group lies on one that is
  *   outside, this line or circle is taken as a step, too.
  *
- * - A tile takes its edges along, and an edge its line or circle and the intersection points at its ends.
+ * - A tile takes the lines and circles along that its edges lie on, and the intersection points at its corners.
  *
  * `steps` is empty if there is nothing in the group but free points.
  */
@@ -201,62 +201,64 @@ export function apply(sketch: Sketch, procedure: Procedure, points: Id[]): Appli
   return procedures.apply(sketch, procedure, points);
 }
 
-/** The edges and tiles of a construction; both lists are empty if it has none. */
-export function shapesOf(construction: Construction): Shapes {
-  return shaping.shapesOf(construction);
+/** The tiles of a construction; empty if it has none. */
+export function tilesOf(construction: Construction): Tile[] {
+  return tiling.tilesOf(construction);
 }
 
-/** Compute all edges and tiles; `values` are those of the construction (see `evaluate`). */
-export function evaluateShapes(construction: Construction, values: Values): ShapeValues {
-  return shaping.evaluateShapes(construction, values);
+/** Compute all tiles; `values` are those of the construction (see `evaluate`). */
+export function evaluateTiles(construction: Construction, values: Values): TileValues {
+  return tiling.evaluateTiles(construction, values);
 }
 
-/**
- * Add the segment between two points; if there is one already, that is the result. It lies on a line through both,
- * which is added to the construction if there is none. `null` for a point with itself.
- */
-export function withSegment(sketch: Sketch, from: Id, to: Id): Added {
-  return shaping.withSegment(sketch, from, to);
+/** Compute a single edge; `null`: an end is missing or is not on the curve, or both are the same. */
+export function evaluateEdge(edge: Edge, values: Values): EdgeValue | null {
+  return tiling.evaluateEdge(edge, values);
+}
+
+/** The segment between two points, on a line through both, which is added to the construction if there is none. `edge` is `null` for a point with itself. */
+export function segmentBetween(sketch: Sketch, from: Id, to: Id): { sketch: Sketch; edge: SegmentEdge | null } {
+  return tiling.segmentBetween(sketch, from, to);
 }
 
 /** The circles that pass through a point, whether they are defined by it or not. */
 export function circlesThrough(sketch: Sketch, point: Id): Id[] {
-  return shaping.circlesThrough(sketch, point);
+  return tiling.circlesThrough(sketch, point);
 }
 
-/** Of all arcs between two points, on any circle that passes through both (or only on `circle`), the one nearest to `at`. `null`: there is no such circle. */
-export function arcNear(sketch: Sketch, from: Id, to: Id, at: Vec, circle?: Id): Pick<ArcEdge, "on" | "from" | "to"> | null {
-  return shaping.arcNear(sketch, from, to, at, circle);
-}
-
-/** Add an arc on the circle `on` (see `ArcEdge` for its direction); if it is there already, that is the result. `null` for a point with itself. */
-export function withArc(sketch: Sketch, on: Id, from: Id, to: Id): Added {
-  return shaping.withArc(sketch, on, from, to);
+/** Of the two arcs of a circle between two points, the one nearer to `at`. `null`: the points are not both on the circle, or are the same. */
+export function arcNear(sketch: Sketch, circle: Id, from: Id, to: Id, at: Vec): ArcEdge | null {
+  return tiling.arcNear(sketch, circle, from, to, at);
 }
 
 /** Add the tile bounded by these edges, in order; if it is there already, that is the result. `null` if they are not one closed chain. */
-export function withTile(sketch: Sketch, boundary: Id[]): Added {
-  return shaping.withTile(sketch, boundary);
+export function withTile(sketch: Sketch, boundary: Edge[]): Added {
+  return tiling.withTile(sketch, boundary);
 }
 
-/** The edges passing within `radius` of `at`, the nearest first, and the tiles `at` is in, the topmost first. */
-export function shapesAt(shapes: ShapeValues, at: Vec, radius: number): { edges: Id[]; tiles: Id[] } {
-  return shaping.shapesAt(shapes, at, radius);
+/** The tiles a place lies in, the topmost first. */
+export function tilesAt(tiles: TileValues, at: Vec): Id[] {
+  return tiling.tilesAt(tiles, at);
 }
 
-/** The edges and tiles that lie entirely inside a frame. */
-export function shapesIn(shapes: ShapeValues, frame: Frame): Id[] {
-  return shaping.shapesIn(shapes, frame);
+/** Of the edges of all tiles, the one passing nearest to `at`, within `radius`; `null`: none. */
+export function edgeNear(construction: Construction, tiles: TileValues, at: Vec, radius: number): Edge | null {
+  return tiling.edgeNear(construction, tiles, at, radius);
 }
 
-/** An edge or tile as a polygon or polyline: arcs are divided into short pieces. */
-export function outline(value: ShapeValue): Vec[] {
-  return shaping.outline(value);
+/** The tiles that lie entirely inside a frame. */
+export function tilesIn(tiles: TileValues, frame: Frame): Id[] {
+  return tiling.tilesIn(tiles, frame);
+}
+
+/** A tile as a polygon, or an edge as a polyline: arcs are divided into short pieces. */
+export function outline(value: EdgeValue | TileValue): Vec[] {
+  return tiling.outline(value);
 }
 
 /** An edge or tile as the `d` of an SVG `<path>`, with true arcs. */
-export function pathData(value: ShapeValue): string {
-  return shaping.pathData(value);
+export function pathData(value: EdgeValue | TileValue): string {
+  return tiling.pathData(value);
 }
 
 /** The look of a tile that has none of its own. */
@@ -277,14 +279,14 @@ export function tileStylesFrom(construction: Construction, css: string): Record<
   return styling.tileStylesFrom(construction, css);
 }
 
-/** All that has an id and may have tags: steps, edges and tiles, in this order. */
+/** All that has an id and may have tags: steps, then tiles. */
 export function elementsOf(construction: Construction): { id: Id; tags?: Tag[] }[] {
   return styling.elementsOf(construction);
 }
 
-/** The smallest frame around all points and circles, and the edges and tiles in `shapes`, widened on every side by `margin` times its larger side; `null` if there are none. */
-export function frameAround(values: Values, margin: number, shapes: ShapeValues = {}): Frame | null {
-  return editing.frameAround(values, margin, shapes);
+/** The smallest frame around all points and circles, and `tiles`, widened on every side by `margin` times its larger side; `null` if there are none. */
+export function frameAround(values: Values, margin: number, tiles: TileValues = {}): Frame | null {
+  return editing.frameAround(values, margin, tiles);
 }
 
 /**
@@ -297,8 +299,7 @@ export function frameAround(values: Values, margin: number, shapes: ShapeValues 
  * - Lines are infinite; they are drawn up to the border of the frame.
  * - The tags of an element are classes (`tag-` and the name), and `<style>` holds the look of these groups as CSS.
  *   Hidden elements are part of the document, with `display: none`.
- * - Tiles are `<path data-op="tile">` below the lines; the edges of a tile are drawn as its outline, all others as paths of
- *   their own. The look of a tile is a CSS rule for its id.
+ * - Tiles are `<path data-op="tile">` below the lines. The look of a tile is a CSS rule for its id.
  */
 export function toSvg(construction: Construction, values: Values, options: SvgOptions): string {
   return svg.toSvg(construction, values, options);

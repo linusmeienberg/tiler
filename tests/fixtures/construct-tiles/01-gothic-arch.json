@@ -51,49 +51,54 @@
         ]
       }
     ],
-    "shapes": {
-      "edges": [
-        {
-          "id": "s1",
-          "op": "segment",
-          "on": "g",
-          "from": "A",
-          "to": "B"
-        },
-        {
-          "id": "b1",
-          "op": "arc",
-          "on": "k1",
-          "from": "B",
-          "to": "C"
-        },
-        {
-          "id": "b3",
-          "op": "arc",
-          "on": "k2",
-          "from": "C",
-          "to": "A"
-        }
-      ],
-      "tiles": [
-        {
-          "id": "T1",
-          "boundary": [
-            "s1",
-            "b1",
-            "b3"
-          ]
-        },
-        {
-          "id": "T2",
-          "boundary": [
-            "b1",
-            "s1",
-            "b3"
-          ]
-        }
-      ]
-    }
+    "tiles": [
+      {
+        "id": "T1",
+        "boundary": [
+          {
+            "op": "segment",
+            "on": "g",
+            "from": "A",
+            "to": "B"
+          },
+          {
+            "op": "arc",
+            "on": "k1",
+            "from": "B",
+            "to": "C"
+          },
+          {
+            "op": "arc",
+            "on": "k2",
+            "from": "C",
+            "to": "A"
+          }
+        ]
+      },
+      {
+        "id": "T2",
+        "boundary": [
+          {
+            "op": "arc",
+            "on": "k1",
+            "from": "B",
+            "to": "C"
+          },
+          {
+            "op": "segment",
+            "on": "g",
+            "from": "A",
+            "to": "B"
+          },
+          {
+            "op": "arc",
+            "on": "k2",
+            "from": "C",
+            "to": "A"
+          }
+        ]
+      }
+    ]
   },
   "placement": {
     "A": {
@@ -106,53 +111,6 @@
     }
   },
   "expected": {
-    "s1": {
-      "kind": "segment",
-      "a": {
-        "x": 0,
-        "y": 0
-      },
-      "b": {
-        "x": 2,
-        "y": 0
-      }
-    },
-    "b1": {
-      "kind": "arc",
-      "a": {
-        "x": 2,
-        "y": 0
-      },
-      "b": {
-        "x": 1,
-        "y": 1.7320508075688772
-      },
-      "center": {
-        "x": 0,
-        "y": 0
-      },
-      "radius": 2,
-      "start": 0,
-      "sweep": 1.0471975511965976
-    },
-    "b3": {
-      "kind": "arc",
-      "a": {
-        "x": 1,
-        "y": 1.7320508075688772
-      },
-      "b": {
-        "x": 0,
-        "y": 0
-      },
-      "center": {
-        "x": 2,
-        "y": 0
-      },
-      "radius": 2,
-      "start": 2.0943951023931953,
-      "sweep": 1.0471975511965976
-    },
     "T1": {
       "kind": "tile",
       "pieces": [

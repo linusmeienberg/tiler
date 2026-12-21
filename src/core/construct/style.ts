@@ -1,6 +1,6 @@
 // Tags of elements, and the look of the groups they make (internal; the public functions are in index.ts).
 import type { Construction, Edited, Id, Sketch, Style, Tag, TagStyle, TileStyle } from "./types";
-import { shapesOf, withShapes } from "./shapes";
+import { tilesOf, withTiles } from "./tiles";
 
 export const HELPERS = "konstruktionshelfer";
 const TAG = /^\p{L}[\p{L}\p{N}_-]*$/u;
@@ -19,8 +19,7 @@ export function tagsOf(sketch: Sketch): Tag[] {
 
 /** Everything that has an id and can have tags. */
 export function elementsOf(construction: Construction): { id: Id; tags?: Tag[] }[] {
-  const { edges, tiles } = shapesOf(construction);
-  return [...construction.steps, ...edges, ...tiles];
+  return [...construction.steps, ...tilesOf(construction)];
 }
 
 /** Change the tags of all elements. */
@@ -31,8 +30,7 @@ function retag(construction: Construction, change: (id: Id, tags: Tag[]) => Tag[
       const tags = change(s.id, old);
       return tags === old ? s : withTags(s, tags);
     });
-  const { edges, tiles } = shapesOf(construction);
-  return withShapes({ ...construction, steps: each(construction.steps) }, { edges: each(edges), tiles: each(tiles) });
+  return withTiles({ ...construction, steps: each(construction.steps) }, each(tilesOf(construction)));
 }
 
 /** The element with these tags; without the field if there are none. */
@@ -98,7 +96,7 @@ export function styleSheet(style: Style, unit: number): string {
     // A visible group needs a rule, too: without one it would be unknown when read again.
     rules.push(`.tag-${t} { ${look.hidden ? "display: none" : "opacity: 1"} }`);
     const curve = [...(color ? [`stroke: ${color}`] : []), ...(look.dashed ? [`stroke-dasharray: ${6 * unit} ${4 * unit}`] : [])];
-    if (curve.length) rules.push(`.edge.tag-${t}, .curve.tag-${t} { ${curve.join("; ")} }`);
+    if (curve.length) rules.push(`.curve.tag-${t} { ${curve.join("; ")} }`);
     if (color) rules.push(`.point.tag-${t}, .name.tag-${t} { fill: ${color} }`);
   }
   return rules.join("\n");
@@ -139,7 +137,7 @@ export function tileStyleSheet(styles: Record<Id, TileStyle>, unit: number): str
 }
 
 export function tileStylesFrom(construction: Construction, css: string): Record<Id, TileStyle> {
-  const tiles = new Set(shapesOf(construction).tiles.map((t) => t.id));
+  const tiles = new Set(tilesOf(construction).map((t) => t.id));
   const out: Record<Id, TileStyle> = {};
   for (const [, selector, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     for (const [, id] of selector.matchAll(/#([A-Za-z_][A-Za-z0-9_-]*)/g)) {

@@ -2,15 +2,14 @@
 import type { Applied, Construction, Id, Procedure, Sketch, Step, Tag } from "./types";
 import { withCircle, withLine, withPoint } from "./editing";
 import { inputsOf, kindOf } from "./graph";
-import { shapesOf, withArc, withSegmentOn, withShapes, withTile } from "./shapes";
+import { partsOf, tilesOf, withTile, withTiles } from "./tiles";
 import { withTags } from "./style";
 
 export function procedureOf(construction: Construction, group: Tag): Procedure {
   const byId = new Map(construction.steps.map((s) => [s.id, s]));
   const copied = new Set(construction.steps.filter((s) => s.op !== "point" && s.tags?.includes(group)).map((s) => s.id));
-  const all = shapesOf(construction);
-  const tiles = all.tiles.filter((t) => t.tags?.includes(group));
-  const edges = all.edges.filter((e) => e.tags?.includes(group) || tiles.some((t) => t.boundary.includes(e.id)));
+  const tiles = tilesOf(construction).filter((t) => t.tags?.includes(group));
+  const edges = tiles.flatMap((t) => t.boundary);
   // An edge needs its curve, and its ends on it: those that are intersections are made again.
   for (const e of edges) {
     copied.add(e.on);
@@ -31,12 +30,8 @@ export function procedureOf(construction: Construction, group: Tag): Procedure {
     group,
     inputs: construction.steps.filter((s) => used.has(s.id) && !copied.has(s.id)).map((s) => s.id),
     steps: steps.map((s) => s.id),
-    shapes: [...edges, ...tiles].map((s) => s.id),
-    results: [
-      ...steps.filter((s) => !used.has(s.id) && !edges.some((e) => [e.on, e.from, e.to].includes(s.id))).map((s) => s.id),
-      ...edges.filter((e) => !tiles.some((t) => t.boundary.includes(e.id))).map((e) => e.id),
-      ...tiles.map((t) => t.id),
-    ],
+    tiles: tiles.map((t) => t.id),
+    results: [...steps.filter((s) => !used.has(s.id) && !edges.some((e) => partsOf(e).includes(s.id))), ...tiles].map((s) => s.id),
   };
 }
 
@@ -78,22 +73,12 @@ export function apply(sketch: Sketch, procedure: Procedure, points: Id[]): Appli
     if (!made) return refused;
     ids[id] = made;
   }
-  const { edges, tiles } = shapesOf(sketch.construction);
-  for (const e of edges.filter((x) => procedure.shapes.includes(x.id))) {
-    const made = (e.op === "arc" ? withArc : withSegmentOn)(now, ids[e.on], ids[e.from], ids[e.to]);
+  for (const t of tilesOf(sketch.construction).filter((x) => procedure.tiles.includes(x.id))) {
+    const made = withTile(now, t.boundary.map((e) => ({ ...e, on: ids[e.on], from: ids[e.from], to: ids[e.to] })));
     if (!made.id) return refused;
     if (made.sketch !== now) {
-      const s = shapesOf(made.sketch.construction);
-      now = { ...made.sketch, construction: withShapes(made.sketch.construction, { ...s, edges: s.edges.map((x) => (x.id === made.id ? withTags(x, others(e.tags)) : x)) }) };
-    }
-    ids[e.id] = made.id;
-  }
-  for (const t of tiles.filter((x) => procedure.shapes.includes(x.id))) {
-    const made = withTile(now, t.boundary.map((i) => ids[i]));
-    if (!made.id) return refused;
-    if (made.sketch !== now) {
-      const s = shapesOf(made.sketch.construction);
-      now = { ...made.sketch, construction: withShapes(made.sketch.construction, { ...s, tiles: s.tiles.map((x) => (x.id === made.id ? withTags(x, others(t.tags)) : x)) }) };
+      const { construction } = made.sketch;
+      now = { ...made.sketch, construction: withTiles(construction, tilesOf(construction).map((x) => (x.id === made.id ? withTags(x, others(t.tags)) : x))) };
       const look = sketch.tileStyles?.[t.id];
       if (look) now = { ...now, tileStyles: { ...now.tileStyles, [made.id]: look } };
     }

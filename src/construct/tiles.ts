@@ -1,8 +1,8 @@
 /**
- * The edges and tiles of the construction as a list below the steps, with the
- * look of every tile: its fill, and colour and type of the line along its edges.
+ * The tiles of the construction as a list below its groups, with the look of
+ * every tile: its fill, and colour and type of the line along its edges.
  */
-import { defaultTileStyle, shapesOf, type Edge, type Id, type Sketch, type Tile, type TileStyle } from "../core/construct";
+import { defaultTileStyle, tilesOf, type Id, type Sketch, type Tile, type TileStyle } from "../core/construct";
 
 const LINES: [TileStyle["line"], string][] = [
   ["solid", "━━"],
@@ -14,7 +14,7 @@ export type Restyle = (tile: Id, change: (style: TileStyle) => TileStyle) => voi
 
 /** A colour that may be none: a colour field, and a button that switches it off. */
 function colour(value: string | null, fallback: string, title: string, set: (color: string | null) => void): HTMLElement {
-  const box = Object.assign(document.createElement("span"), { className: "shape-colour" });
+  const box = Object.assign(document.createElement("span"), { className: "tile-colour" });
   const input = Object.assign(document.createElement("input"), { type: "color", value: value ?? fallback, title });
   input.addEventListener("change", () => set(input.value));
   const off = Object.assign(document.createElement("button"), { textContent: "∅", title: value ? `${title}: keine` : `${title}: wieder an` });
@@ -25,24 +25,19 @@ function colour(value: string | null, fallback: string, title: string, set: (col
   return box;
 }
 
-/** Fill `host` with the edges and tiles; every row is an <li data-id>. */
-export function drawShapes(host: HTMLElement, sketch: Sketch, describe: (shape: Edge | Tile) => string, restyle: Restyle): void {
-  const { edges, tiles } = shapesOf(sketch.construction);
+/** Fill `host` with the tiles; every row is an <li data-id>. */
+export function drawTiles(host: HTMLElement, sketch: Sketch, describe: (tile: Tile) => string, restyle: Restyle): void {
   const usual = defaultTileStyle();
-  const row = (shape: Edge | Tile): HTMLLIElement => {
+  const row = (tile: Tile): HTMLLIElement => {
     const li = document.createElement("li");
-    li.dataset.id = shape.id;
-    li.append(Object.assign(document.createElement("b"), { textContent: shape.id }), " " + describe(shape));
-    for (const t of shape.tags ?? []) li.append(" ", Object.assign(document.createElement("small"), { textContent: t }));
-    return li;
-  };
-  const tileRow = (tile: Tile): HTMLLIElement => {
-    const li = row(tile);
+    li.dataset.id = tile.id;
+    li.append(Object.assign(document.createElement("b"), { textContent: tile.id }), " " + describe(tile));
+    for (const t of tile.tags ?? []) li.append(" ", Object.assign(document.createElement("small"), { textContent: t }));
     const style = sketch.tileStyles?.[tile.id] ?? usual;
     const line = Object.assign(document.createElement("select"), { title: "Linientyp der Kanten" });
     for (const [value, text] of LINES) line.append(new Option(text, value, false, value === style.line));
     line.addEventListener("change", () => restyle(tile.id, (s) => ({ ...s, line: line.value as TileStyle["line"] })));
-    const look = Object.assign(document.createElement("div"), { className: "shape-look" });
+    const look = Object.assign(document.createElement("div"), { className: "tile-look" });
     look.append(
       colour(style.fill, usual.fill!, "Füllung", (fill) => restyle(tile.id, (s) => ({ ...s, fill }))),
       colour(style.stroke, usual.stroke!, "Kanten", (stroke) => restyle(tile.id, (s) => ({ ...s, stroke }))),
@@ -51,11 +46,12 @@ export function drawShapes(host: HTMLElement, sketch: Sketch, describe: (shape: 
     li.append(look);
     return li;
   };
-  const section = (title: string, rows: HTMLLIElement[]): HTMLElement[] => {
-    if (!rows.length) return [];
-    const list = Object.assign(document.createElement("ol"), { className: "construct-steps" });
-    list.append(...rows);
-    return [Object.assign(document.createElement("h3"), { textContent: title }), list];
-  };
-  host.replaceChildren(...section("Kacheln", tiles.map(tileRow)), ...section("Strecken und Bögen", edges.map(row)));
+  const tiles = tilesOf(sketch.construction);
+  if (!tiles.length) {
+    host.replaceChildren();
+    return;
+  }
+  const list = Object.assign(document.createElement("ol"), { className: "construct-steps" });
+  list.append(...tiles.map(row));
+  host.replaceChildren(Object.assign(document.createElement("h3"), { textContent: "Kacheln" }), list);
 }

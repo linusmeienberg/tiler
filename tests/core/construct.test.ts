@@ -261,9 +261,9 @@ describe("groups", () => {
 describe("procedures", () => {
   const { construction, placement } = triangle;
   it("finds inputs, steps and results of a group", () => {
-    expect(procedureOf(tag(construction, ["C"], "x"), "x")).toEqual({ group: "x", inputs: ["A", "B"], steps: ["k1", "k2", "C"], shapes: [], results: ["C"] });
+    expect(procedureOf(tag(construction, ["C"], "x"), "x")).toEqual({ group: "x", inputs: ["A", "B"], steps: ["k1", "k2", "C"], tiles: [], results: ["C"] });
     // Free points in the group are inputs as well.
-    expect(procedureOf(tag(construction, ["A", "B", "k1"], "x"), "x")).toEqual({ group: "x", inputs: ["A", "B"], steps: ["k1"], shapes: [], results: ["k1"] });
+    expect(procedureOf(tag(construction, ["A", "B", "k1"], "x"), "x")).toEqual({ group: "x", inputs: ["A", "B"], steps: ["k1"], tiles: [], results: ["k1"] });
     expect(procedureOf(tag(construction, ["A"], "x"), "x").steps).toEqual([]);
   });
   it("can be applied to its own results, and be part of another", () => {

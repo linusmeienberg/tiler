@@ -76,18 +76,16 @@ export interface Construction {
   format: "tiler-construction";
   version: 1;
   steps: Step[];
-  /** What is cut out of the construction; absent: nothing. */
-  shapes?: Shapes;
+  /** The tiles cut out of the construction; absent: none. */
+  tiles?: Tile[];
 }
 
 /** A segment: the part of the line `on` between two points on it. */
 export interface SegmentEdge {
-  id: Id;
   op: "segment";
   on: Id;
   from: Id;
   to: Id;
-  tags?: Tag[];
 }
 
 /**
@@ -95,38 +93,27 @@ export interface SegmentEdge {
  * the one passed when going from `from` to `to` in the direction from the x axis to the y axis (clockwise as seen, y pointing down).
  */
 export interface ArcEdge {
-  id: Id;
   op: "arc";
   on: Id;
   from: Id;
   to: Id;
-  tags?: Tag[];
 }
 
-/** A piece of a line or circle, of which tiles are bounded. */
+/** A piece of a line or circle that bounds a tile. It exists only as part of the tile. */
 export type Edge = SegmentEdge | ArcEdge;
 
 /**
- * A tile: the area inside a closed chain of edges. `boundary` lists them in order around the tile; each shares one end
- * (the same point, by its id) with the next, the last with the first, and no corner is passed twice. The direction of the single edges does not matter.
+ * A tile: the area inside a closed chain of edges. It is not a step of the construction (no step can use it), but cut out of its
+ * lines and circles. Its id is unique together with those of the steps.
+ *
+ * `boundary` lists the edges in order around the tile; each shares one end (the same point, by its id) with the next, the last
+ * with the first, and no corner is passed twice. The direction of the single edges does not matter.
  */
 export interface Tile {
   id: Id;
-  boundary: Id[];
+  boundary: Edge[];
   tags?: Tag[];
 }
-
-/**
- * Edges and tiles: they are not steps of the construction (no step can use them), but cut shapes out of its lines and circles.
- * Their ids are unique together with those of the steps.
- */
-export interface Shapes {
-  edges: Edge[];
-  tiles: Tile[];
-}
-
-/** The kind of an edge or tile. */
-export type ShapeKind = "segment" | "arc" | "tile";
 
 /** Where the free points lie: one location for every `point` step. */
 export type Placement = Record<Id, Vec>;
@@ -193,9 +180,9 @@ export interface Procedure {
   inputs: Id[];
   /** The steps a copy consists of, in construction order. */
   steps: Id[];
-  /** The edges and tiles a copy consists of. */
-  shapes: Id[];
-  /** Those among `steps` and `shapes` that no other of them uses: what the construction is for. */
+  /** The tiles a copy consists of. */
+  tiles: Id[];
+  /** What the construction is for: its tiles, and those among `steps` that nothing else in it uses. */
   results: Id[];
 }
 
@@ -271,11 +258,8 @@ export interface TileValue {
   pieces: { edge: EdgeValue; reversed: boolean }[];
 }
 
-/** An edge or a tile with coordinates. */
-export type ShapeValue = EdgeValue | TileValue;
-
-/** All edges and tiles with coordinates. `null`: it does not exist for this placement (a point is missing or is not on the curve, or two points are the same). */
-export type ShapeValues = Record<Id, ShapeValue | null>;
+/** All tiles with coordinates. `null`: the tile does not exist for this placement (a corner is missing or is not on the curve, or two are the same). */
+export type TileValues = Record<Id, TileValue | null>;
 
 /** What is wrong with a construction, at which step, and (where it applies) with which input. */
 export interface Problem {
@@ -287,8 +271,8 @@ export interface Problem {
     | "duplicate-id"
     | "unknown-input"
     | "wrong-kind"
-    | "bad-shape";
-  /** Index of the step in the list; −1: the document as a whole, or the edge or tile `input`. */
+    | "bad-tile";
+  /** Index of the step in the list; −1: the document as a whole, or the tile `input`. */
   step: number;
   input?: Id;
 }

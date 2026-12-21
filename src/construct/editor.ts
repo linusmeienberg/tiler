@@ -7,16 +7,16 @@
  * pointer and drawn, the new elements in the draft colour.
  */
 import {
-  appearance, apply, arcNear, bind, circlesThrough, clipLine, curveAt, defaultStyle, defaultTileStyle, detach, elementsAt, elementsIn, elementsOf, emptyConstruction, evaluate, evaluateShapes, frameAround,
-  orders, pathData, procedureOf, prune, remove, removeTag, renameTag, shapesAt, shapesIn, shapesOf, tag, tagsOf, targetAt, untag,
-  withArc, withCircle, withDependents, withIntersections, withLine, withPoint, withSegment, withTile,
-  type Edge, type Id, type PointTarget, type Procedure, type ShapeValues, type Sketch, type Step, type Tag, type Tile, type TileStyle, type Values, type Vec,
+  appearance, apply, arcNear, bind, circlesThrough, clipLine, curveAt, defaultStyle, defaultTileStyle, detach, elementsAt, elementsIn, edgeNear, elementsOf, emptyConstruction, evaluate, evaluateEdge, evaluateTiles, frameAround,
+  orders, pathData, procedureOf, prune, remove, removeTag, renameTag, segmentBetween, tag, tagsOf, targetAt, tilesAt, tilesIn, tilesOf, untag,
+  withCircle, withDependents, withIntersections, withLine, withPoint, withTile,
+  type Edge, type Id, type PointTarget, type Procedure, type Sketch, type Step, type Tag, type Tile, type TileStyle, type TileValues, type Values, type Vec,
 } from "../core/construct";
 import { toScreen, toWorld, zoomAt, type View } from "../geometry/view";
 import { History } from "../shared/history";
 import { createGroups, HELPERS, hiddenIn } from "./groups";
 import { drawGraph, nodesIn, orderColor, updateGraph } from "./graphview";
-import { drawShapes } from "./shapes";
+import { drawTiles } from "./tiles";
 import { autosaveSketch, forgetName, openSketch, restoreSketch, saveSketch } from "./files";
 
 /** "select" is the default: pick elements, drag free points, draw a selection rectangle. "group" only picks, and adds to what is picked. */
@@ -46,11 +46,11 @@ interface Draft {
   pressed: Vec | null;
 }
 
-/** A tile begun: the corners passed so far, and the edges between them (all in `base`). */
+/** A tile begun: the corners passed so far (points of `base`), and the edges between them. */
 interface Chain {
   base: Sketch;
   corners: Id[];
-  edges: Id[];
+  edges: Edge[];
   /** A circle through the last corner: the next edge is an arc on it, the one that passes `at`, where it was clicked. */
   via?: { on: Id; at: Vec };
 }
@@ -66,6 +66,8 @@ interface Shown {
   changing?: Id[];
   /** Several elements lie under the pointer: which of them a click takes. */
   turn?: string;
+  /** The edges of a tile begun. */
+  edges?: Edge[];
   /** The binding tool on a target that is not possible. */
   refused?: boolean;
 }
@@ -105,17 +107,17 @@ export class ConstructEditor {
   private framed: Id[] = [];
   private listed: Sketch["construction"] | null = null;
   private graphed: Sketch["construction"] | null = null;
-  private shapesListed: Sketch | null = null;
+  private tilesListed: Sketch | null = null;
   /** The selection last scrolled to in the lists. */
   private scrolledTo: Id[] = [];
 
-  /** `after`: the element in the stage it is placed behind; `list`, `graph`, `groups` and `shapes`: where the steps are listed and drawn as a graph, where their groups are, and the edges and tiles; `changed`: something has to be redrawn. */
+  /** `after`: the element in the stage it is placed behind; `list`, `graph`, `groups` and `tiles`: where the steps are listed and drawn as a graph, where their groups are, and the tiles; `changed`: something has to be redrawn. */
   constructor(
     after: HTMLElement,
     private readonly list: HTMLElement,
     private readonly graph: SVGSVGElement,
     groups: HTMLElement,
-    private readonly shapes: HTMLElement,
+    private readonly tiles: HTMLElement,
     private readonly changed: () => void,
   ) {
     this.svg.classList.add("construction");
@@ -212,7 +214,7 @@ export class ConstructEditor {
     return tagsOf(now)
       .filter((t) => t !== HELPERS)
       .map((t) => procedureOf(now.construction, t))
-      .filter((p) => p.steps.length || p.shapes.length);
+      .filter((p) => p.steps.length);
   }
 
   /** The one the tool applies. */
@@ -284,9 +286,9 @@ export class ConstructEditor {
     return values;
   }
 
-  /** The edges and tiles that can be aimed at, as in `reachable`. */
-  private reachableShapes(sketch: Sketch): ShapeValues {
-    const values = evaluateShapes(sketch.construction, evaluate(sketch.construction, sketch.placement));
+  /** The tiles that can be aimed at, as in `reachable`. */
+  private reachableTiles(sketch: Sketch): TileValues {
+    const values = evaluateTiles(sketch.construction, evaluate(sketch.construction, sketch.placement));
     for (const id of hiddenIn(sketch)) if (id in values && !this.selected.includes(id)) values[id] = null;
     return values;
   }
@@ -294,22 +296,22 @@ export class ConstructEditor {
   /** Change the look of a tile, and of the other selected ones if it is selected. */
   private restyleTile(tile: Id, change: (style: TileStyle) => TileStyle): void {
     const now = this.history.current;
-    const tiles = shapesOf(now.construction).tiles.map((t) => t.id);
+    const tiles = tilesOf(now.construction).map((t) => t.id);
     const ids = this.selected.includes(tile) ? this.selected.filter((id) => tiles.includes(id)) : [tile];
     const styles = Object.fromEntries(ids.map((id) => [id, change(now.tileStyles?.[id] ?? defaultTileStyle())]));
     this.history.apply({ ...now, tileStyles: { ...now.tileStyles, ...styles } });
   }
 
-  /** The segment between two points. A line it needs that was not there is a helper: only the segment was asked for. */
-  private segment(sketch: Sketch, from: Id, to: Id): { sketch: Sketch; id: Id | null } {
-    const made = withSegment(sketch, from, to);
+  /** The segment between two points. A line it needs that was not there is a helper: only the tile was asked for. */
+  private segment(sketch: Sketch, from: Id, to: Id): ReturnType<typeof segmentBetween> {
+    const made = segmentBetween(sketch, from, to);
     const { construction } = made.sketch;
     const lines = construction.steps.slice(sketch.construction.steps.length).map((s) => s.id);
     return lines.length ? { ...made, sketch: { ...made.sketch, construction: tag(construction, lines, HELPERS) } } : made;
   }
 
   /**
-   * The tile tool at s (or at the point `corner`): a point goes on by a segment, an edge that is there by itself.
+   * The tile tool at s (or at the point `corner`): a point goes on by a segment, an edge of another tile by the same edge.
    * A circle through the last corner goes on by an arc on it, to the point that follows.
    * `sketch` null: not possible; `closed`: the tile is complete, and in `sketch`.
    */
@@ -318,7 +320,7 @@ export class ConstructEditor {
     const view = this.view!;
     const target: PointTarget = corner ? { kind: "existing", id: corner, at: s } : this.target(base, s);
     // A circle chosen already waits for a point; until then, another click on a circle chooses again.
-    const over = corner || via || target.kind !== "free" ? null : shapesAt(this.reachableShapes(base), toWorld(view, s), HIT_PX / view.scale).edges[0];
+    const over = corner || via || target.kind !== "free" ? null : edgeNear(base.construction, this.reachableTiles(base), toWorld(view, s), HIT_PX / view.scale);
     const refused = { target: over ? null : target, sketch: null, next: this.chain, closed: false };
     if (!corner && !over && target.kind === "free" && corners.length) {
       const at = toWorld(view, s);
@@ -330,27 +332,25 @@ export class ConstructEditor {
     }
     let next: Chain;
     if (over) {
-      const e = shapesOf(base.construction).edges.find((x) => x.id === over)!;
+      const e = over;
       let [way, passed] = [corners, edges];
-      if (!way.length) next = { base, corners: [e.from, e.to], edges: [e.id] };
+      if (!way.length) next = { base, corners: [e.from, e.to], edges: [e] };
       else {
         // An edge at the beginning of the chain instead of its end: go around the other way.
         const meets = (id: Id): boolean => e.from === id || e.to === id;
         if (!meets(way[way.length - 1]) && meets(way[0])) [way, passed] = [[...way].reverse(), [...passed].reverse()];
         const last = way[way.length - 1];
-        if (!meets(last) || passed.includes(e.id)) return refused;
-        next = { base, corners: [...way, e.from === last ? e.to : e.from], edges: [...passed, e.id] };
+        if (!meets(last)) return refused;
+        next = { base, corners: [...way, e.from === last ? e.to : e.from], edges: [...passed, e] };
       }
     } else {
       const p = withPoint(base, target);
       if (!corners.length) next = { base: p.sketch, corners: [p.id!], edges: [] };
       else {
         const last = corners[corners.length - 1];
-        const arc = via && arcNear(p.sketch, last, p.id!, via.at, via.on);
-        if (via && !arc) return refused;
-        const made = arc ? withArc(p.sketch, arc.on, arc.from, arc.to) : this.segment(p.sketch, last, p.id!);
-        if (!made.id || edges.includes(made.id)) return refused;
-        next = { base: made.sketch, corners: [...corners, p.id!], edges: [...edges, made.id] };
+        const made: { sketch: Sketch; edge: Edge | null } = via ? { sketch: p.sketch, edge: arcNear(p.sketch, via.on, last, p.id!, via.at) } : this.segment(p.sketch, last, p.id!);
+        if (!made.edge) return refused;
+        next = { base: made.sketch, corners: [...corners, p.id!], edges: [...edges, made.edge] };
       }
     }
     const end = next.corners[next.corners.length - 1];
@@ -469,7 +469,7 @@ export class ConstructEditor {
   fit(): void {
     const { width, height } = this.size;
     const { construction } = this.history.current;
-    const f = frameAround(this.reachable(this.history.current), 0.1, this.reachableShapes(this.history.current));
+    const f = frameAround(this.reachable(this.history.current), 0.1, this.reachableTiles(this.history.current));
     if (!f || f.w === 0 || f.h === 0 || construction.steps.length < 2) {
       const only = f ? { x: f.x + f.w / 2, y: f.y + f.h / 2 } : { x: 0, y: 0 };
       this.view = { scale: 1, ox: width / 2 - only.x, oy: height / 2 - only.y };
@@ -529,10 +529,8 @@ export class ConstructEditor {
     const [at, radius] = [toWorld(this.view!, s), HIT_PX / this.view!.scale];
     const values = this.reachable(now);
     const elements = elementsAt(now.construction, values, at, radius);
-    const shapes = shapesAt(this.reachableShapes(now), at, radius);
-    // An edge lies on its line: it comes first. Tiles are below everything.
-    const point = (id: Id): boolean => values[id]?.kind === "point";
-    const ids = [...elements.filter(point), ...shapes.edges, ...elements.filter((id) => !point(id)), ...shapes.tiles];
+    // Tiles are below everything.
+    const ids = [...elements, ...tilesAt(this.reachableTiles(now), at)];
     if (!ids.length) return null;
     // For a group, a click always takes the topmost element in or out.
     if (this.adding) return { id: ids[0], hits: "", before: this.selected, position: 1, of: 1 };
@@ -563,7 +561,7 @@ export class ConstructEditor {
   private inRect(a: Vec, b: Vec): Id[] {
     const [p, q] = [toWorld(this.view!, a), toWorld(this.view!, b)];
     const frame = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) };
-    return [...elementsIn(this.reachable(this.history.current), frame), ...shapesIn(this.reachableShapes(this.history.current), frame)];
+    return [...elementsIn(this.reachable(this.history.current), frame), ...tilesIn(this.reachableTiles(this.history.current), frame)];
   }
 
   /** What the free point `id` would be bound to at s: anything that does not depend on it. */
@@ -735,7 +733,7 @@ export class ConstructEditor {
     for (const [host, selector] of [
       [this.graph, ".node"],
       [this.list, "li"],
-      [this.shapes, "li"],
+      [this.tiles, "li"],
     ] as const) {
       host.addEventListener("pointerover", (e) => {
         this.pointedAt = idAt(e, selector);
@@ -767,7 +765,7 @@ export class ConstructEditor {
       }
     });
 
-    this.shapes.addEventListener("click", (e) => {
+    this.tiles.addEventListener("click", (e) => {
       const id = (e.target as Element).closest("input, select, button") ? null : idAt(e, "li");
       if (id) select(e.shiftKey || e.metaKey || e.ctrlKey || this.adding ? this.toggled(id, this.selected) : [id]);
     });
@@ -825,7 +823,7 @@ export class ConstructEditor {
     const first = this.curve ? [this.curve] : [];
     if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null, marked: this.drag.ids };
     if (this.drag?.type === "rect" && this.drag.moved && this.pointer) return { sketch: now, target: null, marked: this.inRect(this.drag.start, this.pointer) };
-    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? this.chain?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : this.chain ? [...this.chain.edges, ...(this.chain.via ? [this.chain.via.on] : [])] : first };
+    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? this.chain?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : this.chain?.via ? [this.chain.via.on] : first, edges: this.chain?.edges ?? [] };
     if (this.currentTool === "intersect") {
       const curve = this.curveUnder(this.pointer);
       if (!curve || !this.curve) return { sketch: now, target: null, marked: curve ? [curve] : first };
@@ -850,7 +848,7 @@ export class ConstructEditor {
     }
     if (this.currentTool === "tile") {
       const { target, sketch, next } = this.chainAt(this.pointer);
-      return { sketch: sketch ?? this.chain?.base ?? now, target, marked: [...(next?.edges ?? []), ...(next?.via ? [next.via.on] : [])], refused: !sketch };
+      return { sketch: sketch ?? this.chain?.base ?? now, target, marked: next?.via ? [next.via.on] : [], edges: next?.edges ?? [], refused: !sketch };
     }
     if (this.draft) return { ...(this.finished(this.draft, this.pointer) ?? { sketch: this.draft.base, target: null }), marked: [] };
     const target = this.target(now, this.pointer);
@@ -877,7 +875,7 @@ export class ConstructEditor {
     // What the action pointed at would take or free.
     const after = this.offered ? this.acted(this.offered) : null;
     const left = new Map(after?.construction.steps.map((s): [Id, string] => [s.id, s.op]));
-    if (after) for (const s of elementsOf(after.construction)) if (!left.has(s.id)) left.set(s.id, "shape");
+    if (after) for (const s of elementsOf(after.construction)) if (!left.has(s.id)) left.set(s.id, "tile");
     const looks = appearance(sketch);
     const hidden = hiddenIn(sketch);
     const halo = (id: Id): string => (after && !left.has(id) ? "doomed" : this.selected.includes(id) ? "selected" : "");
@@ -923,14 +921,13 @@ export class ConstructEditor {
     });
     const areas: string[] = [];
     const cuts: string[] = [];
-    const shapes = evaluateShapes(sketch.construction, values);
-    const { edges, tiles } = shapesOf(sketch.construction);
+    const tiles = evaluateTiles(sketch.construction, values);
     // The document's paths, on the screen: lines and dashes keep their width.
     const at = `transform="matrix(${view.scale} 0 0 ${view.scale} ${view.ox} ${view.oy})"`;
     const seen = (id: Id): boolean => !looks[id].hidden || !!halo(id) || marked.has(id);
     const state = (id: Id): string => (present.has(id) ? "" : " draft") + (marked.has(id) ? " marked" : "") + (looks[id].hidden ? " hidden" : "");
-    for (const { id } of tiles) {
-      const v = shapes[id];
+    for (const { id } of tilesOf(sketch.construction)) {
+      const v = tiles[id];
       if (!v || !seen(id)) continue;
       const d = pathData(v);
       const s = sketch.tileStyles?.[id] ?? defaultTileStyle();
@@ -938,16 +935,9 @@ export class ConstructEditor {
       areas.push(`<path class="tile${state(id)}" ${at} d="${d}" style="fill:${s.fill ?? "none"};stroke:${s.stroke ?? "none"};stroke-dasharray:${dash}"/>`);
       if (halo(id)) areas.push(`<path class="halo ${halo(id)}" ${at} d="${d}"/>`);
     }
-    // The edges of a tile are drawn with it.
-    const within = new Set(tiles.filter((t) => shapes[t.id] && seen(t.id)).flatMap((t) => t.boundary));
-    for (const { id } of edges) {
-      const v = shapes[id];
-      if (!v || !seen(id)) continue;
-      const d = pathData(v);
-      if (halo(id)) halos.push(`<path class="halo ${halo(id)}" ${at} d="${d}"/>`);
-      if (within.has(id) && !halo(id) && !marked.has(id)) continue;
-      const css = [...(looks[id].color && present.has(id) ? [`stroke:${looks[id].color}`] : []), ...(looks[id].dashed ? ["stroke-dasharray:8 5"] : [])];
-      cuts.push(`<path class="edge${state(id)}" ${at} d="${d}" style="${css.join(";")}"/>`);
+    for (const e of shown.edges ?? []) {
+      const v = evaluateEdge(e, values);
+      if (v) cuts.push(`<path class="edge" ${at} d="${pathData(v)}"/>`);
     }
     if (target && target.kind !== "free") {
       const p = toScreen(view, target.at);
@@ -964,12 +954,12 @@ export class ConstructEditor {
       this.renderList(construction.steps);
     }
     const now = this.history.current;
-    if (this.shapesListed?.construction !== construction || this.shapesListed.tileStyles !== now.tileStyles) {
-      this.shapesListed = now;
-      drawShapes(this.shapes, now, describe, (id, change) => this.restyleTile(id, change));
+    if (this.tilesListed?.construction !== construction || this.tilesListed.tileStyles !== now.tileStyles) {
+      this.tilesListed = now;
+      drawTiles(this.tiles, now, describe, (id, change) => this.restyleTile(id, change));
     }
-    const exist = { ...missing, ...(sketch.construction === construction ? shapes : evaluateShapes(construction, missing)) };
-    for (const row of [...this.list.children, ...this.shapes.querySelectorAll("li")] as HTMLElement[]) {
+    const exist = { ...missing, ...(sketch.construction === construction ? tiles : evaluateTiles(construction, missing)) };
+    for (const row of [...this.list.children, ...this.tiles.querySelectorAll("li")] as HTMLElement[]) {
       const id = row.dataset.id!;
       row.classList.toggle("marked", marked.has(id));
       row.classList.toggle("selected", halo(id) === "selected");
@@ -983,7 +973,7 @@ export class ConstructEditor {
       this.scrolledTo = this.selected;
       // A single element: its row comes into view, a tile's with its look.
       if (this.selected.length === 1) {
-        for (const host of [this.list, this.shapes]) host.querySelector(`li[data-id="${this.selected[0]}"]`)?.scrollIntoView({ block: "nearest" });
+        for (const host of [this.list, this.tiles]) host.querySelector(`li[data-id="${this.selected[0]}"]`)?.scrollIntoView({ block: "nearest" });
       }
     }
     if (this.showGraph) {
@@ -1025,7 +1015,7 @@ export class ConstructEditor {
     const { via, corners } = this.chain;
     if (via) return `${way} · Bogen auf ${via.on} ab ${corners[corners.length - 1]}: ${refused ? "der nächste Punkt muss auf diesem Kreis liegen" : "jetzt die nächste Ecke auf dem Kreis; ein Klick auf die andere Seite nimmt den anderen Bogen"} · Esc bricht ab`;
     if (refused) return `${way} · hier geht es nicht weiter: die Kante muss am Ende anschliessen, und keine Ecke kommt zweimal vor`;
-    return `${way} · weiter mit einer Ecke (Strecke), einem Kreis durch die letzte Ecke (Bogen) oder einer vorhandenen Kante; zurück am Anfang ist sie fertig (Eingabetaste) · Esc bricht ab`;
+    return `${way} · weiter mit einer Ecke (Strecke), einem Kreis durch die letzte Ecke (Bogen) oder der Kante einer anderen Kachel; zurück am Anfang ist sie fertig (Eingabetaste) · Esc bricht ab`;
   }
 
   private applyingText(target: PointTarget | null, refused = false): string {
@@ -1056,7 +1046,8 @@ export class ConstructEditor {
       const step = this.drag || marked.length !== 1 ? null : everything(this.history.current).find((s) => s.id === marked[0]);
       const here = step ? `${step.id}: ${describe(step)}${"op" in step && step.op === "point" ? ", ziehen verschiebt ihn" : ""}${turn ? ` (${turn})` : ""} · ` : "";
       const n = this.selected.length;
-      if (n) return `${here}${n === 1 ? this.selected[0] : `${n} Elemente`} ausgewählt: Entf löscht ${n === 1 ? "es" : "sie"} mit allem, was davon abhängt · ⇧Entf löst nur ${n === 1 ? "dieses Element" : "diese Elemente"} heraus · H blendet ${n === 1 ? "es" : "sie"} ${this.showsAgain ? "wieder ein" : "aus"}`;
+      const loose = n > 0 && detach(this.history.current, this.selected).done;
+      if (n) return `${here}${n === 1 ? this.selected[0] : `${n} Elemente`} ausgewählt: Entf löscht ${n === 1 ? "es" : "sie"} mit allem, was davon abhängt${loose ? ` · ⇧Entf löst nur ${n === 1 ? "dieses Element" : "diese Elemente"} heraus` : ""} · H blendet ${n === 1 ? "es" : "sie"} ${this.showsAgain ? "wieder ein" : "aus"}`;
       return `${here}Klick oder Rechteck wählt aus, Shift ergänzt · freie Punkte ziehen · Scrollen oder Leertaste+Ziehen verschiebt die Ansicht · F passt ein`;
     }
     const aim =
@@ -1073,14 +1064,18 @@ export class ConstructEditor {
   }
 }
 
-function everything({ construction }: Sketch): (Step | Edge | Tile)[] {
-  const { edges, tiles } = shapesOf(construction);
-  return [...construction.steps, ...edges, ...tiles];
+function everything({ construction }: Sketch): (Step | Tile)[] {
+  return [...construction.steps, ...tilesOf(construction)];
 }
 
-/** A step, edge or tile in words, without its name. */
-function describe(step: Step | Edge | Tile): string {
-  if (!("op" in step)) return `Kachel aus ${step.boundary.join(", ")}`;
+/** A step or tile in words, without its name. */
+function describe(step: Step | Tile): string {
+  if (!("op" in step)) {
+    const arcs = step.boundary.filter((e) => e.op === "arc").length;
+    const segments = step.boundary.length - arcs;
+    const count = (n: number, one: string, many: string): string[] => (n ? [`${n} ${n === 1 ? one : many}`] : []);
+    return `Kachel aus ${[...count(segments, "Strecke", "Strecken"), ...count(arcs, "Bogen", "Bögen")].join(" und ")}`;
+  }
   switch (step.op) {
     case "point":
       return "freier Punkt";
@@ -1088,10 +1083,6 @@ function describe(step: Step | Edge | Tile): string {
       return `Gerade durch ${step.through[0]} und ${step.through[1]}`;
     case "circle":
       return `Kreis um ${step.center} durch ${step.through}`;
-    case "segment":
-      return `Strecke von ${step.from} nach ${step.to} auf ${step.on}`;
-    case "arc":
-      return `Bogen von ${step.from} nach ${step.to} auf ${step.on}`;
     case "intersect":
       return `Schnitt von ${step.of[0]} und ${step.of[1]}`;
   }

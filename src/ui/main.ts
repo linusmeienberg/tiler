@@ -87,7 +87,7 @@ const canvas = $<HTMLCanvasElement>("#canvas");
 /** The plane of the generation (SVG, under the canvas; the canvas adds D's outline and takes the pointer). */
 const plane = new Plane($("#stage"), canvas);
 /** The construction view: its own drawing, input and history. */
-const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, $("#construct-groups"), $("#construct-shapes"), () => requestRender());
+const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, $("#construct-groups"), $("#construct-tiles"), () => requestRender());
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
 
@@ -1566,7 +1566,7 @@ constructTools = createToolList(
     { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
     { id: "group", label: "Gruppieren", icon: ICONS.group, key: "G", section: "Gruppen und Kacheln", hint: "Elemente zu einer benannten Gruppe zusammenfassen: gemeinsam anzeigen, ausblenden, färben und mit »Anwenden« wiederverwenden", options: (panel) => (refreshGroupForm = createGroupForm(panel, (name) => construct.makeGroup(name))), refreshOptions: () => refreshGroupForm(construct.selectedCount, construct.nextGroup) },
     { id: "apply", label: "Anwenden", icon: ICONS.apply, key: "A", hint: "eine eigene Gruppe als Konstruktion wiederverwenden: eine Kopie, die von anderen Punkten ausgeht; diese nacheinander anklicken", options: (panel) => panel.classList.add("procedures"), refreshOptions: refreshProcedures },
-    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder vorhandene Kanten anklicken, bis sie geschlossen ist; für einen Bogen vor der nächsten Ecke den Kreis anklicken" },
+    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder Kanten anderer Kacheln anklicken, bis sie geschlossen ist; für einen Bogen vor der nächsten Ecke den Kreis anklicken" },
   ],
   () => construct.tool,
   (id) => (construct.tool = (id ?? "select") as ConstructTool),

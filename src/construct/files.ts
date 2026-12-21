@@ -6,7 +6,7 @@
  * from the drawing itself: a point moved in a graphics program is moved in the
  * construction.
  */
-import { evaluate, evaluateShapes, frameAround, parseConstruction, placementFrom, styleFrom, styleSheet, tileStylesFrom, tileStyleSheet, toSvg, type Sketch, type Vec } from "../core/construct";
+import { evaluate, evaluateTiles, frameAround, parseConstruction, placementFrom, styleFrom, styleSheet, tileStylesFrom, tileStyleSheet, toSvg, type Sketch, type Vec } from "../core/construct";
 import { saveFile } from "../shared/savefile";
 import { hiddenIn } from "./groups";
 
@@ -25,8 +25,8 @@ export async function saveSketch(sketch: Sketch): Promise<void> {
   const values = evaluate(sketch.construction, sketch.placement);
   const hidden = hiddenIn(sketch);
   const visible = Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
-  const shapes = Object.fromEntries(Object.entries(evaluateShapes(sketch.construction, values)).filter(([id]) => !hidden.has(id)));
-  const frame = frameAround(visible, 0.1, shapes) ?? frameAround(values, 0.1) ?? { x: -100, y: -100, w: 200, h: 200 };
+  const tiles = Object.fromEntries(Object.entries(evaluateTiles(sketch.construction, values)).filter(([id]) => !hidden.has(id)));
+  const frame = frameAround(visible, 0.1, tiles) ?? frameAround(values, 0.1) ?? { x: -100, y: -100, w: 200, h: 200 };
   const svg = toSvg(sketch.construction, values, { frame, title: currentName, ...(sketch.style ? { style: sketch.style } : {}), ...(sketch.tileStyles ? { tileStyles: sketch.tileStyles } : {}) });
   const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), currentName + EXTENSION, {
     description: "tiler-Konstruktion (SVG)",

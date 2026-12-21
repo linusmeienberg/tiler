@@ -1,8 +1,8 @@
 // Taking elements out of a construction and connecting free points to it (internal; the public functions are in index.ts).
-import type { Construction, Edge, Edited, Id, PointTarget, Sketch, Step } from "./types";
+import type { Construction, Edited, Id, PointTarget, Sketch, Step } from "./types";
 import { evaluate } from "./evaluate";
 import { inputsOf, kindOf, remove, validate, withDependents } from "./graph";
-import { intactShapes, shapesOf, withShapes } from "./shapes";
+import { intactTiles, sameTile, tilesOf, withTiles } from "./tiles";
 
 /** The sketch with this construction, and with the locations of its free points and the looks of its tiles only. */
 function sketchOf(sketch: Sketch, construction: Construction): Sketch {
@@ -10,7 +10,7 @@ function sketchOf(sketch: Sketch, construction: Construction): Sketch {
   for (const s of construction.steps) if (s.op === "point" && Object.hasOwn(sketch.placement, s.id)) placement[s.id] = sketch.placement[s.id];
   const out: Sketch = { ...sketch, construction, placement };
   if (sketch.tileStyles) {
-    const tiles = new Set(shapesOf(construction).tiles.map((t) => t.id));
+    const tiles = new Set(tilesOf(construction).map((t) => t.id));
     out.tileStyles = Object.fromEntries(Object.entries(sketch.tileStyles).filter(([id]) => tiles.has(id)));
   }
   return out;
@@ -37,7 +37,7 @@ export function detach(sketch: Sketch, ids: Id[]): Edited {
     located[f] = { x: v.x, y: v.y };
   }
   const steps = construction.steps.filter((s) => !taken.includes(s.id) || freed.includes(s.id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point", ...tagged(s) } : s));
-  return { sketch: sketchOf({ ...sketch, placement: located }, intactShapes({ ...construction, steps })), done: true };
+  return { sketch: sketchOf({ ...sketch, placement: located }, intactTiles({ ...construction, steps })), done: true };
 }
 
 /** The steps in an order where inputs come first, otherwise as they were. */
@@ -95,18 +95,10 @@ function substitute(construction: Construction, id: Id, by: Id): Construction | 
       out.push(step);
     }
   }
-  // The same for edges and tiles.
-  const edges: Edge[] = [];
-  for (const old of shapesOf(construction).edges) {
-    const e: Edge = { ...old, on: now(old.on), from: now(old.from), to: now(old.to) };
-    const same = edges.find((o) => o.op === e.op && ((o.on === e.on && o.from === e.from && o.to === e.to) || (e.op === "segment" && [o.from, o.to].includes(e.from) && [o.from, o.to].includes(e.to))));
-    if (same) instead.set(e.id, { id: same.id, reversed: false });
-    else edges.push(e);
-  }
-  const tiles = shapesOf(construction).tiles.map((t) => ({ ...t, boundary: t.boundary.map(now) }));
-  const all = (t: { boundary: Id[] }): string => [...t.boundary].sort().join(" ");
-  const once = tiles.filter((t, i) => tiles.findIndex((o) => all(o) === all(t)) === i);
-  const made = withShapes({ ...construction, steps: out }, { edges, tiles: once });
+  // The same for tiles.
+  const tiles = tilesOf(construction).map((t) => ({ ...t, boundary: t.boundary.map((e) => ({ ...e, on: now(e.on), from: now(e.from), to: now(e.to) })) }));
+  const once = tiles.filter((t, i) => tiles.findIndex((o) => sameTile(o.boundary, t.boundary)) === i);
+  const made = withTiles({ ...construction, steps: out }, once);
   return validate(made).length ? null : made;
 }
 

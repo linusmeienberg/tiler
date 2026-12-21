@@ -1,6 +1,6 @@
 // The construction as a graph: checks, dependencies, names (internal; the public functions are in index.ts).
-import type { Construction, Edge, Id, Kind, ParseResult, Placement, Problem, ShapeKind, Shapes, Step, Tile, Vec } from "./types";
-import { intactShapes, shapeProblems, shapesOf, withShapes } from "./shapes";
+import type { Construction, Edge, Id, Kind, ParseResult, Placement, Problem, Step, Tile, Vec } from "./types";
+import { intactTiles, partsOf, tileProblems, tilesOf, withTiles } from "./tiles";
 import { isTag } from "./style";
 
 export const ID = /^[A-Za-z_][A-Za-z0-9_-]*$/;
@@ -46,14 +46,14 @@ export function validate(construction: Construction): Problem[] {
     }
     kinds.set(step.id, kindOf(step));
   });
-  return [...problems, ...shapeProblems(construction)];
+  return [...problems, ...tileProblems(construction)];
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const isPair = (x: unknown): x is [string, string] => Array.isArray(x) && x.length === 2 && x.every((v) => typeof v === "string");
 
-/** A step, edge or tile with exactly the fields of its type, or null. */
-function readTagged<T extends Step | Edge | Tile>(s: unknown, read: (s: unknown) => T | null): T | null {
+/** A step or tile with exactly the fields of its type, or null. */
+function readTagged<T extends Step | Tile>(s: unknown, read: (s: unknown) => T | null): T | null {
   const step = read(s);
   const tags = (s as { tags?: unknown } | null)?.tags;
   if (!step || tags === undefined) return step;
@@ -63,22 +63,22 @@ function readTagged<T extends Step | Edge | Tile>(s: unknown, read: (s: unknown)
 
 function readEdge(e: unknown): Edge | null {
   if (!isObject(e) || (e.op !== "segment" && e.op !== "arc")) return null;
-  const { id, on, from, to } = e;
-  return typeof id === "string" && typeof on === "string" && typeof from === "string" && typeof to === "string" ? { id, op: e.op, on, from, to } : null;
+  const { on, from, to } = e;
+  return typeof on === "string" && typeof from === "string" && typeof to === "string" ? { op: e.op, on, from, to } : null;
 }
 
 function readTile(t: unknown): Tile | null {
-  if (!isObject(t) || typeof t.id !== "string" || !Array.isArray(t.boundary) || !t.boundary.every((i) => typeof i === "string")) return null;
-  return { id: t.id, boundary: [...t.boundary] };
+  if (!isObject(t) || typeof t.id !== "string" || !Array.isArray(t.boundary)) return null;
+  const boundary = t.boundary.flatMap((e) => readEdge(e) ?? []);
+  return boundary.length === t.boundary.length ? { id: t.id, boundary } : null;
 }
 
-/** The section of edges and tiles (it may be missing), or null if anything in it is malformed. */
-function readShapes(data: unknown): Shapes | null {
-  if (data === undefined) return { edges: [], tiles: [] };
-  if (!isObject(data) || !Array.isArray(data.edges) || !Array.isArray(data.tiles)) return null;
-  const edges = data.edges.flatMap((e) => readTagged(e, readEdge) ?? []);
-  const tiles = data.tiles.flatMap((t) => readTagged(t, readTile) ?? []);
-  return edges.length === data.edges.length && tiles.length === data.tiles.length ? { edges, tiles } : null;
+/** The section of tiles (it may be missing), or null if anything in it is malformed. */
+function readTiles(data: unknown): Tile[] | null {
+  if (data === undefined) return [];
+  if (!Array.isArray(data)) return null;
+  const tiles = data.flatMap((t) => readTagged(t, readTile) ?? []);
+  return tiles.length === data.length ? tiles : null;
 }
 
 function readStep(s: unknown): Step | null {
@@ -103,9 +103,9 @@ export function parse(data: unknown): ParseResult {
     else bad.push({ code: "bad-step", step: i });
   });
   if (bad.length) return { ok: false, problems: bad };
-  const shapes = readShapes(data.shapes);
-  if (!shapes) return { ok: false, problems: [{ code: "bad-shape", step: -1 }] };
-  const construction = withShapes({ format: "tiler-construction", version: 1, steps }, shapes);
+  const tiles = readTiles(data.tiles);
+  if (!tiles) return { ok: false, problems: [{ code: "bad-tile", step: -1 }] };
+  const construction = withTiles({ format: "tiler-construction", version: 1, steps }, tiles);
   const problems = validate(construction);
   return problems.length ? { ok: false, problems } : { ok: true, construction };
 }
@@ -119,24 +119,18 @@ export function withDependents(construction: Construction, ids: Id[]): Id[] {
       out.push(step.id);
     }
   }
-  const { edges, tiles } = shapesOf(construction);
-  for (const [id, inputs] of [...edges.map((e) => [e.id, [e.on, e.from, e.to]] as const), ...tiles.map((t) => [t.id, t.boundary] as const)]) {
-    if (!hit.has(id) && !inputs.some((i) => hit.has(i))) continue;
-    hit.add(id);
-    out.push(id);
-  }
+  for (const t of tilesOf(construction)) if (hit.has(t.id) || t.boundary.some((e) => partsOf(e).some((i) => hit.has(i)))) out.push(t.id);
   return out;
 }
 
 export function remove(construction: Construction, ids: Id[]): Construction {
   const gone = new Set(withDependents(construction, ids));
-  return intactShapes({ ...construction, steps: construction.steps.filter((s) => !gone.has(s.id)) }, gone);
+  return intactTiles({ ...construction, steps: construction.steps.filter((s) => !gone.has(s.id)) }, gone);
 }
 
-export function nextId(construction: Construction, kind: Kind | ShapeKind): Id {
-  const { edges, tiles } = shapesOf(construction);
-  const used = new Set([...construction.steps, ...edges, ...tiles].map((s) => s.id));
-  const letters = { point: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", line: "ghijklmnopqrstuvwxyz", circle: "k", segment: "s", arc: "b", tile: "T" }[kind];
+export function nextId(construction: Construction, kind: Kind | "tile"): Id {
+  const used = new Set([...construction.steps, ...tilesOf(construction)].map((s) => s.id));
+  const letters = { point: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", line: "ghijklmnopqrstuvwxyz", circle: "k", tile: "T" }[kind];
   for (let n = letters.length === 1 ? 1 : 0; ; n++) {
     for (const letter of letters) {
       const id = n === 0 ? letter : letter + n;
