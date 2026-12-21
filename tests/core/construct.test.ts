@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  appearance, bind, clipLine, curveAt, defaultStyle, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, prune, remove, removeTag, renameTag, styleFrom, styleSheet, tag, tagsOf, targetAt, toSvg, untag, validate,
+  appearance, apply, bind, clipLine, curveAt, defaultStyle, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, procedureOf, prune, remove, removeTag, renameTag, styleFrom, styleSheet, tag, tagsOf, targetAt, toSvg, untag, validate,
   withCircle, withDependents, withIntersections, withLine, withPoint,
   type Construction, type Edited, type Id, type Placement, type PointTarget, type Sketch, type Step, type Style, type Values,
 } from "../../src/core/construct";
@@ -32,7 +32,7 @@ describe("conformance fixtures", () => {
 interface EditFixture {
   title: string;
   sketch: Sketch;
-  edit: { op: "prune" | "detach"; ids: Id[] } | { op: "bind"; id: Id; target: PointTarget };
+  edit: { op: "prune" | "detach"; ids: Id[] } | { op: "bind"; id: Id; target: PointTarget } | { op: "apply"; group: string; points: Id[] };
   expected: { done: false } | { done: true; sketch: Sketch };
 }
 const edits = Object.values(import.meta.glob<EditFixture>("../fixtures/construct-edits/*.json", { eager: true, import: "default" }));
@@ -40,13 +40,14 @@ const edits = Object.values(import.meta.glob<EditFixture>("../fixtures/construct
 describe("edit fixtures", () => {
   it.each(edits.map((f) => [f.title, f] as const))("%s", (_, { sketch, edit, expected }) => {
     const before = JSON.stringify(sketch);
-    const result: Edited = edit.op === "bind" ? bind(sketch, edit.id, edit.target) : edit.op === "prune" ? prune(sketch, edit.ids) : detach(sketch, edit.ids);
+    const applied = edit.op === "apply" ? apply(sketch, procedureOf(sketch.construction, edit.group), edit.points) : null;
+    const result: Edited = applied ? { sketch: applied.sketch, done: applied.ids !== null } : edit.op === "apply" ? { sketch, done: false } : edit.op === "bind" ? bind(sketch, edit.id, edit.target) : edit.op === "prune" ? prune(sketch, edit.ids) : detach(sketch, edit.ids);
     expect(result.done).toBe(expected.done);
     expectClose(result.sketch, expected.done ? expected.sketch : sketch);
     expect(validate(result.sketch.construction)).toEqual([]);
     expect(JSON.stringify(sketch)).toBe(before);
     // Taking elements out moves nothing that stays.
-    if (edit.op !== "bind") {
+    if (edit.op === "prune" || edit.op === "detach") {
       const [was, is] = [sketch, result.sketch].map((s) => evaluate(s.construction, s.placement));
       for (const [id, v] of Object.entries(is)) expectClose(v, was[id]);
     }
@@ -254,5 +255,26 @@ describe("groups", () => {
     expect(withPoint(sketch, { kind: "intersection", of: step.of, pick: step.pick, at }).id).toBe(step.id);
     expect(withPoint(sketch, { kind: "intersection", of: [step.of[1], step.of[0]], pick: flipped, at }).id).toBe(step.id);
     expect(withPoint(sketch, { kind: "intersection", of: step.of, pick: flipped, at }).id).not.toBe(step.id);
+  });
+});
+
+describe("procedures", () => {
+  const { construction, placement } = triangle;
+  it("finds inputs, steps and results of a group", () => {
+    expect(procedureOf(tag(construction, ["C"], "x"), "x")).toEqual({ group: "x", inputs: ["A", "B"], steps: ["k1", "k2", "C"], results: ["C"] });
+    // Free points in the group are inputs as well.
+    expect(procedureOf(tag(construction, ["A", "B", "k1"], "x"), "x")).toEqual({ group: "x", inputs: ["A", "B"], steps: ["k1"], results: ["k1"] });
+    expect(procedureOf(tag(construction, ["A"], "x"), "x").steps).toEqual([]);
+  });
+  it("can be applied to its own results, and be part of another", () => {
+    const x = tag(construction, ["C"], "x");
+    const once = apply({ construction: x, placement }, procedureOf(x, "x"), ["C", "B"]);
+    const made = once.ids!.C;
+    const values = evaluate(once.sketch.construction, placement);
+    const [b, c, d] = ["B", "C", made].map((id) => values[id] as { x: number; y: number });
+    for (const [p, q] of [[b, c], [c, d], [d, b]]) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(2, 9);
+    const twice = tag(once.sketch.construction, ["C", made], "y");
+    expect(procedureOf(twice, "y").inputs).toEqual(["A", "B"]);
+    expect(procedureOf(once.sketch.construction, "x")).toEqual(procedureOf(x, "x")); // it does not grow
   });
 });

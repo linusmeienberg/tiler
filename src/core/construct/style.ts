@@ -17,7 +17,7 @@ export function tagsOf(sketch: Sketch): Tag[] {
 }
 
 /** The step with these tags; without the field if there are none. */
-function withTags(step: Step, tags: Tag[]): Step {
+export function withTags(step: Step, tags: Tag[]): Step {
   const { tags: _, ...rest } = step;
   return tags.length ? { ...rest, tags } : rest;
 }

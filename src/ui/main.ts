@@ -1297,6 +1297,27 @@ function refreshConstructActions(panel: HTMLElement): void {
   }
 }
 
+/** The groups that can be applied, under that tool: what each needs and what it makes. */
+function refreshProcedures(panel: HTMLElement): void {
+  const { procedures, procedure } = construct;
+  const texts = procedures.map((p) => ({ p, text: `(${p.inputs.join(", ")}) → ${p.results.join(", ")}` }));
+  const key = JSON.stringify([texts.map(({ p, text }) => p.group + text), procedure?.group]);
+  if (panel.dataset.key === key) return;
+  panel.dataset.key = key;
+  panel.replaceChildren(
+    ...texts.map(({ p, text }) => {
+      const b = document.createElement("button");
+      b.classList.toggle("active", p.group === procedure?.group);
+      b.dataset.group = p.group;
+      b.title = `${p.group}: aus ${p.inputs.length === 1 ? "einem Punkt" : `${p.inputs.length} Punkten`} in ${p.steps.length === 1 ? "einem Schritt" : `${p.steps.length} Schritten`}`;
+      b.append(Object.assign(document.createElement("span"), { textContent: p.group }), Object.assign(document.createElement("small"), { textContent: text }));
+      b.addEventListener("click", () => construct.choose(p.group));
+      return b;
+    }),
+  );
+  if (!procedures.length) panel.textContent = "Noch keine eigene Gruppe. Elemente auswählen und rechts über den Schritten benennen.";
+}
+
 async function openConstruction(file: File): Promise<void> {
   try {
     await construct.open(file);
@@ -1536,6 +1557,7 @@ constructTools = createToolList(
     { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
     { id: "intersect", label: "Schnitt", icon: ICONS.intersect, key: "S", hint: "zwei Geraden oder Kreise nacheinander anklicken: alle ihre Schnittpunkte entstehen" },
     { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
+    { id: "apply", label: "Anwenden", icon: ICONS.apply, key: "A", hint: "eine eigene Gruppe als Konstruktion wiederverwenden: eine Kopie, die von anderen Punkten ausgeht; diese nacheinander anklicken", options: (panel) => panel.classList.add("procedures"), refreshOptions: refreshProcedures },
   ],
   () => construct.tool,
   (id) => (construct.tool = (id ?? "select") as ConstructTool),

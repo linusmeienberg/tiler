@@ -7,8 +7,8 @@
  * pointer and drawn, the new elements in the draft colour.
  */
 import {
-  appearance, bind, clipLine, defaultStyle, curveAt, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, orders, prune, remove, removeTag, renameTag, tag, tagsOf, targetAt, untag, withCircle, withDependents, withIntersections, withLine, withPoint,
-  type Id, type PointTarget, type Sketch, type Step, type Tag, type Values, type Vec,
+  appearance, apply, bind, clipLine, defaultStyle, curveAt, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, orders, procedureOf, prune, remove, removeTag, renameTag, tag, tagsOf, targetAt, untag, withCircle, withDependents, withIntersections, withLine, withPoint,
+  type Id, type PointTarget, type Procedure, type Sketch, type Step, type Tag, type Values, type Vec,
 } from "../core/construct";
 import { toScreen, toWorld, zoomAt, type View } from "../geometry/view";
 import { History } from "../shared/history";
@@ -17,7 +17,7 @@ import { drawGraph, nodesIn, orderColor, updateGraph } from "./graphview";
 import { autosaveSketch, forgetName, openSketch, restoreSketch, saveSketch } from "./files";
 
 /** "select" is the default: pick elements, drag free points, draw a selection rectangle. */
-export type ConstructTool = "select" | "point" | "line" | "circle" | "intersect" | "bind";
+export type ConstructTool = "select" | "point" | "line" | "circle" | "intersect" | "bind" | "apply";
 /** What can be done with the selected elements. */
 export type ConstructAction = "prune" | "detach" | "hide";
 
@@ -73,6 +73,9 @@ export class ConstructEditor {
   private curve: Id | null = null;
   /** The free point to bind; `pressed` as in Draft. */
   private binding: { id: Id; pressed: Vec | null } | null = null;
+  /** The group the tool "apply" copies (the first one there is, if this one is not), and the points given so far; `base` has them. */
+  private chosen: Tag | null = null;
+  private applying: { base: Sketch; points: Id[] } | null = null;
   /** The elements the actions apply to. */
   private selected: Id[] = [];
   /** The last click of the selection tool: at the same place again, it takes the next element lying there, unless the selection (`after`) has changed since. */
@@ -102,6 +105,7 @@ export class ConstructEditor {
     this.visible = false;
     after.after(this.svg);
     this.history.subscribe((sketch) => {
+      this.cancel(); // what was begun is based on the sketch before
       this.selected = this.selected.filter((id) => sketch.construction.steps.some((s) => s.id === id));
       autosaveSketch(sketch);
       changed();
@@ -162,6 +166,77 @@ export class ConstructEditor {
     this.history.apply({ ...now, style: { ...style, [HELPERS]: { ...style[HELPERS], hidden: !style[HELPERS]?.hidden } } });
   }
 
+  /** The groups that can be applied: all that make something, without the helpers. */
+  get procedures(): Procedure[] {
+    const now = this.history.current;
+    return tagsOf(now)
+      .filter((t) => t !== HELPERS)
+      .map((t) => procedureOf(now.construction, t))
+      .filter((p) => p.steps.length);
+  }
+
+  /** The one the tool applies. */
+  get procedure(): Procedure | null {
+    const all = this.procedures;
+    return all.find((p) => p.group === this.chosen) ?? all[0] ?? null;
+  }
+
+  choose(group: Tag): void {
+    this.chosen = group;
+    this.tool = "apply";
+  }
+
+  /**
+   * The procedure applied as if s were its next input. Inputs still to come are free points, placed as the original
+   * has them (moved, and turned and scaled as soon as two are given). `sketch` null: not possible with this point.
+   */
+  private previewed(procedure: Procedure, s: Vec): { target: PointTarget; base: Sketch; points: Id[]; sketch: Sketch | null; ids: Record<Id, Id> } {
+    const { base, points: given } = this.applying ?? { base: this.history.current, points: [] };
+    const target = this.target(base, s);
+    const next = withPoint(base, target);
+    const points = [...given, next.id!];
+    const values = evaluate(next.sketch.construction, next.sketch.placement);
+    const at = (id: Id): Vec => {
+      const v = values[id];
+      return v?.kind === "point" ? v : { x: 0, y: 0 };
+    };
+    const from = procedure.inputs.map(at);
+    const to = points.map(at);
+    // The similarity from the first two inputs to their points: as complex numbers, z ↦ to₀ + m (z − from₀).
+    let m = { x: 1, y: 0 };
+    if (points.length > 1) {
+      const [p, q] = [{ x: from[1].x - from[0].x, y: from[1].y - from[0].y }, { x: to[1].x - to[0].x, y: to[1].y - to[0].y }];
+      const d = p.x * p.x + p.y * p.y;
+      if (d > 0 && (q.x || q.y)) m = { x: (q.x * p.x + q.y * p.y) / d, y: (q.y * p.x - q.x * p.y) / d };
+    }
+    let sketch = next.sketch;
+    const all = [...points];
+    for (const f of from.slice(points.length)) {
+      const z = { x: f.x - from[0].x, y: f.y - from[0].y };
+      const made = withPoint(sketch, { kind: "free", at: { x: to[0].x + m.x * z.x - m.y * z.y, y: to[0].y + m.x * z.y + m.y * z.x } });
+      sketch = made.sketch;
+      all.push(made.id!);
+    }
+    const applied = apply(sketch, procedure, all);
+    return { target, base: next.sketch, points, sketch: applied.ids && applied.sketch, ids: applied.ids ?? {} };
+  }
+
+  /** A click of the tool "apply": the next input. The last one, or `now`, completes the copy. */
+  private giveInput(s: Vec, now = false): void {
+    const { procedure } = this;
+    if (!procedure) return;
+    const { base, points, sketch, ids } = this.previewed(procedure, s);
+    if (!sketch) return;
+    if (!now && points.length < procedure.inputs.length) {
+      this.applying = { base, points };
+      return;
+    }
+    this.applying = null; // also where all of it was there already, and the history does not change
+    this.history.apply(sketch);
+    this.reveal(procedure.results.map((id) => ids[id]));
+    this.pointer = null; // the next preview comes with the next movement, not on top of the copy
+  }
+
   /** The elements with coordinates, as far as they can be aimed at: not those hidden, unless they are selected (and so shown). */
   private reachable(sketch: Sketch): Values {
     const values = evaluate(sketch.construction, sketch.placement);
@@ -188,6 +263,7 @@ export class ConstructEditor {
   set tool(t: ConstructTool) {
     this.cancel();
     this.currentTool = t;
+    if (t === "apply") this.selected = []; // mostly the group just made: it would cover the preview
     this.changed();
   }
 
@@ -235,7 +311,7 @@ export class ConstructEditor {
 
   undo(): void {
     // A line or circle begun is taken back first.
-    if (this.draft || this.curve || this.binding) this.cancel();
+    if (this.draft || this.curve || this.binding || this.applying) this.cancel();
     else this.history.undo();
     this.changed();
   }
@@ -288,9 +364,11 @@ export class ConstructEditor {
       e.preventDefault();
       this.spaceDown = true;
     } else if (e.key === "Escape") {
-      if (this.draft || this.drag || this.curve || this.binding) this.cancel();
+      if (this.draft || this.drag || this.curve || this.binding || this.applying) this.cancel();
       else if (this.currentTool === "select") this.selected = [];
       else this.tool = "select";
+    } else if (e.key === "Enter" && this.currentTool === "apply") {
+      if (this.pointer) this.giveInput(this.pointer, true);
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       this.act(e.shiftKey ? "detach" : "prune");
@@ -309,6 +387,7 @@ export class ConstructEditor {
     this.drag = null;
     this.curve = null;
     this.binding = null;
+    this.applying = null;
   }
 
   /**
@@ -430,6 +509,7 @@ export class ConstructEditor {
         this.history.apply(made.sketch);
         this.reveal([made.id!]);
       } else if (this.currentTool === "intersect") this.pickCurve(s);
+      else if (this.currentTool === "apply") this.giveInput(s);
       else if (this.currentTool === "bind") {
         const free = this.binding ? null : this.freeAt(s);
         if (this.binding) this.finishBinding(s);
@@ -597,7 +677,7 @@ export class ConstructEditor {
     const first = this.curve ? [this.curve] : [];
     if (this.drag?.type === "move") return { sketch: this.drag.sketch, target: null, marked: this.drag.ids };
     if (this.drag?.type === "rect" && this.drag.moved && this.pointer) return { sketch: now, target: null, marked: this.inRect(this.drag.start, this.pointer) };
-    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : first };
+    if (!this.pointer || this.drag) return { sketch: this.draft?.base ?? this.applying?.base ?? now, target: null, marked: this.framed.length ? this.framed : this.pointedAt ? [this.pointedAt] : first };
     if (this.currentTool === "intersect") {
       const curve = this.curveUnder(this.pointer);
       if (!curve || !this.curve) return { sketch: now, target: null, marked: curve ? [curve] : first };
@@ -612,6 +692,13 @@ export class ConstructEditor {
       const { sketch, done } = bind(now, id, target);
       const marked = [id, ...(target.kind === "existing" ? [target.id] : target.kind === "intersection" ? target.of : [])];
       return done ? { sketch, target, marked, changing: withDependents(now.construction, [id]) } : { sketch: now, target, marked, refused: target.kind !== "free" };
+    }
+    if (this.currentTool === "apply") {
+      const { procedure } = this;
+      if (!procedure) return { sketch: now, target: null, marked: [] };
+      const { target, base, points, sketch } = this.previewed(procedure, this.pointer);
+      // Marked: the input asked for, in the original.
+      return { sketch: sketch ?? base, target, marked: [procedure.inputs[points.length - 1]], refused: !sketch };
     }
     if (this.draft) return { ...(this.finished(this.draft, this.pointer) ?? { sketch: this.draft.base, target: null }), marked: [] };
     const target = this.target(now, this.pointer);
@@ -738,8 +825,20 @@ export class ConstructEditor {
     return `Wovon soll ${id} abhängen? Einen Punkt oder einen Schnitt anklicken, der nicht selbst auf ${id} aufbaut · Esc bricht ab`;
   }
 
+  private applyingText(target: PointTarget | null, refused = false): string {
+    const { procedure } = this;
+    if (!procedure) return "Noch keine Gruppe zum Anwenden: Elemente auswählen und rechts bei »Neue Gruppe …« benennen · Esc legt das Werkzeug weg";
+    const k = this.applying?.points.length ?? 0;
+    const n = procedure.inputs.length;
+    const which = `${procedure.group}: Punkt für ${procedure.inputs[k]}${n > 1 ? ` (${k + 1} von ${n})` : ""}`;
+    if (refused) return `${which} · Mit diesem Punkt geht es nicht: ein Schritt hätte dann zweimal denselben Eingang`;
+    const aim = target?.kind === "existing" ? ` = ${target.id}` : target?.kind === "intersection" ? ` = Schnittpunkt von ${target.of.join(" und ")}` : target ? " = neuer freier Punkt" : "";
+    return `${which}${aim}${k + 1 < n ? " · Eingabetaste setzt die Kopie so ab, wie sie erscheint" : ""} · Esc ${this.applying ? "bricht ab" : "legt das Werkzeug weg"}`;
+  }
+
   private statusText({ target, marked, met, refused, turn }: Shown): string {
     if (this.currentTool === "bind") return this.bindingText(target, refused);
+    if (this.currentTool === "apply") return this.applyingText(target, refused);
     if (this.currentTool === "intersect") {
       if (!this.curve) return `Erste Gerade oder erster Kreis${marked.length ? `: ${marked[0]}` : ""} · Esc legt das Werkzeug weg`;
       const pair = met ? `: ${marked[0]} und ${marked[1]} ${met.length ? `schneiden sich in ${met.join(" und ")}` : "schneiden sich in dieser Lage nicht"}` : "";

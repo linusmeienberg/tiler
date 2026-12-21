@@ -1032,3 +1032,24 @@ footer {
 #construct-list:not(.folded) {
   width: 280px;
 }
+
+/* The groups under the tool "apply". */
+.tool-options.procedures {
+  font-size: 12px;
+  color: #78716c;
+}
+
+.tool-options.procedures button {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.tool-options.procedures button > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

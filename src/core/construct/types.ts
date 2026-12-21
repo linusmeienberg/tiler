@@ -124,6 +124,26 @@ export interface Edited {
   done: boolean;
 }
 
+/**
+ * A group read as a construction to use again: from points as inputs it makes further elements.
+ * The perpendicular bisector, for example, makes a line from two points.
+ */
+export interface Procedure {
+  group: Tag;
+  /** The points it starts from, in construction order: those its steps use but do not make. */
+  inputs: Id[];
+  /** The steps a copy consists of, in construction order. */
+  steps: Id[];
+  /** Those among `steps` that no other of them uses: what the construction is for. */
+  results: Id[];
+}
+
+/** A sketch after applying a procedure, and which element stands for each input and step of the original; `null`: not possible. */
+export interface Applied {
+  sketch: Sketch;
+  ids: Record<Id, Id> | null;
+}
+
 /** A sketch after intersecting two curves, and the ids of all their intersection points. */
 export interface Intersected {
   sketch: Sketch;

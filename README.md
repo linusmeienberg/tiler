@@ -225,6 +225,18 @@ Klick auf den Namen wählt ihre Elemente aus, und »⋯« öffnet Name, Farbe un
 Strichart. Ausgeblendet ist ein Element, wenn eine seiner Gruppen es ist; bei
 mehreren Farben gilt die der untersten Gruppe.
 
+Eine eigene Gruppe ist zugleich eine wiederverwendbare Konstruktion. Ihre Eingänge
+sind die Punkte, auf denen sie aufbaut, ohne sie selbst zu erzeugen: Die Gruppe der
+Mittelsenkrechten macht aus zwei Punkten eine Gerade. **Anwenden** (A) fügt eine
+Kopie hinzu, die von anderen Punkten ausgeht. Man klickt sie der Reihe nach an;
+ein Klick ins Leere setzt einen freien Punkt, und die Eingabetaste setzt die Kopie
+mit freien Punkten so ab, wie die Vorschau sie zeigt. Liegt ein Schnittpunkt der
+Gruppe auf einer Linie, die nicht dazugehört, kommt diese mit. Was es schon gibt,
+entsteht nicht doppelt. Die Kopie gehört nicht zur Gruppe, behält aber alle anderen
+(Hilfslinien bleiben also ausgeblendet), und ist danach unabhängig vom Original.
+Eine Gruppe darf Kopien anderer Gruppen enthalten; so baut man sich sein Repertoire
+selbst auf. Es gehört zur Konstruktion und wird mit ihr gespeichert.
+
 »Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
 Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der

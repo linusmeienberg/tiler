@@ -4,12 +4,13 @@
  * All functions are pure: plain data in, plain data out, no hidden state and no exceptions.
  * The fixtures in `tests/fixtures/construct` state what `evaluate` has to compute,
  * for implementations in any language; those in `tests/fixtures/construct-edits` do so for
- * `prune`, `detach` and `bind`.
+ * `prune`, `detach`, `bind` and `apply`.
  */
-import type { Added, Construction, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Sketch, Step, Style, SvgOptions, Tag, TagStyle, Values, Vec } from "./types";
+import type { Added, Applied, Construction, Edited, Frame, Id, Intersected, Kind, ParseResult, Placement, PointTarget, Problem, Procedure, Sketch, Step, Style, SvgOptions, Tag, TagStyle, Values, Vec } from "./types";
 import * as editing from "./editing";
 import * as evaluation from "./evaluate";
 import * as graph from "./graph";
+import * as procedures from "./procedure";
 import * as rewiring from "./rewiring";
 import * as styling from "./style";
 import * as svg from "./svg";
@@ -168,6 +169,31 @@ export function detach(sketch: Sketch, ids: Id[]): Edited {
  */
 export function bind(sketch: Sketch, id: Id, target: PointTarget): Edited {
   return rewiring.bind(sketch, id, target);
+}
+
+/**
+ * A group as a construction to use again.
+ *
+ * - Its inputs are the points its elements are built from without being made in the group. Free points
+ *   are always inputs, whether they are in the group or not.
+ * - Lines and circles cannot be inputs: where an intersection point of the group lies on one that is
+ *   outside, this line or circle is taken as a step, too.
+ *
+ * `steps` is empty if there is nothing in the group but free points.
+ */
+export function procedureOf(construction: Construction, group: Tag): Procedure {
+  return procedures.procedureOf(construction, group);
+}
+
+/**
+ * Apply a procedure: add a copy of its steps that starts from other points, one for each input in their order.
+ *
+ * Elements that are there already (the same line, circle or intersection) are taken instead of new ones.
+ * The copy has the tags of the original, except for that of the group itself; it is independent of the original afterwards.
+ * Not possible if the number of points is wrong, or if a step would use the same input twice.
+ */
+export function apply(sketch: Sketch, procedure: Procedure, points: Id[]): Applied {
+  return procedures.apply(sketch, procedure, points);
 }
 
 /** The smallest frame around all points and circles, widened on every side by `margin` times its larger side; `null` if there are none. */
