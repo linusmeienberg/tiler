@@ -1,21 +1,27 @@
 // Taking elements out of a construction and connecting free points to it (internal; the public functions are in index.ts).
-import type { Edited, Id, PointTarget, Sketch, Step } from "./types";
+import type { Construction, Edge, Edited, Id, PointTarget, Sketch, Step } from "./types";
 import { evaluate } from "./evaluate";
-import { inputsOf, kindOf, remove, withDependents } from "./graph";
+import { inputsOf, kindOf, remove, validate, withDependents } from "./graph";
+import { intactShapes, shapesOf, withShapes } from "./shapes";
 
-/** The sketch with these steps, and with the locations of its free points only. */
-function sketchOf(sketch: Sketch, steps: Step[]): Sketch {
+/** The sketch with this construction, and with the locations of its free points and the looks of its tiles only. */
+function sketchOf(sketch: Sketch, construction: Construction): Sketch {
   const placement: Sketch["placement"] = {};
-  for (const s of steps) if (s.op === "point" && Object.hasOwn(sketch.placement, s.id)) placement[s.id] = sketch.placement[s.id];
-  return { ...sketch, construction: { ...sketch.construction, steps }, placement };
+  for (const s of construction.steps) if (s.op === "point" && Object.hasOwn(sketch.placement, s.id)) placement[s.id] = sketch.placement[s.id];
+  const out: Sketch = { ...sketch, construction, placement };
+  if (sketch.tileStyles) {
+    const tiles = new Set(shapesOf(construction).tiles.map((t) => t.id));
+    out.tileStyles = Object.fromEntries(Object.entries(sketch.tileStyles).filter(([id]) => tiles.has(id)));
+  }
+  return out;
 }
 
 /** The tags of a step, for another step in its place. */
 const tagged = (step: Step): Pick<Step, "tags"> => (step.tags ? { tags: step.tags } : {});
 
 export function prune(sketch: Sketch, ids: Id[]): Edited {
-  const { steps } = remove(sketch.construction, ids);
-  return steps.length === sketch.construction.steps.length ? { sketch, done: false } : { sketch: sketchOf(sketch, steps), done: true };
+  if (!withDependents(sketch.construction, ids).length) return { sketch, done: false };
+  return { sketch: sketchOf(sketch, remove(sketch.construction, ids)), done: true };
 }
 
 export function detach(sketch: Sketch, ids: Id[]): Edited {
@@ -31,7 +37,7 @@ export function detach(sketch: Sketch, ids: Id[]): Edited {
     located[f] = { x: v.x, y: v.y };
   }
   const steps = construction.steps.filter((s) => !taken.includes(s.id) || freed.includes(s.id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point", ...tagged(s) } : s));
-  return { sketch: sketchOf({ ...sketch, placement: located }, steps), done: true };
+  return { sketch: sketchOf({ ...sketch, placement: located }, intactShapes({ ...construction, steps })), done: true };
 }
 
 /** The steps in an order where inputs come first, otherwise as they were. */
@@ -55,9 +61,10 @@ function inOrder(steps: Step[]): Step[] {
 
 /**
  * Put `by` in the place of the point `id`, and one element in the place of
- * several that have become the same. null: a step would use one input twice.
+ * several that have become the same. null: a step would use one input twice, or a tile would no longer be bounded.
  */
-function substitute(steps: Step[], id: Id, by: Id): Step[] | null {
+function substitute(construction: Construction, id: Id, by: Id): Construction | null {
+  const { steps } = construction;
   const kinds = new Map(steps.map((s) => [s.id, kindOf(s)]));
   /** What stands for a dropped element; `reversed`: a line of the opposite direction. */
   const instead = new Map<Id, { id: Id; reversed: boolean }>([[id, { id: by, reversed: false }]]);
@@ -88,7 +95,19 @@ function substitute(steps: Step[], id: Id, by: Id): Step[] | null {
       out.push(step);
     }
   }
-  return out;
+  // The same for edges and tiles.
+  const edges: Edge[] = [];
+  for (const old of shapesOf(construction).edges) {
+    const e: Edge = { ...old, on: now(old.on), from: now(old.from), to: now(old.to) };
+    const same = edges.find((o) => o.op === e.op && ((o.on === e.on && o.from === e.from && o.to === e.to) || (e.op === "segment" && [o.from, o.to].includes(e.from) && [o.from, o.to].includes(e.to))));
+    if (same) instead.set(e.id, { id: same.id, reversed: false });
+    else edges.push(e);
+  }
+  const tiles = shapesOf(construction).tiles.map((t) => ({ ...t, boundary: t.boundary.map(now) }));
+  const all = (t: { boundary: Id[] }): string => [...t.boundary].sort().join(" ");
+  const once = tiles.filter((t, i) => tiles.findIndex((o) => all(o) === all(t)) === i);
+  const made = withShapes({ ...construction, steps: out }, { edges, tiles: once });
+  return validate(made).length ? null : made;
 }
 
 function renamed(step: Step, name: (id: Id) => Id): Step {
@@ -112,9 +131,9 @@ export function bind(sketch: Sketch, id: Id, target: PointTarget): Edited {
   const above = withDependents(sketch.construction, [id]);
   if (inputs.some((i) => above.includes(i) || !all.some((s) => s.id === i))) return refused;
   if (target.kind === "existing") {
-    const steps = substitute(all, id, target.id);
-    return steps ? { sketch: sketchOf(sketch, steps), done: true } : refused;
+    const construction = substitute(sketch.construction, id, target.id);
+    return construction ? { sketch: sketchOf(sketch, construction), done: true } : refused;
   }
   const step: Step = { id, op: "intersect", of: [...target.of], pick: target.pick, ...tagged(all.find((s) => s.id === id)!) };
-  return { sketch: sketchOf(sketch, inOrder(all.map((s) => (s.id === id ? step : s)))), done: true };
+  return { sketch: sketchOf(sketch, { ...sketch.construction, steps: inOrder(all.map((s) => (s.id === id ? step : s))) }), done: true };
 }

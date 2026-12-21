@@ -6,7 +6,7 @@
  * from the drawing itself: a point moved in a graphics program is moved in the
  * construction.
  */
-import { evaluate, frameAround, parseConstruction, placementFrom, styleFrom, styleSheet, toSvg, type Sketch, type Vec } from "../core/construct";
+import { evaluate, evaluateShapes, frameAround, parseConstruction, placementFrom, styleFrom, styleSheet, tileStylesFrom, tileStyleSheet, toSvg, type Sketch, type Vec } from "../core/construct";
 import { saveFile } from "../shared/savefile";
 import { hiddenIn } from "./groups";
 
@@ -25,8 +25,9 @@ export async function saveSketch(sketch: Sketch): Promise<void> {
   const values = evaluate(sketch.construction, sketch.placement);
   const hidden = hiddenIn(sketch);
   const visible = Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
-  const frame = frameAround(visible, 0.1) ?? frameAround(values, 0.1) ?? { x: -100, y: -100, w: 200, h: 200 };
-  const svg = toSvg(sketch.construction, values, { frame, title: currentName, ...(sketch.style ? { style: sketch.style } : {}) });
+  const shapes = Object.fromEntries(Object.entries(evaluateShapes(sketch.construction, values)).filter(([id]) => !hidden.has(id)));
+  const frame = frameAround(visible, 0.1, shapes) ?? frameAround(values, 0.1) ?? { x: -100, y: -100, w: 200, h: 200 };
+  const svg = toSvg(sketch.construction, values, { frame, title: currentName, ...(sketch.style ? { style: sketch.style } : {}), ...(sketch.tileStyles ? { tileStyles: sketch.tileStyles } : {}) });
   const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), currentName + EXTENSION, {
     description: "tiler-Konstruktion (SVG)",
     accept: { "image/svg+xml": [".svg"] },
@@ -67,12 +68,14 @@ export async function openSketch(file: File): Promise<Sketch> {
   if (missing.length) throw new Error(`In der Zeichnung fehlen freie Punkte der Konstruktion: ${missing.join(", ")}.`);
   currentName = file.name.replace(/(\.construction)?\.svg$/i, "");
   const css = [...doc.querySelectorAll("style")].map((el) => el.textContent).join("\n");
-  return { construction: parsed.construction, placement, style: styleFrom(css) };
+  // Graphics programs write the look of a single element into the element itself.
+  const own = [...doc.querySelectorAll('[data-op="tile"][style]')].map((el) => `#${el.id} { ${el.getAttribute("style")} }`).join("\n");
+  return { construction: parsed.construction, placement, style: styleFrom(css), tileStyles: tileStylesFrom(parsed.construction, css + "\n" + own) };
 }
 
 export function autosaveSketch(sketch: Sketch): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...sketch, style: sketch.style && styleSheet(sketch.style, 1) }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...sketch, style: sketch.style && styleSheet(sketch.style, 1), tileStyles: tileStyleSheet(sketch.tileStyles ?? {}, 1) }));
   } catch {
     /* storage unavailable or full */
   }
@@ -80,11 +83,11 @@ export function autosaveSketch(sketch: Sketch): void {
 
 export function restoreSketch(): Sketch | null {
   try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as (Partial<Omit<Sketch, "style">> & { style?: unknown }) | null;
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as (Partial<Omit<Sketch, "style" | "tileStyles">> & { style?: unknown; tileStyles?: unknown }) | null;
     const parsed = parseConstruction(data?.construction);
     if (!parsed.ok) return null;
     const { placement, missing } = placementFrom(parsed.construction, data?.placement ?? {});
-    return missing.length ? null : { construction: parsed.construction, placement, style: styleFrom(String(data?.style ?? "")) };
+    return missing.length ? null : { construction: parsed.construction, placement, style: styleFrom(String(data?.style ?? "")), tileStyles: tileStylesFrom(parsed.construction, String(data?.tileStyles ?? "")) };
   } catch {
     return null;
   }

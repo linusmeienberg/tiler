@@ -86,7 +86,7 @@ const canvas = $<HTMLCanvasElement>("#canvas");
 /** The plane of the generation (SVG, under the canvas; the canvas adds D's outline and takes the pointer). */
 const plane = new Plane($("#stage"), canvas);
 /** The construction view: its own drawing, input and history. */
-const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, $("#construct-groups"), () => requestRender());
+const construct = new ConstructEditor(canvas, $("#construct-steps"), document.querySelector<SVGSVGElement>("#construct-graph-view")!, $("#construct-groups"), $("#construct-shapes"), () => requestRender());
 const ctx = canvas.getContext("2d")!;
 const status = $<HTMLElement>("#status");
 
@@ -1557,6 +1557,9 @@ constructTools = createToolList(
     { id: "circle", label: "Zirkel", icon: ICONS.compass, key: "K", hint: "der Kreis um einen Punkt durch einen zweiten: Mittelpunkt, dann Punkt auf dem Kreis" },
     { id: "intersect", label: "Schnitt", icon: ICONS.intersect, key: "S", hint: "zwei Geraden oder Kreise nacheinander anklicken: alle ihre Schnittpunkte entstehen" },
     { id: "bind", label: "Anbinden", icon: ICONS.bind, key: "B", hint: "einen freien Punkt von der übrigen Konstruktion abhängig machen: den Punkt, dann einen Schnitt oder einen anderen Punkt anklicken (oder dorthin ziehen)" },
+    { id: "segment", label: "Strecke", icon: ICONS.segment, key: "T", hint: "der Abschnitt einer Geraden zwischen zwei Punkten; fehlt die Gerade, entsteht sie als Hilfslinie" },
+    { id: "arc", label: "Bogen", icon: ICONS.arc, key: "O", hint: "der Abschnitt eines Kreises zwischen zwei Punkten: beide anklicken, dann den gewünschten Bogen" },
+    { id: "tile", label: "Kachel", icon: ICONS.tile, key: "M", hint: "eine Fläche aus Strecken und Bögen: reihum Ecken oder vorhandene Kanten anklicken, bis sie geschlossen ist" },
     { id: "apply", label: "Anwenden", icon: ICONS.apply, key: "A", hint: "eine eigene Gruppe als Konstruktion wiederverwenden: eine Kopie, die von anderen Punkten ausgeht; diese nacheinander anklicken", options: (panel) => panel.classList.add("procedures"), refreshOptions: refreshProcedures },
   ],
   () => construct.tool,

@@ -1,0 +1,279 @@
+{
+  "title": "A gothic arch: a segment and two arcs, passed in different directions",
+  "construction": {
+    "format": "tiler-construction",
+    "version": 1,
+    "steps": [
+      {
+        "id": "A",
+        "op": "point"
+      },
+      {
+        "id": "B",
+        "op": "point"
+      },
+      {
+        "id": "k1",
+        "op": "circle",
+        "center": "A",
+        "through": "B"
+      },
+      {
+        "id": "k2",
+        "op": "circle",
+        "center": "B",
+        "through": "A"
+      },
+      {
+        "id": "C",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 0
+      },
+      {
+        "id": "D",
+        "op": "intersect",
+        "of": [
+          "k1",
+          "k2"
+        ],
+        "pick": 1
+      },
+      {
+        "id": "g",
+        "op": "line",
+        "through": [
+          "A",
+          "B"
+        ]
+      }
+    ],
+    "shapes": {
+      "edges": [
+        {
+          "id": "s1",
+          "op": "segment",
+          "on": "g",
+          "from": "A",
+          "to": "B"
+        },
+        {
+          "id": "b1",
+          "op": "arc",
+          "on": "k1",
+          "from": "B",
+          "to": "C"
+        },
+        {
+          "id": "b3",
+          "op": "arc",
+          "on": "k2",
+          "from": "C",
+          "to": "A"
+        }
+      ],
+      "tiles": [
+        {
+          "id": "T1",
+          "boundary": [
+            "s1",
+            "b1",
+            "b3"
+          ]
+        },
+        {
+          "id": "T2",
+          "boundary": [
+            "b1",
+            "s1",
+            "b3"
+          ]
+        }
+      ]
+    }
+  },
+  "placement": {
+    "A": {
+      "x": 0,
+      "y": 0
+    },
+    "B": {
+      "x": 2,
+      "y": 0
+    }
+  },
+  "expected": {
+    "s1": {
+      "kind": "segment",
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 2,
+        "y": 0
+      }
+    },
+    "b1": {
+      "kind": "arc",
+      "a": {
+        "x": 2,
+        "y": 0
+      },
+      "b": {
+        "x": 1,
+        "y": 1.7320508075688772
+      },
+      "center": {
+        "x": 0,
+        "y": 0
+      },
+      "radius": 2,
+      "start": 0,
+      "sweep": 1.0471975511965976
+    },
+    "b3": {
+      "kind": "arc",
+      "a": {
+        "x": 1,
+        "y": 1.7320508075688772
+      },
+      "b": {
+        "x": 0,
+        "y": 0
+      },
+      "center": {
+        "x": 2,
+        "y": 0
+      },
+      "radius": 2,
+      "start": 2.0943951023931953,
+      "sweep": 1.0471975511965976
+    },
+    "T1": {
+      "kind": "tile",
+      "pieces": [
+        {
+          "edge": {
+            "kind": "segment",
+            "a": {
+              "x": 0,
+              "y": 0
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            }
+          },
+          "reversed": false
+        },
+        {
+          "edge": {
+            "kind": "arc",
+            "a": {
+              "x": 2,
+              "y": 0
+            },
+            "b": {
+              "x": 1,
+              "y": 1.7320508075688772
+            },
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radius": 2,
+            "start": 0,
+            "sweep": 1.0471975511965976
+          },
+          "reversed": false
+        },
+        {
+          "edge": {
+            "kind": "arc",
+            "a": {
+              "x": 1,
+              "y": 1.7320508075688772
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "center": {
+              "x": 2,
+              "y": 0
+            },
+            "radius": 2,
+            "start": 2.0943951023931953,
+            "sweep": 1.0471975511965976
+          },
+          "reversed": false
+        }
+      ]
+    },
+    "T2": {
+      "kind": "tile",
+      "pieces": [
+        {
+          "edge": {
+            "kind": "arc",
+            "a": {
+              "x": 2,
+              "y": 0
+            },
+            "b": {
+              "x": 1,
+              "y": 1.7320508075688772
+            },
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radius": 2,
+            "start": 0,
+            "sweep": 1.0471975511965976
+          },
+          "reversed": true
+        },
+        {
+          "edge": {
+            "kind": "segment",
+            "a": {
+              "x": 0,
+              "y": 0
+            },
+            "b": {
+              "x": 2,
+              "y": 0
+            }
+          },
+          "reversed": true
+        },
+        {
+          "edge": {
+            "kind": "arc",
+            "a": {
+              "x": 1,
+              "y": 1.7320508075688772
+            },
+            "b": {
+              "x": 0,
+              "y": 0
+            },
+            "center": {
+              "x": 2,
+              "y": 0
+            },
+            "radius": 2,
+            "start": 2.0943951023931953,
+            "sweep": 1.0471975511965976
+          },
+          "reversed": true
+        }
+      ]
+    }
+  }
+}

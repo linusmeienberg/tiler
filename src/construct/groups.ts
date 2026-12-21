@@ -2,7 +2,7 @@
  * The groups of the construction, above the list of steps: which of them are
  * shown, how they are drawn, and whether the selected elements belong to them.
  */
-import { appearance, defaultStyle, isTag, tagsOf, type Id, type Sketch, type Tag, type TagStyle } from "../core/construct";
+import { appearance, defaultStyle, elementsOf, isTag, tagsOf, type Id, type Sketch, type Tag, type TagStyle } from "../core/construct";
 
 /** The standard group for auxiliary lines. */
 export const HELPERS: Tag = Object.keys(defaultStyle())[0];
@@ -87,7 +87,7 @@ export function createGroups(host: HTMLElement, actions: GroupActions): (sketch:
 
   const row = (tag: Tag, sketch: Sketch, selected: ReadonlySet<Id>): HTMLElement => {
     const style: TagStyle = (sketch.style ?? defaultStyle())[tag] ?? { hidden: false };
-    const members = sketch.construction.steps.filter((s) => s.tags?.includes(tag));
+    const members = elementsOf(sketch.construction).filter((s) => s.tags?.includes(tag));
     const inside = members.filter((s) => selected.has(s.id)).length;
     const box = element("div", { className: "element-group" });
     box.dataset.tag = tag;

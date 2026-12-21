@@ -4,7 +4,7 @@ const sources = import.meta.glob<string>("/src/core/**/*.ts", { eager: true, que
 
 /** The modules a source file imports, as paths; packages by name. */
 function importsOf(file: string, text: string): string[] {
-  const found = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]);
+  const found = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"'\s]+)["']/g)].map((m) => m[1]);
   return found.map((m) => (m.startsWith(".") ? new URL(m, "file://" + file).pathname : m));
 }
 

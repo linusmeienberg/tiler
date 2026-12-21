@@ -225,6 +225,22 @@ Klick auf den Namen wählt ihre Elemente aus, und »⋯« öffnet Name, Farbe un
 Strichart. Ausgeblendet ist ein Element, wenn eine seiner Gruppen es ist; bei
 mehreren Farben gilt die der untersten Gruppe.
 
+**Strecken, Bögen und Kacheln** sind keine Konstruktionsschritte, sondern werden aus der
+fertigen Konstruktion ausgeschnitten:
+
+- **Strecke** (T): der Abschnitt einer Geraden zwischen zwei Punkten. Fehlt die
+  Gerade, entsteht sie als Hilfslinie.
+- **Bogen** (O): der Abschnitt eines Kreises zwischen zwei Punkten. Man klickt beide
+  Punkte an und dann den gewünschten Bogen, denn zwei Punkte teilen jeden Kreis in zwei.
+- **Kachel** (M): eine Fläche, die eine geschlossene Kette aus Strecken und Bögen
+  umrandet. Man klickt reihum: eine Ecke (es entsteht eine Strecke) oder eine
+  vorhandene Kante. Zurück am Anfang ist sie fertig; die Eingabetaste schliesst sie.
+
+Rechts unter den Schritten hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
+Linientyp; sind mehrere ausgewählt, gilt eine Änderung für alle. Kacheln lassen sich
+wie alles andere gruppieren, ausblenden und mit »Anwenden« kopieren. Verschiebt man
+einen Punkt so, dass ein Ende nicht mehr auf seiner Linie liegt, gibt es die Kachel in dieser Lage nicht.
+
 Eine eigene Gruppe ist zugleich eine wiederverwendbare Konstruktion. Ihre Eingänge
 sind die Punkte, auf denen sie aufbaut, ohne sie selbst zu erzeugen: Die Gruppe der
 Mittelsenkrechten macht aus zwei Punkten eine Gerade. **Anwenden** (A) fügt eine
@@ -243,7 +259,10 @@ Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
 Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
 verschoben. Ebenso getrennt sind Gruppen und Aussehen: Welche Elemente zu einer
 Gruppe gehören, steht als `tags` bei den Schritten; wie sie aussieht, als CSS im
-`<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
+`<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Kacheln haben im JSON einen eigenen
+Abschnitt `shapes` neben den Schritten (`steps`): `edges` sind Strecken und Bögen (`on`: ihre Linie, `from`, `to`; Bögen
+im Uhrzeigersinn), `tiles` die Kacheln mit den Kanten der Reihe nach in `boundary`. Füllung und Linientyp stehen als
+CSS-Regel für die Kachel im `<style>` (`#T1 { fill: … }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
 Zeichnung übrig.
 
 ## Bedienung auf einen Blick
@@ -408,7 +427,8 @@ JSON-Daten, Fehler als Werte. Die öffentlichen Funktionen stehen in
 Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
-auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen.
+auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
+`tests/fixtures/construct-shapes/` für Strecken, Bögen und Kacheln.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.
@@ -416,7 +436,7 @@ die Kommentare direkt aus dem Quelltext.
 | Datei | Inhalt |
 |---|---|
 | `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
-| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Dateien (`files.ts`) |
+| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Kacheln (`shapes.ts`), Dateien (`files.ts`) |
 | `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
 | `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
