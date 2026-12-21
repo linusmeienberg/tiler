@@ -30,7 +30,7 @@ import {
   type MosaicGroup,
   type Rect,
 } from "./mosaic";
-import { contentFromPicture, tileOf, tileRegion, type AppMosaic, type Picture } from "./picture";
+import { contentFromPicture, loadSvgPicture, rasterPicture, tileOf, tileRegion, type AppMosaic, type Picture } from "./picture";
 import { planeDocument } from "./svg";
 import { isPng, readText, withText } from "./pngtext";
 
@@ -40,10 +40,16 @@ const AUTOSAVE_KEY = "tiler.mosaic";
 let currentName = "mosaik";
 
 export function encodePicture(p: Picture): string {
-  return p.toDataURL("image/png");
+  return p.url();
 }
 
-function loadPicture(url: string): Promise<Picture> {
+/** A picture from a data URL: an SVG stays a vector image, anything else becomes a raster. */
+async function loadPicture(url: string): Promise<Picture> {
+  if (/^data:image\/svg\+xml/i.test(url)) return loadSvgPicture(url);
+  return rasterPicture(await loadCanvas(url));
+}
+
+function loadCanvas(url: string): Promise<HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -77,7 +83,7 @@ const SVG_CONTENT = "#t-content";
 export function mosaicSvg(m: AppMosaic): string | null {
   const region = tileRegion(m);
   if (!region || !m.group) return null;
-  const href = m.content ? encodePicture(m.content.image) : null;
+  const href = m.content ? m.content.image.url() : null;
   return planeDocument({ patch: m.group.patch, picture: m.content, strokes: m.strokes }, region.rect, region.size.width, region.size.height, href, {
     title: `tiler-Mosaik ${m.group.patch.conway}`,
     metadata: JSON.stringify(toFile(m, () => SVG_CONTENT)),
@@ -174,9 +180,9 @@ async function fromSvg(text: string): Promise<AppMosaic> {
 
 async function fromPng(bytes: Uint8Array, fileName: string): Promise<AppMosaic> {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" }));
-  let picture: Picture;
+  let picture: HTMLCanvasElement;
   try {
-    picture = await loadPicture(url);
+    picture = await loadCanvas(url);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -191,7 +197,7 @@ async function fromPng(bytes: Uint8Array, fileName: string): Promise<AppMosaic> 
  * Without data inside: the group from the file name, the picture taken as one
  * rectangular period of its translations (the aspect ratio must fit).
  */
-function fromFileName(fileName: string, picture: Picture): { group: MosaicGroup; rect: Rect; seamless: boolean } {
+function fromFileName(fileName: string, picture: HTMLCanvasElement): { group: MosaicGroup; rect: Rect; seamless: boolean } {
   const parsed = parsePictureFileName(fileName);
   if (!parsed) {
     throw new Error("Das Bild enthält keine tiler-Daten, und der Dateiname nennt keine Symmetriegruppe (erwartet: »name.symbol.tiling.png«, z. B. »fliesen.★442.tiling.png«).");

@@ -177,6 +177,12 @@ Vektorgrafik (SVG) und bleibt bei jedem Zoom scharf. »PNG …« und »SVG …«
 gewählten Auflösung, so fein wie der Inhalt des Mosaiks, oder als SVG, exakt,
 mit eingebettetem Bild und der Malerei als Pfaden.
 
+Ist die Vorlage der Analyse selbst ein **SVG**, bleibt sie durchgehend eine
+Vektorgrafik: Das Mosaik übernimmt den Ausschnitt um den Fundamentalbereich
+mit den Originalpfaden, nicht als Rasterbild. Die Ebene, der SVG-Export und
+die `.tiling.svg`-Datei bleiben so bei jeder Vergrößerung scharf. Gerastert
+wird erst dort, wo es nicht anders geht: für den Körper in 3D und für PNG.
+
 ## Bedienung auf einen Blick
 
 | | Maus und Tasten |

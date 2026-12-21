@@ -12,9 +12,101 @@ import type { Isometry, Point } from "../geometry/isometry";
 import { labelOf, rectangularPeriod, type Mosaic, type MosaicContent, type MosaicGroup, type Rect } from "./mosaic";
 import type { Stroke } from "./cell";
 
-/** Pictures in the browser are canvases. */
-export type Picture = HTMLCanvasElement;
+/**
+ * A picture in the browser: a raster (a canvas – photos, saved PNG mosaics) or
+ * a vector image (an SVG, kept as its source and drawn sharp at every size).
+ */
+export interface Picture {
+  readonly kind: "raster" | "svg";
+  /** The canvas of a raster picture. */
+  readonly canvas: HTMLCanvasElement | null;
+  /** Pixels (raster) or the size of the SVG's part. */
+  readonly width: number;
+  readonly height: number;
+  /** Draw the picture into the rectangle x, y, w, h of ctx. */
+  draw(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void;
+  /** As a URL for SVG documents and files: a PNG data URL (raster) or the SVG (its part only) as a data URL. */
+  url(): string;
+}
 export type AppMosaic = Mosaic<Picture>;
+
+/** A canvas as a picture (its PNG data URL made once, when first needed). */
+export function rasterPicture(canvas: HTMLCanvasElement): Picture {
+  let url: string | null = null;
+  return {
+    kind: "raster",
+    canvas,
+    width: canvas.width,
+    height: canvas.height,
+    draw: (ctx, x, y, w, h) => ctx.drawImage(canvas, x, y, w, h),
+    url: () => (url ??= canvas.toDataURL("image/png")),
+  };
+}
+
+/**
+ * An SVG as a picture: the part `part` (in the SVG's own pixels; default all)
+ * of `img`, loaded from the SVG `text`. Its URL is an SVG of that part only –
+ * the same paths, cut out by a viewBox – so that a pattern does not render a
+ * whole sheet for every tile.
+ */
+export function svgPicture(img: HTMLImageElement, text: string, part?: Rect): Picture {
+  const W = img.naturalWidth || 300;
+  const H = img.naturalHeight || 150;
+  const p = part ?? { x: 0, y: 0, w: W, h: H };
+  let url: string | null = null;
+  return {
+    kind: "svg",
+    canvas: null,
+    width: p.w,
+    height: p.h,
+    draw: (ctx, x, y, w, h) => {
+      // drawImage with a source rectangle: the SVG's own pixels.
+      if (part) ctx.drawImage(img, p.x, p.y, p.w, p.h, x, y, w, h);
+      else ctx.drawImage(img, x, y, w, h);
+    },
+    url: () => (url ??= svgDataUrl(part ? svgPart(text, W, H, p) : text)),
+  };
+}
+
+/** The SVG `text`, drawn W × H, cut to `part`: the original inside an outer <svg> whose viewBox is the part. */
+export function svgPart(text: string, W: number, H: number, part: Rect): string {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.nodeName !== "svg" || doc.querySelector("parsererror")) return text;
+  // Inside, the original at the size it had (as drawImage drew it), at 0, 0.
+  root.setAttribute("width", String(W));
+  root.setAttribute("height", String(H));
+  root.removeAttribute("x");
+  root.removeAttribute("y");
+  const inner = new XMLSerializer().serializeToString(root);
+  const n = (v: number) => String(Math.round(v * 1000) / 1000);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
+    `width="${n(part.w)}" height="${n(part.h)}" viewBox="${n(part.x)} ${n(part.y)} ${n(part.w)} ${n(part.h)}">${inner}</svg>`
+  );
+}
+
+/** The source of an SVG file as a data URL. */
+export function svgDataUrl(text: string): string {
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+}
+
+/** A loaded SVG from a data URL as a whole picture (its URL kept as it is). */
+function svgPictureOfUrl(img: HTMLImageElement, dataUrl: string): Picture {
+  const W = img.naturalWidth || 300;
+  const H = img.naturalHeight || 150;
+  return { kind: "svg", canvas: null, width: W, height: H, draw: (ctx, x, y, w, h) => ctx.drawImage(img, x, y, w, h), url: () => dataUrl };
+}
+
+/** An SVG data URL as a picture (loaded). */
+export function loadSvgPicture(dataUrl: string): Promise<Picture> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(svgPictureOfUrl(img, dataUrl));
+    img.onerror = () => reject(new Error("Das SVG-Bild ist beschädigt."));
+    img.src = dataUrl;
+  });
+}
 
 /** A periodic pattern: renders the parallelogram origin + [0,1)·a + [0,1)·b (default: a cell around p). */
 export interface PatternSource {
@@ -131,7 +223,7 @@ export function sourceFor(m: AppMosaic): PatternSource | null {
 }
 
 function paintContent(ctx: CanvasRenderingContext2D, c: MosaicContent<Picture>): void {
-  ctx.drawImage(c.image, c.rect.x, c.rect.y, c.rect.w, c.rect.h);
+  c.image.draw(ctx, c.rect.x, c.rect.y, c.rect.w, c.rect.h);
 }
 
 /**
@@ -156,7 +248,7 @@ export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: 
   const ctx = canvas.getContext("2d")!;
   ctx.setTransform(k, 0, 0, k, -rect.x * k, -rect.y * k);
   paint(ctx);
-  return { image: canvas, rect };
+  return { image: rasterPicture(canvas), rect };
 }
 
 // Object identities as short keys (for caches elsewhere).
@@ -251,13 +343,14 @@ export function tileRegion(m: AppMosaic): { rect: Rect; seamless: boolean; size:
   const { t1, t2 } = groupData(g);
   const period = rectangularPeriod(t1, t2);
   const rect = period ? { x: 0, y: 0, w: period.w, h: period.h } : region;
-  const density = m.content ? m.content.image.width / m.content.rect.w : 0;
+  // An SVG is as fine as wanted: the size limit decides.
+  const density = !m.content ? 0 : m.content.image.kind === "svg" ? Infinity : m.content.image.width / m.content.rect.w;
   const k = Math.min(Math.max(density, 4), MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
   return { rect, seamless: period !== null, size: { width: Math.max(1, Math.round(rect.w * k)), height: Math.max(1, Math.round(rect.h * k)) } };
 }
 
 /** Content for a group from a saved picture of `rect` (repeated side by side if it is a seamless tile). */
-export function contentFromPicture(g: MosaicGroup, picture: Picture, rect: Rect, seamless: boolean): MosaicContent<Picture> | null {
+export function contentFromPicture(g: MosaicGroup, picture: HTMLCanvasElement, rect: Rect, seamless: boolean): MosaicContent<Picture> | null {
   const region = contentRect(g);
   if (!region) return null;
   return pictureOf((ctx) => {

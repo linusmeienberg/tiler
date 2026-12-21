@@ -10,7 +10,7 @@ import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
 import { overlayCheck, type OverlayResult } from "../analysis/deviation";
-import { contentRectOf, MAX_PICTURE_SIDE, pictureOf, sourceFor, thumbnail, type AppMosaic } from "../mosaic/picture";
+import { contentRectOf, pictureOf, sourceFor, svgDataUrl, svgPicture, thumbnail, type AppMosaic } from "../mosaic/picture";
 import { intoPatch, type Stroke } from "../mosaic/cell";
 import { History, placedMosaic, tableGroup, withGroup, withoutStrokes, withStrokes } from "../mosaic/mosaic";
 import { autosave, openMosaicFile, restore, saveMosaicFile } from "../mosaic/mosaicio";
@@ -92,7 +92,8 @@ let tool: Tool = "select";
 let order: RotationOrder = 4;
 let image: HTMLImageElement | null = null;
 /** A vector image (SVG) can be rasterized at any resolution: its content is taken finer. */
-let imageIsVector = false;
+/** The source of the analysis' image if it is an SVG (the mosaic takes a part of it as a vector image); null: a photo. */
+let imageSvg: string | null = null;
 let mode: Mode = loadMode();
 let view: View = { scale: 1, ox: 0, oy: 0 };
 const views: Record<Mode, View | null> = { analyse: null, orbifold: null, generate: null };
@@ -532,10 +533,11 @@ function analysisToMosaic(): AppMosaic | null {
   if (f.result?.status !== "fitted" || !f.template || !img) return null;
   // The mosaic shows exactly the orbifold placed into the photo (not a copy or shape of its own choosing).
   const patch = fittedPatch(f.template, f.result.T);
+  // Around the patch: an SVG stays a vector image (its part there), a photo is cut out at its own resolution (1 pixel per unit).
   const rect = contentRectOf(patch);
-  // A photo has its own resolution (1 pixel per unit); a vector image is taken as fine as the mosaic allows.
-  const density = imageIsVector ? MAX_PICTURE_SIDE / Math.max(rect.w, rect.h) : 1;
-  const content = pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, density);
+  const content = imageSvg
+    ? { image: svgPicture(img, imageSvg, rect), rect }
+    : pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, 1);
   // Where the orbifold lay in the photo is not part of the mosaic (placedMosaic: normal form).
   return placedMosaic(patch, "analyse", content);
 }
@@ -943,11 +945,24 @@ function fitView(): void {
   requestRender();
 }
 
-/** Load a photo into the analysis. */
+/** Load a photo (or an SVG, kept as a vector image) into the analysis. */
 function loadImage(url: string, credit: string | null = null, vector = /\.svg$/i.test(url)): void {
+  void loadImageAsync(url, credit, vector);
+}
+
+async function loadImageAsync(url: string, credit: string | null, vector: boolean): Promise<void> {
+  // An SVG is read as text and shown from a data URL of it: the mosaic keeps that source.
+  let svg: string | null = null;
+  if (vector) {
+    try {
+      svg = await (await fetch(url)).text();
+    } catch {
+      svg = null; // shown as a picture all the same, taken as a raster
+    }
+  }
   const img = new Image();
   img.onload = () => {
-    imageIsVector = vector;
+    imageSvg = svg;
     showMessage(null);
     // Example photos name their author and licence on the stage.
     $("#photo-credit").textContent = credit ?? "";
@@ -959,9 +974,9 @@ function loadImage(url: string, credit: string | null = null, vector = /\.svg$/i
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
   };
   img.onerror = () => {
-    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP)? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
+    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
   };
-  img.src = url;
+  img.src = svg ? svgDataUrl(svg) : url;
 }
 
 // --- input ------------------------------------------------------------------------
