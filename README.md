@@ -117,6 +117,19 @@ Koordinaten hinaus), wird die Gruppe zurückgewiesen. »Am SVG einrasten« unter
 den Werkzeugen (Taste E) schaltet das Einrasten aus, gedrückte Alt-Taste schaltet
 es vorübergehend um.
 
+**Konstruktionen annotieren.** »Datei → In der Analyse annotieren« gibt die
+Konstruktion als Bild in die Analyse, so wie ihre Datei sie zeigt; eine
+gespeicherte `.construction.svg` lässt sich dort auch mit »Foto öffnen« laden oder
+hineinziehen. Eingerastet wird dann nicht an der Zeichnung, sondern an der
+Konstruktion selbst, die in den Metadaten der Datei steckt: an ihren Punkten (auch
+Schnittpunkten) und Kreismittelpunkten genau so, wie tiler sie berechnet, und an
+ihren Geraden ohne Ende, auch jenseits des Bildrands. Was ausgeblendet ist, rastet
+nicht ein. Unter den Werkzeugen steht dann, welche Gruppen gezeigt sind und ob die
+Namen der Punkte: Ein Schalter ändert nur das CSS im `<style>` des Bildes – auch im
+Mosaik, das den Inhalt übernimmt –, alles andere, auch was ein Grafikprogramm
+hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Analyse, nicht zur
+Konstruktion.
+
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
 ![Prüfung: Abweichung zwischen Bild und Orbifold](docs/pruefung.jpg)
@@ -268,6 +281,9 @@ entsteht nicht doppelt. Die Kopie gehört nicht zur Gruppe, behält aber alle an
 (Hilfslinien bleiben also ausgeblendet), und ist danach unabhängig vom Original.
 Eine Gruppe darf Kopien anderer Gruppen enthalten; so baut man sich sein Repertoire
 selbst auf. Es gehört zur Konstruktion und wird mit ihr gespeichert.
+
+»Ansicht → Namen der Punkte« (N) zeigt oder verbirgt die Namen; in der Datei steht
+das als `.name { display: none }` im `<style>`.
 
 »Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den

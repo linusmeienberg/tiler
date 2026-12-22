@@ -1,7 +1,7 @@
 // A construction as an SVG document (internal; the public functions are in index.ts).
 import type { Construction, Frame, SvgOptions, Tag, Values, Vec } from "./types";
 import { evaluateTiles, pathData, tilesOf } from "./tiles";
-import { defaultStyle, defaultTileStyle, styleSheet, tileStyleSheet } from "./style";
+import { defaultStyle, defaultTileStyle, namesSheet, styleSheet, tileStyleSheet } from "./style";
 
 const escape = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -61,7 +61,7 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
     ...(options.title ? [`<title>${escape(options.title)}</title>`] : []),
     `<metadata id="tiler-construction">${escape(JSON.stringify(construction))}</metadata>`,
     `<style>`,
-    escape([styleSheet(options.style ?? defaultStyle(), unit), tileStyleSheet(options.tileStyles ?? {}, unit)].filter(Boolean).join("\n")),
+    escape([styleSheet(options.style ?? defaultStyle(), unit), tileStyleSheet(options.tileStyles ?? {}, unit), namesSheet(options.names ?? true)].filter(Boolean).join("\n")),
     `</style>`,
     ...(areas.length ? [`<g fill="${usual.fill}" stroke="${usual.stroke}" stroke-width="${2 * unit}" stroke-linejoin="round">`, ...areas, `</g>`] : []),
     `<g fill="none" stroke="#57534e" stroke-width="${unit}">`,

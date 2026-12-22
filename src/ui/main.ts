@@ -6,10 +6,11 @@ import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
-import { cornerAt, edgeAlong, primitivesOf, svgTree, type Primitives } from "../analysis/primitives";
+import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, svgTree, type Primitives } from "../analysis/primitives";
 import { Plane } from "../generate/plane";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
-import { isConstructionFile } from "../construct/files";
+import { hasSketch, isConstructionFile, readSketch, restyledSvg, sketchName, sketchSvg } from "../construct/files";
+import { tagsOf, type Sketch } from "../core/construct";
 import { createGroupForm } from "../construct/groups";
 import { sizeOf, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
@@ -104,6 +105,8 @@ let image: HTMLImageElement | null = null;
 let imageSvg: string | null = null;
 /** The corners and straight edges of that SVG, in image pixels: where elements snap to and are pinned. */
 let primitives: Primitives | null = null;
+/** The construction that SVG carries (a ».construction.svg«), as its drawing shows it; null: none. */
+let imageSketch: Sketch | null = null;
 /** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
 let snapping = loadSnapping();
 let altDown = false;
@@ -149,11 +152,15 @@ function snappedLine(d: Extract<Drag, { type: "create" }>): { points: [Point, Po
   return along ? { points: along.points, pinned: true, edge: along.edge } : { points: [d.from, d.to], pinned: false, edge: null };
 }
 
-/** The corners and edges of an SVG document; null where it cannot be read. */
-function primitivesFromSvg(text: string, width: number, height: number): Primitives | null {
+/**
+ * The corners and edges of an SVG document; null where it cannot be read. A construction is taken from its metadata: its points
+ * and lines exactly as it computes them, intersections and lines without end included, only what its style shows.
+ */
+function primitivesFromSvg(text: string, width: number, height: number, sketch: Sketch | null): Primitives | null {
   try {
     const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
-    return tree ? primitivesOf(tree, width, height) : null;
+    if (!tree) return null;
+    return sketch ? constructionPrimitives(sketch, rootMatrix(tree, width, height)) : primitivesOf(tree, width, height);
   } catch {
     return null;
   }
@@ -1056,17 +1063,36 @@ async function loadImageAsync(url: string, credit: string | null, vector: boolea
       svg = null; // shown as a picture all the same, taken as a raster
     }
   }
+  showImage(svg, svg ? null : url, credit, false);
+}
+
+/** An SVG given as text into the analysis: a construction handed over, or shown anew in another look (`keepView`). */
+function loadSvgText(svg: string, keepView: boolean): void {
+  showImage(svg, null, null, keepView);
+}
+
+function showImage(svg: string | null, url: string | null, credit: string | null, keepView: boolean): void {
+  let sketch: Sketch | null = null;
+  if (svg && hasSketch(svg)) {
+    try {
+      sketch = readSketch(svg);
+    } catch {
+      sketch = null; // shown as a drawing all the same
+    }
+  }
   const img = new Image();
   img.onload = () => {
     imageSvg = svg;
-    primitives = svg ? primitivesFromSvg(svg, img.naturalWidth || 300, img.naturalHeight || 150) : null;
+    imageSketch = sketch;
+    primitives = svg ? primitivesFromSvg(svg, img.naturalWidth || 300, img.naturalHeight || 150, sketch) : null;
     renderSnapToggle();
+    renderConstructionLook();
     showMessage(null);
     // Example photos name their author and licence on the stage.
     $("#photo-credit").textContent = credit ?? "";
     $("#photo-credit").hidden = !credit;
     image = img;
-    fitView();
+    if (!keepView) fitView();
     applyFit(); // a restored placement: its elements are corrected as after any change
     saveScene();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
@@ -1074,7 +1100,19 @@ async function loadImageAsync(url: string, credit: string | null, vector: boolea
   img.onerror = () => {
     showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
   };
-  img.src = svg ? svgDataUrl(svg) : url;
+  img.src = svg ? svgDataUrl(svg) : url!;
+}
+
+/** Datei → In der Analyse annotieren: the construction as its file shows it, as the picture of the analysis. */
+function annotateConstruction(): void {
+  setMode("analyse");
+  loadSvgText(sketchSvg(construct.sketch, sketchName()), false);
+}
+
+/** The look of the construction in the picture changed (groups shown or hidden, names): its CSS written anew, everything else as it was. */
+function restyleImage(change: (s: Sketch) => Sketch): void {
+  if (!imageSketch || !imageSvg) return;
+  loadSvgText(restyledSvg(imageSvg, change(imageSketch)), true);
 }
 
 // --- input ------------------------------------------------------------------------
@@ -1344,7 +1382,8 @@ stage.addEventListener("drop", (e) => {
   stage.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
   if (!file) return;
-  if (isConstructionFile(file.name)) void openConstruction(file);
+  // A construction dropped onto the analysis is its picture there.
+  if (isConstructionFile(file.name) && mode !== "analyse") void openConstruction(file);
   else if (isMosaicFile(file)) void openMosaic(file);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
@@ -1521,7 +1560,14 @@ createMenubar($("#menubar"), [
         action: () => void saveConstruction(),
       },
       SEPARATOR,
-      { label: "Foto öffnen …", shortcut: () => (mode === "construct" ? "" : "⌘O"), hint: "Ein Foto eines Musters in die Analyse laden", action: openPhoto },
+      {
+        label: "In der Analyse annotieren",
+        hint: "Die Konstruktion als Bild in die Analyse geben, so wie ihre Datei sie zeigt: Symmetrieelemente rasten dort exakt an ihren Punkten und Geraden ein",
+        unavailable: () => (construct.isEmpty ? "Noch nichts konstruiert." : null),
+        action: annotateConstruction,
+      },
+      SEPARATOR,
+      { label: "Foto öffnen …", shortcut: () => (mode === "construct" ? "" : "⌘O"), hint: "Ein Foto eines Musters (oder eine Zeichnung als SVG, auch eine Konstruktion) in die Analyse laden", action: openPhoto },
       { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png« oder ».tiling.svg«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
         label: "Mosaik speichern",
@@ -1611,6 +1657,17 @@ createMenubar($("#menubar"), [
         hint: "Bild bzw. Körper ganz in die Ansicht holen",
         action: () => {
           fitView();
+          requestRender();
+        },
+      },
+      {
+        label: "Namen der Punkte",
+        shortcut: () => (mode === "construct" ? "N" : ""),
+        hint: "Die Namen der Punkte in der Konstruktion zeigen oder verbergen – in der gespeicherten Datei als CSS (».name { display: none }«)",
+        checked: () => construct.namesShown,
+        unavailable: () => (mode === "construct" ? null : "Gilt für die Konstruktion; im Bild einer Konstruktion in der Analyse: Schalter unter den Werkzeugen."),
+        action: () => {
+          construct.toggleNames();
           requestRender();
         },
       },
@@ -1725,9 +1782,46 @@ function renderSnapToggle(): void {
   snapBox.checked = snapping;
   snapBox.disabled = !primitives;
   snapToggle.classList.toggle("disabled", !primitives);
+  const what = !primitives
+    ? ""
+    : imageSketch
+      ? `Punkte, Kreismittelpunkte und Geraden der Konstruktion, genau wie sie sie berechnet, nur was gezeigt ist (${primitives.corners.length} Punkte, ${(primitives.lines?.length ?? 0) + primitives.edges.length} Geraden und Kanten)`
+      : `Ecken, Kreismittelpunkte und gerade Kanten des SVG (${primitives.corners.length} Ecken, ${primitives.edges.length} Kanten)`;
   snapToggle.title = primitives
-    ? `Ecken, Kreismittelpunkte und gerade Kanten des SVG (${primitives.corners.length} Ecken, ${primitives.edges.length} Kanten): ein Element, das dort einrastet, ist verankert – es liegt exakt und wird nie verschoben. Alt gedrückt halten schaltet das Einrasten vorübergehend um.`
+    ? `${what}: ein Element, das dort einrastet, ist verankert – es liegt exakt und wird nie verschoben. Alt gedrückt halten schaltet das Einrasten vorübergehend um.`
     : "Nur bei einem SVG-Bild: seine Ecken und Kanten";
+}
+
+/** In the analysis, for the picture of a construction: which of its groups and whether the names are shown (changes only its CSS). */
+const constructionLook = Object.assign(document.createElement("div"), { className: "construction-look" });
+$("#tools-analyse").append(constructionLook);
+
+function renderConstructionLook(): void {
+  const sketch = imageSketch;
+  constructionLook.hidden = !sketch;
+  if (!sketch) return;
+  const row = (label: string, shown: boolean, title: string, set: (on: boolean) => void): HTMLLabelElement => {
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: shown });
+    box.addEventListener("change", () => set(box.checked));
+    const l = Object.assign(document.createElement("label"), { className: "tool-toggle", title });
+    l.append(box, " " + label);
+    return l;
+  };
+  const style = sketch.style ?? {};
+  constructionLook.replaceChildren(
+    Object.assign(document.createElement("h3"), { className: "tool-section", textContent: "Konstruktion" }),
+    row("Namen der Punkte", sketch.names !== false, "Die Namen der Punkte zeigen", (on) =>
+      restyleImage((s) => {
+        const { names: _, ...rest } = s;
+        return on ? rest : { ...rest, names: false };
+      }),
+    ),
+    ...tagsOf(sketch).map((t) =>
+      row(t, !style[t]?.hidden, `Die Gruppe »${t}« zeigen; nur Gezeigtes rastet ein`, (on) =>
+        restyleImage((s) => ({ ...s, style: { ...s.style, [t]: { ...(s.style?.[t] ?? { hidden: false }), hidden: !on } } })),
+      ),
+    ),
+  );
 }
 renderSnapToggle();
 orbifoldTools = createToolList(

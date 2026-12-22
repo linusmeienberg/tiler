@@ -102,6 +102,17 @@ export function styleSheet(style: Style, unit: number): string {
   return rules.join("\n");
 }
 
+/** The names of the points hidden, as CSS: `.name { display: none }`; empty where they are shown. */
+export const namesSheet = (shown: boolean): string => (shown ? "" : ".name { display: none }");
+
+/** Whether CSS (as `namesSheet` writes it) leaves the names of the points shown. */
+export function namesShownIn(css: string): boolean {
+  for (const [, selector, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (selector.split(",").some((s) => s.trim() === ".name") && /display\s*:\s*none/i.test(body)) return false;
+  }
+  return true;
+}
+
 export function styleFrom(css: string): Style {
   const found = new Map<Tag, TagStyle>();
   for (const [, selector, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

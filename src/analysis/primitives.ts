@@ -15,6 +15,7 @@
  * into one), no DOM.
  */
 import type { Point } from "../geometry/isometry";
+import { appearance, evaluate, evaluateTiles, tilesOf, type Sketch } from "../core/construct";
 
 /** An element of an SVG document: its name (without namespace), attributes and child elements. */
 export interface SvgNode {
@@ -26,6 +27,8 @@ export interface SvgNode {
 export interface Primitives {
   corners: Point[];
   edges: [Point, Point][];
+  /** Infinite lines, each through two points (from a construction: its lines go on beyond the picture). */
+  lines?: [Point, Point][];
 }
 
 /** x' = a·x + c·y + e, y' = b·x + d·y + f (as in SVG). */
@@ -258,14 +261,54 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
         n.children.forEach((c) => walk(c, m, size, depth + 1));
     }
   };
+  const v = numbers(root.attributes.viewBox ?? "");
+  const [w, h] = [length(root.attributes.width, width) ?? width, length(root.attributes.height, height) ?? height];
+  root.children.forEach((c) => walk(c, rootMatrix(root, width, height), v.length === 4 ? { w: v[2], h: v[3] } : { w, h }, 1));
+  return unique({ corners, edges }, Math.max(width, height));
+}
+
+/** From the coordinates of the document's root to the pixels of the picture it is shown as (width × height). */
+export function rootMatrix(root: SvgNode, width: number, height: number): Matrix {
   const w = length(root.attributes.width, width) ?? width;
   const h = length(root.attributes.height, height) ?? height;
   // The root's own box, stretched onto the picture (a browser draws an SVG image so).
   const fit = { ...IDENTITY, a: width / w, d: height / h };
   const top = then(viewBoxMatrix(root.attributes.viewBox, w, h, root.attributes.preserveAspectRatio), fit);
-  const v = numbers(root.attributes.viewBox ?? "");
-  root.children.forEach((c) => walk(c, then(parseTransform(root.attributes.transform), top), v.length === 4 ? { w: v[2], h: v[3] } : { w, h }, 1));
-  return unique({ corners, edges }, Math.max(width, height));
+  return then(parseTransform(root.attributes.transform), top);
+}
+
+/**
+ * The corners and lines of a construction, exactly as it computes them, in the pixels of a picture (`toImage`: from the
+ * construction's coordinates): its points (intersections too, drawn or not), the centers of its circles, its lines without end,
+ * and the corners and straight edges of its tiles. Only what is visible in its style.
+ */
+export function constructionPrimitives(sketch: Sketch, toImage: Matrix): Primitives {
+  const values = evaluate(sketch.construction, sketch.placement);
+  const looks = appearance(sketch);
+  const seen = (id: string): boolean => !looks[id]?.hidden;
+  const corners: Point[] = [];
+  const lines: [Point, Point][] = [];
+  const edges: [Point, Point][] = [];
+  for (const { id } of sketch.construction.steps) {
+    const v = values[id];
+    if (!v || !seen(id)) continue;
+    if (v.kind === "point") corners.push({ x: v.x, y: v.y });
+    else if (v.kind === "circle") corners.push(v.center);
+    else if (v.kind === "line") lines.push([v.a, v.b]);
+  }
+  const tiles = evaluateTiles(sketch.construction, values);
+  for (const { id } of tilesOf(sketch.construction)) {
+    const t = tiles[id];
+    if (!t || !seen(id)) continue;
+    for (const { edge } of t.pieces) {
+      corners.push(edge.a, edge.b);
+      if (edge.kind === "segment") edges.push([edge.a, edge.b]);
+    }
+  }
+  const map = (p: Point): Point => apply(toImage, p);
+  const size = Math.max(1, ...corners.map((p) => Math.max(Math.abs(map(p).x), Math.abs(map(p).y))));
+  const out = unique({ corners: corners.map(map), edges: edges.map(([p, q]): [Point, Point] => [map(p), map(q)]) }, size);
+  return { ...out, lines: lines.map(([p, q]): [Point, Point] => [map(p), map(q)]) };
 }
 
 /** Corners and edges listed once (equal up to rounding; edges in either direction). */
@@ -336,11 +379,17 @@ function foot(a: Point, b: Point, p: Point): Point {
 export function edgeAlong(prims: Primitives, from: Point, to: Point, radius: number): { edge: [Point, Point]; points: [Point, Point] } | null {
   let best: { edge: [Point, Point]; points: [Point, Point] } | null = null;
   let reach = Infinity;
-  for (const edge of prims.edges) {
+  const endless = new Set(prims.lines ?? []);
+  for (const edge of [...prims.edges, ...(prims.lines ?? [])]) {
     const [a, b] = edge;
     const [p, q] = [foot(a, b, from), foot(a, b, to)];
     const d = Math.max(distance(p, from), distance(q, to));
     if (d > radius || d >= reach) continue;
+    if (endless.has(edge)) {
+      // A line has no ends to be near.
+      [best, reach] = [{ edge: [p, q], points: [p, q] }, d];
+      continue;
+    }
     // Near the edge itself, not only its line: one of the drawn ends lies beside it (or the edge lies between them).
     const along = (r: Point): number => ((r.x - a.x) * (b.x - a.x) + (r.y - a.y) * (b.y - a.y)) / distance(a, b) ** 2;
     const [s, t] = [along(p), along(q)].sort((x, y) => x - y);
