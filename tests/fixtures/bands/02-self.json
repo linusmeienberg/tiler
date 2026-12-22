@@ -1,0 +1,71 @@
+{
+  "title": "An open band crossing itself once",
+  "set": {
+    "format": "tiler-bands",
+    "version": 1,
+    "bands": [
+      {
+        "id": "B1",
+        "corners": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 10,
+            "y": 0
+          },
+          {
+            "x": 0,
+            "y": 10
+          }
+        ],
+        "edges": [
+          {
+            "kind": "segment"
+          },
+          {
+            "kind": "segment"
+          },
+          {
+            "kind": "segment"
+          }
+        ],
+        "closed": false,
+        "look": {
+          "width": 2,
+          "fill": "#fef3c7",
+          "edge": "#1c1917",
+          "edgeWidth": 0.2
+        }
+      }
+    ],
+    "choices": []
+  },
+  "expected": {
+    "problems": [],
+    "crossings": [
+      {
+        "at": {
+          "x": 5,
+          "y": 5
+        },
+        "places": [
+          {
+            "band": "B1",
+            "at": 7.0710678118654755
+          },
+          {
+            "band": "B1",
+            "at": 31.213203435596427
+          }
+        ],
+        "over": 0
+      }
+    ]
+  }
+}

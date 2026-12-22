@@ -31,5 +31,6 @@ Die Konstruktion hat keine Kacheln mehr: Flächen zu bilden und zu färben ist A
    Export als `.tile.svg`. (erledigt)
 2. Mosaik: Kacheln laden, per Drag and Drop platzieren (mit Einrasten, drehen, spiegeln), `.mosaic.svg`, Rapport
    definieren und exportieren. (erledigt)
-3. Bänder: Werkzeug in der Parkettierung, `.band.svg`, Kreuzungen; Kreuzungen zwischen Bändern im Mosaik.
+3. Bänder: Werkzeug in der Parkettierung, `.band.svg`, Kreuzungen; Kreuzungen zwischen Bändern im Mosaik. (erledigt;
+   Kreuzungen zwischen einem Band und den Kopien des Rapports noch nicht)
 4. Später: regelbasierte Anordnung, Farbsymmetrie.

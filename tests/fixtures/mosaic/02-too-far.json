@@ -45,10 +45,10 @@
         }
       }
     ],
+    "bands": [],
     "placements": [
       {
         "id": "P1",
-        "tile": "Q",
         "motion": {
           "a": 1,
           "b": 0,
@@ -56,13 +56,14 @@
           "d": 1,
           "e": 0,
           "f": 0
-        }
+        },
+        "item": "Q"
       }
-    ]
+    ],
+    "choices": []
   },
   "placement": {
     "id": "P2",
-    "tile": "Q",
     "motion": {
       "a": 1,
       "b": 0,
@@ -70,7 +71,8 @@
       "d": 1,
       "e": 13,
       "f": 0
-    }
+    },
+    "item": "Q"
   },
   "radius": 1,
   "expected": {

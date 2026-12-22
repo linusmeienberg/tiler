@@ -1,10 +1,11 @@
 /**
- * Data types of mosaics: tiles (core/tile) put together in the plane, each a copy of a tile of the mosaic's library
- * moved by a motion, and the rapport – the smallest part that repeats, given by two translations.
+ * Data types of mosaics: tiles (core/tile) and bands (core/band) put together in the plane, each a copy of an item of the
+ * mosaic's library moved by a motion, and the rapport – the smallest part that repeats, given by two translations.
  *
  * All types are plain JSON data. Coordinates are those of an SVG document: x to the right, y down.
  */
 import type { Tile, Vec } from "../tile/types";
+import type { Band, CrossingChoice } from "../band/types";
 
 /**
  * A motion of the plane, as SVG writes it (`matrix(a b c d e f)`): (x, y) goes to (a·x + c·y + e, b·x + d·y + f).
@@ -19,11 +20,11 @@ export interface Motion {
   f: number;
 }
 
-/** A tile of the library put into the mosaic. Its id is unique among the placements. */
+/** A tile or band of the library put into the mosaic. Its id is unique among the placements. */
 export interface Placement {
   id: string;
-  /** The id of the tile in the library. */
-  tile: string;
+  /** The id of the tile or band in the library. */
+  item: string;
   motion: Motion;
 }
 
@@ -37,20 +38,25 @@ export interface Rapport {
   b: Vec;
 }
 
-/** A mosaic, as a file holds it: the tiles it is made of (each once), where they are, and its rapport if it has one. */
+/**
+ * A mosaic, as a file holds it: the tiles and bands it is made of (each once; ids unique among both), where they are, the
+ * decisions at crossings of the placed bands (by the ids of their placements), and its rapport if it has one.
+ */
 export interface MosaicDoc {
   format: "tiler-mosaic";
   version: 1;
   library: Tile[];
+  bands: Band[];
   placements: Placement[];
+  choices: CrossingChoice[];
   rapport?: Rapport;
 }
 
-/** What is wrong with a mosaic: at which placement (−1: the document; −2: the rapport), or which library tile. */
+/** What is wrong with a mosaic: at which placement (−1: the document; −2: the rapport), or which library item. */
 export interface MosaicProblem {
-  code: "not-a-mosaic" | "bad-tile" | "duplicate-tile" | "bad-placement" | "duplicate-placement" | "unknown-tile" | "not-a-motion" | "bad-rapport";
+  code: "not-a-mosaic" | "bad-tile" | "bad-band" | "duplicate-item" | "bad-placement" | "duplicate-placement" | "unknown-item" | "not-a-motion" | "bad-rapport";
   placement: number;
-  tile?: string;
+  item?: string;
 }
 
 /** A mosaic read from JSON, or the problems that prevent it. */

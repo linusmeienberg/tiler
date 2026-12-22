@@ -8,7 +8,7 @@ import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
 import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, svgTree, type Primitives } from "../analysis/primitives";
 import { Plane } from "../generate/plane";
-import { isTileFile, TileEditor, type TileTool } from "../generate/tiles";
+import { isBandFile, isTileFile, TileEditor, type TileTool } from "../generate/tiles";
 import { isMosaicFile, MosaicEditor, type MosaicTool } from "../mosaic/editor";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
 import { hasSketch, isConstructionFile, readSketch, restyledSvg, sketchName, sketchSvg } from "../construct/files";
@@ -1479,6 +1479,8 @@ stage.addEventListener("drop", (e) => {
   // Tiles dropped onto the Mosaik go into its library; elsewhere they are the tiles of the Parkettierung.
   else if (isTileFile(file.name) && mode === "mosaic") void mosaicFile(() => mosaicEditor.loadTiles(file));
   else if (isTileFile(file.name)) void openTiles(file);
+  else if (isBandFile(file.name) && mode === "mosaic") void mosaicFile(() => mosaicEditor.loadTiles(file));
+  else if (isBandFile(file.name)) void bandFile(() => tileEditor.openBands(file), true);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
     loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
@@ -1504,6 +1506,17 @@ async function mosaicFile(run: () => Promise<void>, show = false): Promise<void>
     showMessage(null);
     if (show && mode !== "mosaic") setMode("mosaic");
     if (show) fitView();
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** A file operation on the bands of the Parkettierung; a message where it fails. `show`: go there. */
+async function bandFile(run: () => Promise<void>, show = false): Promise<void> {
+  try {
+    await run();
+    showMessage(null);
+    if (show && mode !== "generate") setMode("generate");
   } catch (err) {
     showMessage(err instanceof Error ? err.message : String(err));
   }
@@ -1723,7 +1736,7 @@ const menubar = createMenubar($("#menubar"), [
         unavailable: () => (mosaicEditor.history.current.placements.length ? null : "Das Mosaik ist noch leer."),
         action: () => void mosaicFile(() => mosaicEditor.save()),
       },
-      { label: "Kacheln laden …", shown: only("mosaic"), hint: "Kachelsätze (».tile.svg« aus der Parkettierung) in die Bibliothek laden; auch mehrere", action: () => $<HTMLInputElement>("#mosaic-tiles-file").click() },
+      { label: "Kacheln und Bänder laden …", shown: only("mosaic"), hint: "Kachel- und Bändersätze (».tile.svg«, ».band.svg« aus der Parkettierung) in die Bibliothek laden; auch mehrere", action: () => $<HTMLInputElement>("#mosaic-tiles-file").click() },
       SEPARATOR,
       ...(["svg", "png"] as const).flatMap((format) =>
         (["rapport", "mosaic"] as const).map((what) => ({
@@ -1737,6 +1750,14 @@ const menubar = createMenubar($("#menubar"), [
           action: () => void mosaicFile(() => mosaicEditor.export(what, format)),
         })),
       ),
+      { label: "Bänder öffnen …", shown: only("generate"), hint: "Einen gespeicherten Bändersatz öffnen (».band.svg«); er ersetzt die Bänder hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#band-file").click() },
+      {
+        label: "Bänder speichern",
+        shown: only("generate"),
+        hint: "Die Bänder als Satz »name.band.svg« speichern: eine Zeichnung mit ihren genauen Mittellinien, ihrem Aussehen und dem Oben und Unten an den Kreuzungen",
+        unavailable: () => (tileEditor.bands.length ? null : "Noch keine Bänder: mit dem Werkzeug »Band« (N) welche zeichnen."),
+        action: () => void bandFile(() => tileEditor.saveBands()),
+      },
       { label: "Kacheln öffnen …", shown: only("generate"), shortcut: "⌘O", hint: "Einen gespeicherten Kachelsatz öffnen (».tile.svg«); er ersetzt die Kacheln hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#tile-file").click() },
       {
         label: "Kacheln speichern",
@@ -2062,6 +2083,14 @@ generateTools = createToolList(
       hint: "eine Kachel: reihum ihre Ecken anklicken, sie rasten am Motiv und am Orbifold ein (in jeder Kopie); für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
     },
+    {
+      id: "band",
+      label: "Band",
+      icon: ICONS.band,
+      key: "N",
+      hint: "ein Band: reihum seine Ecken anklicken, sie rasten ein wie bei der Kachel; zurück am Anfang ist es geschlossen, die Eingabetaste beendet es offen; wo Bänder sich kreuzen, wechseln oben und unten ab – ein Klick mit der Auswahl auf eine Kreuzung dreht sie um",
+      unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
+    },
   ],
   () => tileEditor.tool,
   (id) => tileEditor.setTool((id ?? "select") as TileTool),
@@ -2182,6 +2211,12 @@ $<HTMLInputElement>("#mosaic-tiles-file").addEventListener("change", (e) => {
   void mosaicFile(async () => {
     for (const f of files) await mosaicEditor.loadTiles(f);
   });
+});
+$<HTMLInputElement>("#band-file").addEventListener("change", (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) void bandFile(() => tileEditor.openBands(file));
 });
 $<HTMLInputElement>("#tile-file").addEventListener("change", (e) => {
   const input = e.target as HTMLInputElement;

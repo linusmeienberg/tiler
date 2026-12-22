@@ -27,8 +27,8 @@ was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 | **Konstruktion** | Muster mit Zirkel und Lineal konstruieren | `.construction.svg` | `.construction.svg` |
 | **Symmetrie** | Symmetrieelemente einzeichnen, Symmetriegruppe und Orbifold bestimmen | Foto, SVG oder Konstruktion | `.orbifold.svg` |
 | **Orbifold** | den Orbifold als Fläche in 3D ansehen und bemalen | `.orbifold.svg` | `.orbifold.svg` |
-| **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln zeichnen | `.orbifold.svg` | `.tile.svg` |
-| **Mosaik** | Kacheln zum Mosaik zusammensetzen, den Rapport festlegen | `.tile.svg` | `.mosaic.svg`; Rapport und Mosaik als SVG oder PNG |
+| **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln und Bänder zeichnen | `.orbifold.svg` | `.tile.svg`, `.band.svg` |
+| **Mosaik** | Kacheln und Bänder zum Mosaik zusammensetzen, den Rapport festlegen | `.tile.svg`, `.band.svg` | `.mosaic.svg`; Rapport und Mosaik als SVG oder PNG |
 
 Symmetrie, Orbifold und Parkettierung arbeiten am selben **Orbifold**: einer
 Symmetriegruppe, dem **Motiv** in ihrem Fundamentalbereich und der Malerei darauf.
@@ -238,11 +238,31 @@ speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
 
 »Kacheln öffnen …« (⌘O) lädt einen Satz wieder; er ersetzt die Kacheln.
 
+**Bänder** zeichnet das Werkzeug **Band** (N) genauso: Ecken anklicken, sie rasten
+ein, ein Kreis durch die letzte Ecke gibt einen Bogen. Zurück an der ersten Ecke ist
+das Band geschlossen, die Eingabetaste beendet es offen. Ein Band hat eine Breite,
+eine Farbe und Ränder (Farbe und Breite), rechts unter **Bänder**. Wo Bänder sich
+kreuzen, auch ein Band mit sich selbst, liegt eines oben: Entlang jedes Bandes wechseln
+oben und unten ab, wie bei einem Flechtband. Ein Klick mit der **Auswahl** auf eine
+Kreuzung legt dort das andere oben, und die übrigen folgen, so dass es weiter
+abwechselt. »Bänder speichern« schreibt `name.band.svg`:
+
+- `<metadata id="tiler-bands">`: die Bänder als JSON (Ecken, Kanten, geschlossen oder
+  offen, Aussehen) und die Entscheidungen an Kreuzungen,
+- `<style>`: je Band `.edge.band-B1` (die ganze Breite in der Farbe der Ränder) und
+  `.fill.band-B1` (das Innere),
+- `<defs>`: die Mittellinie jedes Bandes als `<path id="B1">`, mit echten Bögen,
+- `<g id="bands">`: jedes Band zweimal (`<use class="edge …">`, `<use class="fill …">`),
+- `<g id="crossings">`: an jeder Kreuzung (`<g id="crossing-1">`) das obere Band dort
+  noch einmal.
+
 ### 7. Ein Mosaik zusammensetzen
 
-Die Ansicht **Mosaik** setzt Kacheln zusammen. »Datei → Kacheln laden …« (oder
-Hineinziehen) bringt Kachelsätze aus der Parkettierung in die **Bibliothek** rechts;
-von dort zieht man Kacheln ins Bild, so oft man will. Kommt eine Kachel beim Ziehen
+Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder
+laden …« (oder Hineinziehen) bringt Kachel- und Bändersätze aus der Parkettierung in
+die **Bibliothek** rechts; von dort zieht man sie ins Bild, so oft man will. Bänder
+rasten ein wie Kacheln, mit ihren Ecken und Kanten. Wo platzierte Bänder sich kreuzen,
+wechseln oben und unten ebenfalls ab; ein Klick auf eine Kreuzung dreht sie um. Kommt eine Kachel beim Ziehen
 nahe an eine andere, rastet sie exakt ein: eine ihrer Ecken auf die nächste Ecke der
 anderen, und verläuft dort eine Kante (oder die Tangente eines Bogens) bis auf 8° wie
 eine Kante der anderen, wird sie genau daran ausgerichtet. Ausgewählte Kacheln
@@ -258,11 +278,13 @@ das Mosaik, wie es ist.
 
 »Mosaik speichern« (⌘S) schreibt `name.mosaic.svg`:
 
-- `<metadata id="tiler-mosaic">`: die Bibliothek, die Platzierungen (welche Kachel,
-  mit welcher Bewegung) und der Rapport als JSON;
+- `<metadata id="tiler-mosaic">`: die Bibliothek (Kacheln und Bänder), die
+  Platzierungen (was, mit welcher Bewegung), die Entscheidungen an Kreuzungen und der
+  Rapport als JSON;
 - `<style>`: das Aussehen jeder Kachel der Bibliothek (`.tile-K1 { fill: … }`);
 - `<defs>`: jede Kachel einmal, als `<path id="tile-K1">`;
-- `<g id="mosaic">`: je Platzierung ein `<use href="#tile-K1" transform="matrix(…)">`.
+- `<g id="mosaic">`: je platzierte Kachel ein `<use href="#tile-K1" transform="matrix(…)">`,
+  darüber die platzierten Bänder mit ihren Kreuzungen.
 
 ### 8. Konstruieren mit Zirkel und Lineal
 
@@ -342,7 +364,7 @@ Zeichnung übrig.
 | Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
 | Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Ecken), ⌘Z / ⇧⌘Z |
-| Parkettierung | V Auswahl, M Kachel (Alt: ohne Einrasten, Eingabetaste schliesst, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alle Kacheln, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für die Kacheln |
+| Parkettierung | V Auswahl (ein Klick auf eine Kreuzung dreht sie um), M Kachel, N Band (Alt: ohne Einrasten, Eingabetaste schliesst die Kachel bzw. beendet das Band offen, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alles, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für Kacheln und Bänder |
 
 ## Hintergrund
 
@@ -497,7 +519,8 @@ Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
 auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
-`tests/fixtures/tiles/` für Kacheln und `tests/fixtures/mosaic/` für das Einrasten im Mosaik.
+`tests/fixtures/tiles/` für Kacheln, `tests/fixtures/bands/` für Bänder und ihre Kreuzungen und
+`tests/fixtures/mosaic/` für das Einrasten im Mosaik.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.
@@ -517,6 +540,8 @@ die Kommentare direkt aus dem Quelltext.
 | `src/core/tile/` | Kacheln: Umrisse aus Strecken und Bögen, Prüfung, Pfad, Umriss, die Datei `.tile.svg` |
 | `src/generate/generate.ts` | die Ansicht Parkettierung: Ausbreitung, Export |
 | `src/generate/tiles.ts`, `src/generate/snap.ts` | das Kachelwerkzeug und die Kachelliste; wo es einrastet |
+| `src/core/band/` | Bänder: Mittellinien aus Strecken und Bögen, Kreuzungen und abwechselndes Oben und Unten, die Datei `.band.svg` |
+| `src/generate/banddraw.ts` | Bänder mit ihren Kreuzungen auf der Zeichenfläche |
 | `src/core/mosaic/` | Mosaike: Platzierungen, Bewegungen, exaktes Einrasten, Rapport, die Datei `.mosaic.svg` |
 | `src/mosaic/editor.ts` | die Ansicht Mosaik: Bibliothek, Ziehen und Einrasten, Rapport, Dateien und Export |
 | `src/generate/plane.ts` | die Ebene der Parkettierung als SVG auf dem Bildschirm |
