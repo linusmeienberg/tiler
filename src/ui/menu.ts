@@ -1,7 +1,9 @@
 /**
  * Menu bar component (design doc L5): built from a description of menus and
  * items. It knows nothing about where it is placed (L9). An item that is not
- * applicable right now is greyed out and says why in its tooltip (L2).
+ * applicable right now is greyed out and says why in its tooltip (L2). An item
+ * that has no function where the user is (another view) is not shown at all,
+ * nor is a menu without such items.
  */
 
 export interface MenuItem {
@@ -17,17 +19,40 @@ export interface MenuItem {
   submenu?: MenuItem[];
   /** For options: called when the menu opens; true shows a check mark. */
   checked?: () => boolean;
+  /** Called when the menu opens: false leaves the item out (it has no function in the current view). Default: shown. */
+  shown?: () => boolean;
 }
 
 export const SEPARATOR: MenuItem = { label: "—" };
 
 export interface Menu {
   label: string;
-  items: MenuItem[];
+  /** A function: the items are made anew each time the menu opens. */
+  items: MenuItem[] | (() => MenuItem[]);
 }
 
-/** Build the menu bar into `host`. Returns a function that closes any open menu. */
-export function createMenubar(host: HTMLElement, menus: Menu[]): () => void {
+/** The items shown now: without those left out, and without separators at the ends or next to each other. */
+function shownItems(menu: Menu): MenuItem[] {
+  const all = typeof menu.items === "function" ? menu.items() : menu.items;
+  const out: MenuItem[] = [];
+  for (const item of all) {
+    if (item === SEPARATOR) {
+      if (out.length && out[out.length - 1] !== SEPARATOR) out.push(item);
+    } else if (item.shown?.() ?? true) out.push(item);
+  }
+  while (out[out.length - 1] === SEPARATOR) out.pop();
+  return out;
+}
+
+export interface Menubar {
+  /** Close any open menu. */
+  close(): void;
+  /** Show only the menus that have items in the current view (call when the view changes). */
+  refresh(): void;
+}
+
+/** Build the menu bar into `host`. */
+export function createMenubar(host: HTMLElement, menus: Menu[]): Menubar {
   host.classList.add("menubar");
   let open: { button: HTMLButtonElement; popup: HTMLElement } | null = null;
 
@@ -82,14 +107,16 @@ export function createMenubar(host: HTMLElement, menus: Menu[]): () => void {
     return list;
   };
 
+  const titles: { menu: Menu; button: HTMLButtonElement }[] = [];
   for (const menu of menus) {
     const button = document.createElement("button");
+    titles.push({ menu, button });
     button.className = "menu-title";
     button.textContent = menu.label;
     button.setAttribute("aria-haspopup", "menu");
     const show = () => {
       close();
-      const popup = buildList(menu.items);
+      const popup = buildList(shownItems(menu));
       button.after(popup);
       const r = button.getBoundingClientRect();
       const h = host.getBoundingClientRect();
@@ -114,5 +141,9 @@ export function createMenubar(host: HTMLElement, menus: Menu[]): () => void {
     if (e.key === "Escape") close();
   });
   window.addEventListener("blur", close);
-  return close;
+  const refresh = (): void => {
+    for (const { menu, button } of titles) button.hidden = shownItems(menu).length === 0;
+  };
+  refresh();
+  return { close, refresh };
 }

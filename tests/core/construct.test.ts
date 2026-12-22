@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  appearance, apply, bind, clipLine, curveAt, defaultStyle, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, procedureOf, prune, remove, removeTag, renameTag, styleFrom, styleSheet, tag, tagsOf, targetAt, toSvg, untag, validate,
+  appearance, apply, namesSheet, namesShownIn, bind, clipLine, curveAt, defaultStyle, detach, elementsAt, elementsIn, emptyConstruction, evaluate, frameAround, freePoints, nextId, orders, parseConstruction, placementFrom, procedureOf, prune, remove, removeTag, renameTag, styleFrom, styleSheet, tag, tagsOf, targetAt, toSvg, untag, validate,
   withCircle, withDependents, withIntersections, withLine, withPoint,
   type Construction, type Edited, type Id, type Placement, type PointTarget, type Sketch, type Step, type Style, type Values,
 } from "../../src/core/construct";
@@ -276,5 +276,16 @@ describe("procedures", () => {
     const twice = tag(once.sketch.construction, ["C", made], "y");
     expect(procedureOf(twice, "y").inputs).toEqual(["A", "B"]);
     expect(procedureOf(once.sketch.construction, "x")).toEqual(procedureOf(x, "x")); // it does not grow
+  });
+});
+
+describe("names of points", () => {
+  it("are hidden by a rule of their own, and read back", () => {
+    expect(namesSheet(true)).toBe("");
+    expect(namesShownIn(namesSheet(false))).toBe(false);
+    expect(namesShownIn(".name.tag-x { display: none }\n.name { fill: red }")).toBe(true);
+    const svg = toSvg(triangle.construction, evaluate(triangle.construction, triangle.placement), { frame: { x: -4, y: -4, w: 8, h: 8 }, names: false });
+    expect(svg).toContain(".name { display: none }");
+    expect(namesShownIn(svg.match(/<style>([\s\S]*)<\/style>/)![1])).toBe(false);
   });
 });

@@ -141,12 +141,14 @@ export interface TileStyle {
   line: "solid" | "dashed" | "dotted";
 }
 
-/** A construction as a drawing: the steps, the locations of the free points, the look of the groups (absent: `defaultStyle`) and of single tiles (absent: `defaultTileStyle`). */
+/** A construction as a drawing: the steps, the locations of the free points, the look of the groups (absent: `defaultStyle`) and of single tiles (absent: `defaultTileStyle`), and whether the names of the points are shown. */
 export interface Sketch {
   construction: Construction;
   placement: Placement;
   style?: Style;
   tileStyles?: Record<Id, TileStyle>;
+  /** Whether the names of the points are shown; absent: they are. */
+  names?: boolean;
 }
 
 /**
@@ -296,6 +298,8 @@ export interface SvgOptions {
   style?: Style;
   /** The look of single tiles; absent: `defaultTileStyle`. */
   tileStyles?: Record<Id, TileStyle>;
+  /** Whether the names of the points are shown; absent: they are. */
+  names?: boolean;
   /** Title of the document. */
   title?: string;
 }

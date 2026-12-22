@@ -103,6 +103,33 @@ Eingepasst wird mit einer Ähnlichkeitsabbildung (Gruppen mit Drehungen um
 (\*\*, xx, \*x, \*2222, 22\*, 22x, 2\*22) oder affin (o, 2222), also immer
 so, dass die Gruppe erhalten bleibt.
 
+**Vektorgrafiken: verankerte Elemente.** Ist das Bild ein SVG, liest tiler seine
+Ecken (Enden der Stücke von Pfaden, Linien und Vielecken, Ecken von Rechtecken,
+Mittelpunkte von Kreisen und Ellipsen) und geraden Kanten, mit allen
+Transformationen und der viewBox. Die Werkzeuge rasten darauf ein: Ein
+Drehzentrum auf einer Ecke, eine Verschiebung oder Gleitachse von Ecke zu Ecke
+und eine Spiegelachse entlang einer Kante sind **verankert** (kleines dunkles
+Quadrat statt Griff). Ihre Lage gilt als exakt: Sie werden nie verschoben, weder
+von Hand noch beim Einpassen. Der Orbifold richtet sich genau nach ihnen, von Hand
+gezeichnete Elemente bestimmen nur, was die verankerten offenlassen. Passt kein
+Orbifold der Gruppe genau zu den verankerten Elementen (über das Runden der
+Koordinaten hinaus), wird die Gruppe zurückgewiesen. »Am SVG einrasten« unter
+den Werkzeugen (Taste E) schaltet das Einrasten aus, gedrückte Alt-Taste schaltet
+es vorübergehend um.
+
+**Konstruktionen annotieren.** »Datei → In der Analyse annotieren« gibt die
+Konstruktion als Bild in die Analyse, so wie ihre Datei sie zeigt; eine
+gespeicherte `.construction.svg` lässt sich dort auch mit »Foto öffnen« laden oder
+hineinziehen. Eingerastet wird dann nicht an der Zeichnung, sondern an der
+Konstruktion selbst, die in den Metadaten der Datei steckt: an ihren Punkten (auch
+Schnittpunkten) und Kreismittelpunkten genau so, wie tiler sie berechnet, und an
+ihren Geraden ohne Ende, auch jenseits des Bildrands. Was ausgeblendet ist, rastet
+nicht ein. Im Menü »Ansicht« steht dann, welche Gruppen der Konstruktion gezeigt sind
+und ob die Namen ihrer Punkte: Ein Umschalten ändert nur das CSS im `<style>` des Bildes – auch im
+Mosaik, das den Inhalt übernimmt –, alles andere, auch was ein Grafikprogramm
+hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Analyse, nicht zur
+Konstruktion.
+
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
 ![Prüfung: Abweichung zwischen Bild und Orbifold](docs/pruefung.jpg)
@@ -255,6 +282,9 @@ entsteht nicht doppelt. Die Kopie gehört nicht zur Gruppe, behält aber alle an
 Eine Gruppe darf Kopien anderer Gruppen enthalten; so baut man sich sein Repertoire
 selbst auf. Es gehört zur Konstruktion und wird mit ihr gespeichert.
 
+»Ansicht → Namen der Punkte« (N) zeigt oder verbirgt die Namen; in der Datei steht
+das als `.name { display: none }` im `<style>`.
+
 »Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
 Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
@@ -271,9 +301,9 @@ Zeichnung übrig.
 
 | | Maus und Tasten |
 |---|---|
-| alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
+| alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein; die Menüs zeigen nur, was im aktiven Modus etwas tut |
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
-| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
+| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
 | Generierung | Ziehen verschiebt die Ansicht, mit dem Pinsel (B, oder Shift halten) malt es; Leertaste+Ziehen verschiebt dann |
 

@@ -33,6 +33,10 @@ body {
   gap: 2px;
 }
 
+.menu-title[hidden] {
+  display: none;
+}
+
 .menu-title {
   border: none;
   background: none;
@@ -149,6 +153,30 @@ body {
 }
 
 .tool-button:disabled {
+  color: #a8a29e;
+  cursor: default;
+}
+
+/* A switch below the tools (Einrasten in the analysis). */
+.tool-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 8px 0;
+  padding-top: 10px;
+  border-top: 1px solid #e7e5e4;
+  font-size: 13px;
+  color: #44403c;
+  cursor: pointer;
+}
+
+.tool-toggle kbd {
+  margin-left: auto;
+  font-size: 10px;
+  color: #a8a29e;
+}
+
+.tool-toggle.disabled {
   color: #a8a29e;
   cursor: default;
 }
@@ -1137,3 +1165,4 @@ footer {
 .tile-look button[aria-pressed="true"] {
   background: #dbeafe;
 }
+

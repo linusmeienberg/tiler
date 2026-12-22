@@ -361,6 +361,16 @@ export function styleSheet(style: Style, unit: number): string {
   return styling.styleSheet(style, unit);
 }
 
+/** The names of the points hidden, as CSS (`.name { display: none }`, as `toSvg` writes it); empty where they are `shown`. */
+export function namesSheet(shown: boolean): string {
+  return styling.namesSheet(shown);
+}
+
+/** Whether the CSS of an SVG document leaves the names of the points shown: the reverse of `namesSheet`. */
+export function namesShownIn(css: string): boolean {
+  return styling.namesShownIn(css);
+}
+
 /**
  * The style from the CSS of an SVG document: the reverse of `styleSheet`. Of the rules for groups it reads
  * `display`, `stroke`, `fill` (colours as `#rgb`, `#rrggbb` or `rgb(…)`) and `stroke-dasharray`; everything else is ignored.

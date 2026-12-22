@@ -393,6 +393,21 @@ export class ConstructEditor {
     this.changed();
   }
 
+  /** The construction as it is now. */
+  get sketch(): Sketch {
+    return this.history.current;
+  }
+
+  get namesShown(): boolean {
+    return this.history.current.names !== false;
+  }
+
+  /** Show or hide the names of the points (undoable; saved as CSS in the file). */
+  toggleNames(): void {
+    const { names: _, ...now } = this.history.current;
+    this.history.apply(this.namesShown ? { ...now, names: false } : now);
+  }
+
   selectAll(): void {
     this.tool = "select";
     const hidden = hiddenIn(this.history.current);
@@ -504,6 +519,7 @@ export class ConstructEditor {
     } else if (e.key === "H" && e.shiftKey) this.toggleHelpers();
     else if (e.key === "h" || e.key === "H") this.act("hide");
     else if (e.key === "f" || e.key === "F") this.fit();
+    else if (e.key === "n" || e.key === "N") this.toggleNames();
     else if (e.key === "+" || e.key === "=") zoom(1.25);
     else if (e.key === "-") zoom(0.8);
     this.changed();
@@ -916,7 +932,7 @@ export class ConstructEditor {
         if (ring) points.push(`<circle class="halo ${ring}" cx="${p.x}" cy="${p.y}" r="8"/>`);
         points.push(`<circle class="point${step.op === "point" ? " free" : ""}${draft}"${color("fill")} cx="${p.x}" cy="${p.y}" r="4"/>`);
         // Ids are letters, digits, _ and - (checked by the core).
-        points.push(`<text class="name${draft}" x="${p.x + 8}" y="${p.y - 8}">${step.id}</text>`);
+        if (sketch.names !== false) points.push(`<text class="name${draft}" x="${p.x + 8}" y="${p.y - 8}">${step.id}</text>`);
       }
     });
     const areas: string[] = [];
