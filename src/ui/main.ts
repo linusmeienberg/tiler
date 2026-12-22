@@ -6,7 +6,7 @@ import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
-import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, svgTree, type Primitives } from "../analysis/primitives";
+import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, sketchMatrix, svgTree, type Primitives } from "../analysis/primitives";
 import { Plane } from "../generate/plane";
 import { isBandFile, isTileFile, TileEditor, type TileTool } from "../generate/tiles";
 import { isMosaicFile, MosaicEditor, type MosaicTool } from "../mosaic/editor";
@@ -664,15 +664,27 @@ function motifPrimitives(m: AppOrbifold): Primitives | null {
   if (!motif || motif.image.kind !== "svg") return null;
   const url = motif.image.url();
   try {
-    const tree = svgTree(new DOMParser().parseFromString(decodeURIComponent(url.slice(url.indexOf(",") + 1)), "image/svg+xml"));
+    const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
     if (!tree) return null;
     const { width, height } = motif.image;
-    const p = primitivesOf(tree, width, height);
+    // A construction: its own points, lines without end and circles, as it computes them – what is shown of it only.
+    let p: Primitives | null = null;
+    const toPicture = hasSketch(text) ? sketchMatrix(tree, width, height) : null;
+    if (toPicture) {
+      try {
+        p = constructionPrimitives(readSketch(text), toPicture);
+      } catch {
+        p = null;
+      }
+    }
+    p ??= primitivesOf(tree, width, height);
     const [kx, ky] = [motif.rect.w / width, motif.rect.h / height];
     const at = (q: Point): Point => ({ x: motif.rect.x + q.x * kx, y: motif.rect.y + q.y * ky });
     return {
       corners: p.corners.map(at),
       edges: p.edges.map(([a, b]): [Point, Point] => [at(a), at(b)]),
+      lines: (p.lines ?? []).map(([a, b]): [Point, Point] => [at(a), at(b)]),
       circles: (p.circles ?? []).map((c) => ({ center: at(c.center), radius: c.radius * kx })),
     };
   } catch {

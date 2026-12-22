@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { circleNear, cornerNear, motifGeometry } from "../../src/generate/snap";
+import { circleNear, cornerNear, cornersOnCircle, motifGeometry } from "../../src/generate/snap";
 import { tableGroup } from "../../src/orbifold/orbifold";
 import { copies } from "../../src/groups/patch";
 import { apply } from "../../src/geometry/isometry";
@@ -32,6 +32,12 @@ describe("snapping in the Parkettierung", () => {
     const at = { x: c.x, y: c.y + r + 1 };
     expect(circleNear(geo, patch, at, 3, on)).toEqual({ center: c, radius: r });
     expect(circleNear(geo, patch, at, 3, D[0])).toBeNull(); // not through that corner
+  });
+  it("lists the corners on a circle, in every copy it reaches", () => {
+    const on = cornersOnCircle(geo, patch, { center: c, radius: r }, [{ x: c.x + r, y: c.y }]);
+    // Where the diagonals meet it (four), and the corner of a tile given on it.
+    expect(on.length).toBe(5);
+    expect(on.every((q) => Math.abs(dist(q, c) - r) < 1e-9)).toBe(true);
   });
   it("a raster motif: only the patch", () => {
     expect(motifGeometry(patch, null).corners.length).toBe(4);

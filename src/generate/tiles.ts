@@ -20,7 +20,7 @@ import type { Patch } from "../groups/patch";
 import type { View } from "../geometry/view";
 import { History } from "../shared/history";
 import { saveFile } from "../shared/savefile";
-import { circleNear, cornerNear, motifGeometry, type Circle, type MotifGeometry } from "./snap";
+import { circleNear, cornerNear, cornersOnCircle, motifGeometry, type Circle, type MotifGeometry } from "./snap";
 import type { Primitives } from "../analysis/primitives";
 import { drawLines } from "./banddraw";
 import { bandDistance, bandsSvg, emptyBandSet, nextBandId, parseBands, type BandLine, type BandSet } from "../core/band";
@@ -76,6 +76,7 @@ export class TileEditor {
   private listed: Work | null = null;
   private bandsName = "baender";
   private listedSelection: string[] = [];
+  private circleCorners: { circle: Circle; corners: Point[] } | null = null;
 
   constructor(
     private readonly panel: HTMLElement,
@@ -128,11 +129,31 @@ export class TileEditor {
     return [...this.tiles.flatMap((t) => t.corners), ...this.bands.flatMap((b) => b.corners)];
   }
 
+  /** The corners on the circle chosen for an arc: only they can be the next corner (cached per circle). */
+  private onCircle(circle: Circle): Point[] {
+    if (this.circleCorners?.circle !== circle) {
+      const corners = this.geo && this.patch ? cornersOnCircle(this.geo, this.patch, circle, this.cornersOfTiles()) : [];
+      this.circleCorners = { circle, corners };
+    }
+    return this.circleCorners.corners;
+  }
+
   /** What a click at `at` would do; `free`: corners need not snap (Alt held). */
   private aim(at: Point, free: boolean): Aim {
     const chain = this.chain ?? { corners: [], edges: [] };
     const last = chain.corners[chain.corners.length - 1];
-    const snappedTo = free || !this.geo || !this.patch ? null : cornerNear(this.geo, this.patch, at, this.radius(), this.cornersOfTiles());
+    // On an arc only the corners on its circle can come next.
+    if (chain.via) {
+      let best: Point | null = null;
+      let reach = this.radius();
+      for (const q of this.onCircle(chain.via.circle)) {
+        const d = dist(q, at);
+        if (d <= reach) [best, reach] = [q, d];
+      }
+      if (!best) return { corner: at, snapped: false, circle: null, next: null, closed: false, refused: "Auf dem gewählten Kreis: nur einer der markierten Punkte darauf" };
+      at = best;
+    }
+    const snappedTo = chain.via ? at : free || !this.geo || !this.patch ? null : cornerNear(this.geo, this.patch, at, this.radius(), this.cornersOfTiles());
     const corner = snappedTo ?? at;
     const none = { corner, snapped: !!snappedTo, circle: null, next: null, closed: false };
     // A circle through the last corner, clicked where no corner is: the next edge is an arc on it.
@@ -334,6 +355,14 @@ export class TileEditor {
         ctx.beginPath();
         ctx.arc(circle.center.x, circle.center.y, circle.radius, 0, 2 * Math.PI);
         ctx.stroke();
+        // The points an arc on it can go to; near the pointer they stand out.
+        for (const q of this.onCircle(circle)) {
+          const near = Math.hypot(q.x - this.pointer.x, q.y - this.pointer.y) <= 4 * this.radius();
+          ctx.fillStyle = near ? "#ea580c" : "rgba(234, 88, 12, 0.6)";
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, (near ? 4.5 : 3) * px, 0, 2 * Math.PI);
+          ctx.fill();
+        }
       }
       if (aim.corner && aim.snapped) {
         ctx.strokeStyle = "#f59e0b";

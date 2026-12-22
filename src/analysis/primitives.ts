@@ -306,6 +306,25 @@ export function rootMatrix(root: SvgNode, width: number, height: number): Matrix
 }
 
 /**
+ * From the coordinates of the construction an SVG document carries (in `<metadata id="tiler-construction">`) to the pixels of
+ * the picture it is shown as (width × height): its root's, or – where it is wrapped, as a part of it cut out is – that of
+ * the inner <svg> holding it. null: the document carries no construction.
+ */
+export function sketchMatrix(root: SvgNode, width: number, height: number): Matrix | null {
+  const holds = (n: SvgNode): boolean => n.children.some((c) => c.name === "metadata" && c.attributes.id === "tiler-construction");
+  const outer = rootMatrix(root, width, height);
+  if (holds(root)) return outer;
+  const inner = root.children.find((c) => c.name === "svg" && holds(c));
+  if (!inner) return null;
+  const v = numbers(root.attributes.viewBox ?? "");
+  const size = v.length === 4 ? { w: v[2], h: v[3] } : { w: length(root.attributes.width, width) ?? width, h: length(root.attributes.height, height) ?? height };
+  const a = inner.attributes;
+  const [x, y] = [length(a.x, size.w) ?? 0, length(a.y, size.h) ?? 0];
+  const [w, h] = [length(a.width, size.w) ?? size.w, length(a.height, size.h) ?? size.h];
+  return then(then(viewBoxMatrix(a.viewBox, w, h, a.preserveAspectRatio), { ...IDENTITY, e: x, f: y }), outer);
+}
+
+/**
  * The corners and lines of a construction, exactly as it computes them, in the pixels of a picture (`toImage`: from the
  * construction's coordinates): its points (intersections too, drawn or not), the centers of its circles and its lines without end.
  * Only what is visible in its style.

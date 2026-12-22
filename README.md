@@ -214,12 +214,17 @@ exakt bestimmten Ecken. Man klickt reihum die Ecken an. Sie rasten ein, in jeder
 Kopie des Orbifolds:
 
 - an den Ecken des Patches,
-- an den Ecken des Motivs, wenn es eine Vektorgrafik ist (auch eine Konstruktion),
-  und an den Schnittpunkten seiner Linien und Kreise im Patch,
+- an den Ecken des Motivs, wenn es eine Vektorgrafik ist, und an den
+  Schnittpunkten seiner Linien und Kreise im Patch; ist das Motiv eine
+  Konstruktion, an ihren Punkten und an allen Schnittpunkten ihrer sichtbaren
+  Geraden und Kreise, so genau, wie die Konstruktion sie berechnet (ausgeblendete
+  Elemente zählen nicht),
 - an den Ecken schon gezeichneter Kacheln.
 
 Klickt man vor der nächsten Ecke auf einen Kreis des Motivs, der durch die letzte
-Ecke geht, wird die nächste Kante ein Bogen darauf, auf der Seite des Klicks.
+Ecke geht, wird die nächste Kante ein Bogen darauf, auf der Seite des Klicks. Die
+nächste Ecke muss dann auf diesem Kreis liegen: tiler markiert die Punkte darauf,
+die nahen hervorgehoben, und lässt nur sie zu.
 Zurück an der ersten Ecke ist die Kachel fertig; die Eingabetaste schliesst sie mit
 einer Strecke, ⌫ nimmt die letzte Ecke zurück, mit gedrückter Alt-Taste rastet
 nichts ein. Eine Kachel darf über mehrere Kopien des Orbifolds reichen. Ob die
