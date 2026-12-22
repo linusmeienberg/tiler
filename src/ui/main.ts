@@ -358,7 +358,8 @@ function applyFit(): void {
   if (f.result?.status !== "fitted" || !f.template || f.result.deviation < 1e-7) return;
   for (const el of orbifoldElements(scene)) {
     const feature = f.template.features.find((x) => x.id === f.assigned[el.id]);
-    if (feature) el.points = corrected(f.template, f.result.T, el, feature);
+    // Pinned elements are where the picture says; they are never moved.
+    if (feature && !el.pinned) el.points = corrected(f.template, f.result.T, el, feature);
   }
 }
 
@@ -366,6 +367,16 @@ function applyFit(): void {
 function fitContradiction(): Extract<AnalysisState, { kind: "contradiction" }> | null {
   const f = fitState();
   const r = f.result;
+  if (r?.status === "inconsistent" && f.template) {
+    const names = labels(scene);
+    const which = r.elements.map((id) => names.get(id) ?? "?").join(", ");
+    return {
+      kind: "contradiction",
+      text: `Widerspruch: Die verankerten Elemente liegen exakt fest, und kein Orbifold ${f.template.conway} passt genau zu ihnen – ${which} ${r.elements.length === 1 ? "läge" : "lägen"} neben ${r.elements.length === 1 ? "seiner Stelle" : "ihren Stellen"} (${(100 * r.deviation / r.size).toPrecision(2)} % der Orbifold-Größe).`,
+      next: "Verankerte Elemente werden nie verschoben: eine andere Gruppe wählen, anders zuordnen, oder ein verankertes Element aus der Auswahl nehmen.",
+      culprits: r.elements,
+    };
+  }
   if (r?.status !== "contradiction" || !f.template) return null;
   const names = labels(scene);
   const name = names.get(r.element) ?? "ein Element";
@@ -734,6 +745,7 @@ function analysisPending(): string | null {
     case "failed":
       return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
     case "contradiction":
+    case "inconsistent":
       return `Die ${chosenWord()} Elemente passen nicht zusammen – siehe Bild.`;
     case "fitted":
       return null;

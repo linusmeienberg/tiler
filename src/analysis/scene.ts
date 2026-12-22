@@ -19,6 +19,11 @@ export interface SceneElement {
    */
   points: Point[];
   order?: RotationOrder; // rotation only
+  /**
+   * Its place is given exactly (by the picture: a corner or edge of a vector graphic), not drawn by hand: the orbifold is
+   * placed so that it fits exactly, and it is never moved – neither by the fit nor by dragging.
+   */
+  pinned?: boolean;
 }
 
 export interface Scene {
@@ -164,10 +169,10 @@ export function hitsAt(scene: Scene, p: Point, radius: number): number[] {
   return hits.sort((a, b) => a.rank - b.rank || a.d - b.d || a.id - b.id).map((h) => h.id);
 }
 
-/** All handles within `radius` of p, nearest first. */
+/** All handles within `radius` of p, nearest first; pinned elements have none (they cannot be dragged). */
 export function handlesAt(scene: Scene, p: Point, radius: number): HandleRef[] {
   const out: { ref: HandleRef; d: number }[] = [];
-  for (const el of scene.elements) el.points.forEach((q, index) => {
+  for (const el of scene.elements) if (!el.pinned) el.points.forEach((q, index) => {
     const d = dist(q, p);
     if (d <= radius) out.push({ ref: { id: el.id, index }, d });
   });

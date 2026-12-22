@@ -146,3 +146,61 @@ describe("placing the orbifold by assigned elements", () => {
     }
   });
 });
+
+describe("pinned elements", () => {
+  /** The features of a group carried into the image by T0, as elements; `pin`: the ids pinned, `move`: shifts of single points. */
+  const placed = (conway: string, pin: number[], move: Record<number, Point> = {}) => {
+    const g = GROUPS.find((x) => x.conway === conway)!;
+    const t = templateOf(conway)!;
+    const T0 = sample(g.family);
+    const els: SceneElement[] = [];
+    const assigned: Record<number, string> = {};
+    t.features.forEach((f, i) => {
+      const id = i + 1;
+      const shift = move[id] ?? { x: 0, y: 0 };
+      const points = f.points.map((p, k) => {
+        const q = applyA(T0, p);
+        return k === 0 ? { x: q.x + shift.x, y: q.y + shift.y } : q;
+      });
+      const el: SceneElement = f.kind === "center" ? { id, kind: "rotation", order: f.order as 2 | 3 | 4 | 6, points: [points[0]] } : { id, kind: f.kind, points };
+      if (pin.includes(id)) el.pinned = true;
+      els.push(el);
+      assigned[id] = f.id;
+    });
+    return { t, T0, els, assigned };
+  };
+  const far = (T: Isometry, U: Isometry) => Math.max(...[[0, 0], [100, 0], [0, 100]].map(([x, y]) => Math.hypot(applyA(T, { x, y }).x - applyA(U, { x, y }).x, applyA(T, { x, y }).y - applyA(U, { x, y }).y)));
+
+  it("fix the orbifold where they are; elements drawn by hand do not move it", () => {
+    // *442: A, B, C are the corners. A and B pinned decide everything; C is drawn 6 px off.
+    const { t, T0, els, assigned } = placed("*442", [1, 2], { 3: { x: 6, y: -4 } });
+    const r = fitTemplate(t, els, assigned);
+    expect(r.status).toBe("fitted");
+    if (r.status !== "fitted") return;
+    expect(far(r.T, T0)).toBeLessThan(1e-6);
+    expect(r.deviation).toBeCloseTo(Math.hypot(6, 4), 3); // C is the one corrected
+  });
+  it("a slip drawn by hand is corrected, the same slip of a pinned element is refused", () => {
+    const loose = placed("*442", [], { 1: { x: 3, y: 0 } });
+    expect(fitTemplate(loose.t, loose.els, loose.assigned).status).toBe("fitted");
+    const pinned = placed("*442", [1, 2, 3], { 1: { x: 3, y: 0 } });
+    const r = fitTemplate(pinned.t, pinned.els, pinned.assigned);
+    expect(r.status).toBe("inconsistent");
+    if (r.status === "inconsistent") expect(r.elements[0]).toBe(1);
+  });
+  it("rounding as in a vector graphic is no contradiction", () => {
+    const { t, els, assigned } = placed("632", [1, 2, 3], { 1: { x: 0.004, y: -0.003 } });
+    expect(fitTemplate(t, els, assigned).status).toBe("fitted");
+  });
+  for (const g of GROUPS) {
+    it(`${g.conway}: all pinned → found exactly`, () => {
+      const { t, T0, els, assigned } = placed(g.conway, templateOf(g.conway)!.features.map((_, i) => i + 1));
+      const r = fitTemplate(t, els, assigned);
+      expect(r.status).toBe("fitted");
+      if (r.status !== "fitted") return;
+      // Where moving the orbifold along its axes does not change the group, only its shape and turn are fixed.
+      const free = ["o", "**", "xx", "*x"].includes(g.conway);
+      expect(free ? far({ ...r.T, tx: 0, ty: 0 }, { ...T0, tx: 0, ty: 0 }) : far(r.T, T0)).toBeLessThan(1e-6);
+    });
+  }
+});

@@ -249,6 +249,7 @@ function solve(
     return along.x * d.x + along.y * d.y >= 0 ? 1 : -1;
   };
   for (const { feature: f, el } of pairs) {
+    const before = A.length;
     if (f.kind === "center") {
       const r = pointRows(el.points[0]);
       A.push(r.x, r.y);
@@ -279,6 +280,13 @@ function solve(
       const r = vectorRows(v);
       A.push(r.x, r.y);
       rhs.push(sign * w.x, sign * w.y);
+    }
+    // A pinned element is a condition, not a wish: its rows weigh so much that the others only decide what it leaves open.
+    if (el.pinned) {
+      for (let r = before; r < A.length; r++) {
+        A[r] = A[r].map((c) => c * PIN_WEIGHT);
+        rhs[r] *= PIN_WEIGHT;
+      }
     }
   }
   // Shifts that do not change the group: put the template's middle where the drawn elements are.
@@ -443,13 +451,24 @@ function rank(t: Template, features: Feature[]): number {
   return basis.length;
 }
 
+/** How much more a pinned element weighs in the fit than one drawn by hand. */
+const PIN_WEIGHT = 1e4;
+
+/**
+ * How far (relative to the orbifold's size) a pinned element may lie from its place in the fitted orbifold: the rounding
+ * of coordinates in a vector graphic, nothing more.
+ */
+export const PINNED_TOLERANCE = 1e-4;
+
 export type FitResult =
   | { status: "unassigned"; elements: number[] }
   | { status: "underdetermined"; missing: Feature[] }
   | { status: "failed" }
   | { status: "fitted"; T: Affine; S: Affine; deviation: number }
   /** The best placement would move `element` by `deviation` – too far: the assignments do not fit together. */
-  | { status: "contradiction"; element: number; deviation: number; size: number };
+  | { status: "contradiction"; element: number; deviation: number; size: number }
+  /** Pinned elements that no orbifold of the group fits exactly: the one farthest from its place first. */
+  | { status: "inconsistent"; elements: number[]; deviation: number; size: number };
 
 /**
  * How far (relative to the orbifold's size) a marked element may lie from its
@@ -504,18 +523,19 @@ export function fitTemplate(t: Template, marked: readonly SceneElement[], assign
   }
   if (!best) return { status: "failed" };
   const T = inverse(best.S);
-  // Deviation in image pixels: how far the elements move.
-  let deviation = 0;
-  let worst = pairs[0].el.id;
-  for (const { el, feature } of pairs) {
+  // Deviation in image pixels: how far the elements would move.
+  const moves = pairs.map(({ el, feature }) => {
     const moved = corrected(t, T, el, feature);
-    el.points.forEach((p, i) => {
-      const d = moved[i] ? Math.hypot(moved[i].x - p.x, moved[i].y - p.y) : 0;
-      if (d > deviation) [deviation, worst] = [d, el.id];
-    });
-  }
+    return { el, d: Math.max(0, ...el.points.map((p, i) => (moved[i] ? Math.hypot(moved[i].x - p.x, moved[i].y - p.y) : 0))) };
+  });
   const polygon = t.domain.polygon.map((p) => applyA(T, p));
   const size = Math.max(...polygon.flatMap((p) => polygon.map((q) => Math.hypot(p.x - q.x, p.y - q.y))));
+  const off = moves.filter((m) => m.el.pinned && m.d > PINNED_TOLERANCE * size).sort((p, q) => q.d - p.d);
+  if (off.length) return { status: "inconsistent", elements: off.map((m) => m.el.id), deviation: off[0].d, size };
+  // Pinned elements stay where they are: only those drawn by hand are corrected.
+  const drawn = moves.filter((m) => !m.el.pinned);
+  const { el: worstEl, d: deviation } = drawn.reduce((p, q) => (q.d > p.d ? q : p), { el: pairs[0].el, d: 0 });
+  const worst = worstEl.id;
   if (deviation > MAX_DEVIATION * size) return { status: "contradiction", element: worst, deviation, size };
   return { status: "fitted", T, S: best.S, deviation };
 }
