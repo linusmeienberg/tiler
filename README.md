@@ -19,7 +19,7 @@ Ornamentgruppen. tiler hilft,
   Muster ergibt, zusammengeklebt zu einem Körper;
 - aus einem Bild oder einer eigenen Malerei ein neues Muster zu machen.
 
-Dafür gibt es vier Ansichten, umschaltbar oben links. Jede lädt und gibt aus,
+Dafür gibt es fünf Ansichten, umschaltbar oben links. Jede lädt und gibt aus,
 was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 
 | Ansicht | wofür | lädt | gibt aus |
@@ -28,6 +28,7 @@ was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 | **Symmetrie** | Symmetrieelemente einzeichnen, Symmetriegruppe und Orbifold bestimmen | Foto, SVG oder Konstruktion | `.orbifold.svg` |
 | **Orbifold** | den Orbifold als Fläche in 3D ansehen und bemalen | `.orbifold.svg` | `.orbifold.svg` |
 | **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln zeichnen | `.orbifold.svg` | `.tile.svg` |
+| **Mosaik** | Kacheln zum Mosaik zusammensetzen, den Rapport festlegen | `.tile.svg` | `.mosaic.svg`; Rapport und Mosaik als SVG oder PNG |
 
 Symmetrie, Orbifold und Parkettierung arbeiten am selben **Orbifold**: einer
 Symmetriegruppe, dem **Motiv** in ihrem Fundamentalbereich und der Malerei darauf.
@@ -237,7 +238,33 @@ speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
 
 »Kacheln öffnen …« (⌘O) lädt einen Satz wieder; er ersetzt die Kacheln.
 
-### 7. Konstruieren mit Zirkel und Lineal
+### 7. Ein Mosaik zusammensetzen
+
+Die Ansicht **Mosaik** setzt Kacheln zusammen. »Datei → Kacheln laden …« (oder
+Hineinziehen) bringt Kachelsätze aus der Parkettierung in die **Bibliothek** rechts;
+von dort zieht man Kacheln ins Bild, so oft man will. Kommt eine Kachel beim Ziehen
+nahe an eine andere, rastet sie exakt ein: eine ihrer Ecken auf die nächste Ecke der
+anderen, und verläuft dort eine Kante (oder die Tangente eines Bogens) bis auf 8° wie
+eine Kante der anderen, wird sie genau daran ausgerichtet. Ausgewählte Kacheln
+(Klick, Shift-Klick, ⌘A) zieht man zusammen; R dreht sie um 15° (Shift+R zurück),
+S spiegelt sie, ⌘D verdoppelt, Entf löscht.
+
+Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Ecken fest: den Ursprung
+und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt. Seine Kopien
+erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). »Rapport als SVG/PNG
+exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei einem
+rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
+das Mosaik, wie es ist.
+
+»Mosaik speichern« (⌘S) schreibt `name.mosaic.svg`:
+
+- `<metadata id="tiler-mosaic">`: die Bibliothek, die Platzierungen (welche Kachel,
+  mit welcher Bewegung) und der Rapport als JSON;
+- `<style>`: das Aussehen jeder Kachel der Bibliothek (`.tile-K1 { fill: … }`);
+- `<defs>`: jede Kachel einmal, als `<path id="tile-K1">`;
+- `<g id="mosaic">`: je Platzierung ein `<use href="#tile-K1" transform="matrix(…)">`.
+
+### 8. Konstruieren mit Zirkel und Lineal
 
 Die Ansicht **Konstruktion** ist ein eigenes Blatt, unabhängig vom Orbifold.
 **Lineal** (L) zieht die Gerade durch zwei Punkte, **Zirkel** (K) den Kreis um
@@ -314,6 +341,7 @@ Zeichnung übrig.
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
 | Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
+| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Ecken), ⌘Z / ⇧⌘Z |
 | Parkettierung | V Auswahl, M Kachel (Alt: ohne Einrasten, Eingabetaste schliesst, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alle Kacheln, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für die Kacheln |
 
 ## Hintergrund
@@ -469,7 +497,7 @@ Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
 auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
-`tests/fixtures/tiles/` für Kacheln.
+`tests/fixtures/tiles/` für Kacheln und `tests/fixtures/mosaic/` für das Einrasten im Mosaik.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.
@@ -489,6 +517,8 @@ die Kommentare direkt aus dem Quelltext.
 | `src/core/tile/` | Kacheln: Umrisse aus Strecken und Bögen, Prüfung, Pfad, Umriss, die Datei `.tile.svg` |
 | `src/generate/generate.ts` | die Ansicht Parkettierung: Ausbreitung, Export |
 | `src/generate/tiles.ts`, `src/generate/snap.ts` | das Kachelwerkzeug und die Kachelliste; wo es einrastet |
+| `src/core/mosaic/` | Mosaike: Platzierungen, Bewegungen, exaktes Einrasten, Rapport, die Datei `.mosaic.svg` |
+| `src/mosaic/editor.ts` | die Ansicht Mosaik: Bibliothek, Ziehen und Einrasten, Rapport, Dateien und Export |
 | `src/generate/plane.ts` | die Ebene der Parkettierung als SVG auf dem Bildschirm |
 | `src/space/` | die Ansicht Orbifold: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
 | `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `orbifold-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |

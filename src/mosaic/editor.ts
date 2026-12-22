@@ -1,0 +1,505 @@
+/**
+ * The view Mosaik: tiles from the Parkettierung (».tile.svg« sets, the
+ * library) put together by drag and drop. A tile dragged near another snaps
+ * exactly – corner onto corner, edge along edge (core/mosaic). The rapport, two
+ * translations given by three corners, says how the mosaic repeats; it and the
+ * whole mosaic are exported as SVG or PNG.
+ *
+ * The mosaic has its own history, is kept in the browser and saved as a
+ * ».mosaic.svg« file.
+ */
+import {
+  emptyMosaic, identityMotion, mirrored, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedTiles, snapPlacement, thenMotion, turned, withLibrary,
+  type MosaicDoc, type Motion, type Placement,
+} from "../core/mosaic";
+import { tileBounds, tilePath, type Tile, type Vec } from "../core/tile";
+import { History } from "../shared/history";
+import { saveFile } from "../shared/savefile";
+import { readTiles } from "../generate/tiles";
+import type { View } from "../geometry/view";
+
+const STORAGE_KEY = "tiler.mosaic";
+const HIT_PX = 10;
+
+export type MosaicTool = "select" | "rapport";
+
+/** A drag on the stage (pattern coordinates). */
+type Drag =
+  /** Placements moved together: where it began, their motions then, and the one grabbed (it snaps). */
+  | { type: "move"; start: Vec; ids: string[]; motions: Map<string, Motion>; grabbed: string; moved: boolean }
+  /** A tile of the library carried in from the panel; its placement under the pointer. */
+  | { type: "new"; placement: Placement; offset: Vec };
+
+export class MosaicEditor {
+  readonly history = new History<MosaicDoc>(restore() ?? emptyMosaic());
+  tool: MosaicTool = "select";
+  /** Show the copies of the rapport around the mosaic. */
+  showCopies = true;
+  private selected: string[] = [];
+  private drag: Drag | null = null;
+  /** The placements while being dragged (not yet a step of the history). */
+  private preview: MosaicDoc | null = null;
+  private pointer: Vec | null = null;
+  private scale = 1;
+  /** Corners of the rapport given so far. */
+  private rapport: Vec[] = [];
+  private currentName = "mosaik";
+  private listed: MosaicDoc | null = null;
+
+  constructor(
+    private readonly panel: HTMLElement,
+    /** Pattern coordinates of a screen point (client coordinates), or null outside the stage. */
+    private readonly toWorld: (clientX: number, clientY: number) => Vec | null,
+    private readonly changed: () => void,
+  ) {
+    this.history.subscribe((doc) => {
+      this.selected = this.selected.filter((id) => doc.placements.some((p) => p.id === id));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+      } catch {
+        /* storage full or unavailable */
+      }
+      changed();
+    });
+  }
+
+  get doc(): MosaicDoc {
+    return this.preview ?? this.history.current;
+  }
+
+  get selectedCount(): number {
+    return this.selected.length;
+  }
+
+  setTool(tool: MosaicTool): void {
+    this.tool = tool;
+    this.rapport = [];
+    this.changed();
+  }
+
+  private radius(): number {
+    return HIT_PX / this.scale;
+  }
+
+  /** The topmost placement at a location. */
+  private placementAt(at: Vec): string | null {
+    const tiles = placedTiles(this.history.current);
+    for (let i = tiles.length - 1; i >= 0; i--) {
+      const path = new Path2D(tilePath(tiles[i]));
+      if (hitContext().isPointInPath(path, at.x, at.y)) return tiles[i].id;
+    }
+    return null;
+  }
+
+  /** The corner of a placed tile nearest to `at` within reach. */
+  private cornerAt(at: Vec): Vec | null {
+    let best: Vec | null = null;
+    let reach = this.radius();
+    for (const t of placedTiles(this.history.current)) for (const p of t.corners) {
+      const d = Math.hypot(p.x - at.x, p.y - at.y);
+      if (d <= reach) [best, reach] = [p, d];
+    }
+    return best;
+  }
+
+  // --- input on the stage ----------------------------------------------------------------
+
+  /** Pointer down on the stage; true if the mosaic takes it (otherwise the view is panned). */
+  down(at: Vec, scale: number, shift: boolean): boolean {
+    this.scale = scale;
+    if (this.tool === "rapport") {
+      const corner = this.cornerAt(at);
+      if (!corner) return false;
+      this.rapport = [...this.rapport, corner];
+      if (this.rapport.length === 3) {
+        const [o, a, b] = this.rapport;
+        const r = { origin: o, a: { x: a.x - o.x, y: a.y - o.y }, b: { x: b.x - o.x, y: b.y - o.y } };
+        this.rapport = [];
+        if (Math.abs(r.a.x * r.b.y - r.a.y * r.b.x) > 1e-9 * Math.hypot(r.a.x, r.a.y) * Math.hypot(r.b.x, r.b.y)) {
+          this.history.apply({ ...this.history.current, rapport: r });
+          this.tool = "select";
+        }
+      }
+      this.changed();
+      return true;
+    }
+    const id = this.placementAt(at);
+    if (!id) {
+      if (!shift) this.selected = [];
+      this.changed();
+      return false;
+    }
+    if (shift) this.selected = this.selected.includes(id) ? this.selected.filter((x) => x !== id) : [...this.selected, id];
+    else if (!this.selected.includes(id)) this.selected = [id];
+    const ids = this.selected.includes(id) ? this.selected : [id];
+    const motions = new Map(this.history.current.placements.filter((p) => ids.includes(p.id)).map((p) => [p.id, p.motion]));
+    this.drag = { type: "move", start: at, ids, motions, grabbed: id, moved: false };
+    this.changed();
+    return true;
+  }
+
+  move(at: Vec | null, scale: number): void {
+    this.pointer = at;
+    this.scale = scale;
+    const d = this.drag;
+    if (!d || !at) return;
+    const doc = this.history.current;
+    if (d.type === "move") {
+      d.moved ||= Math.hypot(at.x - d.start.x, at.y - d.start.y) * scale >= 3;
+      if (!d.moved) return;
+      const by = { x: at.x - d.start.x, y: at.y - d.start.y };
+      const grabbed = doc.placements.find((p) => p.id === d.grabbed)!;
+      const raw = moved(d.motions.get(d.grabbed)!, by);
+      const snapped = snapPlacement(doc, { ...grabbed, motion: raw }, d.ids, this.radius()).motion;
+      // What the snap changed (a move, perhaps a turn), the others take along: raw⁻¹ then snapped.
+      const fix = thenMotion(invert(raw), snapped);
+      this.preview = { ...doc, placements: doc.placements.map((p) => (d.ids.includes(p.id) ? { ...p, motion: thenMotion(moved(d.motions.get(p.id)!, by), fix) } : p)) };
+    } else {
+      // The middle of the tile under the pointer.
+      const raw = { ...d.placement, motion: { ...d.placement.motion, e: at.x - d.offset.x, f: at.y - d.offset.y } };
+      d.placement = raw;
+      const snapped = snapPlacement(doc, raw, [], this.radius());
+      this.preview = { ...doc, placements: [...doc.placements, snapped] };
+    }
+  }
+
+  up(): void {
+    const d = this.drag;
+    this.drag = null;
+    if (d && this.preview && (d.type === "new" || d.moved)) {
+      const next = this.preview;
+      this.preview = null;
+      this.history.apply(next);
+      if (d.type === "new") this.selected = [d.placement.id];
+    }
+    this.preview = null;
+    this.changed();
+  }
+
+  /** Keys of the view; true if one was used. */
+  key(e: KeyboardEvent): boolean {
+    const turn = (angle: number): void => this.transformSelected((m, c) => turned(m, angle, c));
+    if (e.key === "Escape") {
+      if (this.rapport.length) this.rapport = [];
+      else if (this.drag) {
+        this.drag = null;
+        this.preview = null;
+      } else if (this.selected.length) this.selected = [];
+      else if (this.tool !== "select") this.tool = "select";
+      else return false;
+    } else if (e.key === "r" || e.key === "R") turn(((e.shiftKey ? -1 : 1) * Math.PI) / 12);
+    else if (e.key === "s" || e.key === "S") this.transformSelected((m, c) => mirrored(m, c));
+    else if ((e.key === "Delete" || e.key === "Backspace") && this.selected.length) this.deleteSelected();
+    else return false;
+    this.changed();
+    return true;
+  }
+
+  /** Turn or mirror the selected placements together, about the middle of their bounds. */
+  private transformSelected(change: (m: Motion, about: Vec) => Motion): void {
+    if (!this.selected.length) return;
+    const doc = this.history.current;
+    const b = tileBounds(placedTiles({ ...doc, placements: doc.placements.filter((p) => this.selected.includes(p.id)) }));
+    if (!b) return;
+    const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    this.history.apply({ ...doc, placements: doc.placements.map((p) => (this.selected.includes(p.id) ? { ...p, motion: change(p.motion, c) } : p)) });
+  }
+
+  deleteSelected(): void {
+    const doc = this.history.current;
+    this.history.apply({ ...doc, placements: doc.placements.filter((p) => !this.selected.includes(p.id)) });
+  }
+
+  /** Copies of the selected placements, a little beside them, selected. */
+  duplicateSelected(): void {
+    const doc = this.history.current;
+    let next = doc;
+    const ids: string[] = [];
+    for (const p of doc.placements.filter((q) => this.selected.includes(q.id))) {
+      const id = nextPlacementId(next);
+      ids.push(id);
+      next = { ...next, placements: [...next.placements, { id, tile: p.tile, motion: moved(p.motion, { x: 3 * this.radius(), y: 3 * this.radius() }) }] };
+    }
+    if (!ids.length) return;
+    this.history.apply(next);
+    this.selected = ids;
+  }
+
+  selectAll(): void {
+    this.selected = this.history.current.placements.map((p) => p.id);
+    this.changed();
+  }
+
+  clearRapport(): void {
+    const { rapport: _, ...rest } = this.history.current;
+    this.history.apply(rest);
+  }
+
+  undo(): void {
+    this.history.undo();
+  }
+
+  redo(): void {
+    this.history.redo();
+  }
+
+  /** Begin carrying a library tile in from the panel; it follows the pointer until released over the stage. */
+  private carry(tile: Tile, e: PointerEvent): void {
+    const b = tileBounds([tile])!;
+    const offset = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const placement: Placement = { id: nextPlacementId(this.history.current), tile: tile.id, motion: identityMotion() };
+    this.drag = { type: "new", placement, offset };
+    const move = (ev: PointerEvent): void => {
+      const at = this.toWorld(ev.clientX, ev.clientY);
+      if (at) this.move(at, this.scale);
+      else this.preview = null;
+      this.changed();
+    };
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (this.toWorld(ev.clientX, ev.clientY)) this.up();
+      else {
+        this.drag = null;
+        this.preview = null;
+        this.changed();
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    move(e);
+  }
+
+  // --- drawing -----------------------------------------------------------------------
+
+  draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number): void {
+    this.scale = view.scale;
+    const px = 1 / view.scale;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#fafaf9";
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    const doc = this.doc;
+    const tiles = placedTiles(doc);
+    const paint = (t: Tile, alpha: number): void => {
+      const path = new Path2D(tilePath(t));
+      ctx.globalAlpha = alpha;
+      if (t.look.fill) {
+        ctx.fillStyle = t.look.fill;
+        ctx.fill(path);
+      }
+      if (t.look.stroke) {
+        ctx.strokeStyle = t.look.stroke;
+        ctx.lineWidth = 1.5 * px;
+        ctx.setLineDash(t.look.line === "dashed" ? [6 * px, 4 * px] : t.look.line === "dotted" ? [0, 4 * px] : []);
+        ctx.stroke(path);
+        ctx.setLineDash([]);
+      }
+      ctx.globalAlpha = 1;
+    };
+    // The copies of the rapport, faint, around the mosaic.
+    if (doc.rapport && this.showCopies) {
+      const { a, b } = doc.rapport;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+        if (!i && !j) continue;
+        const by = { x: i * a.x + j * b.x, y: i * a.y + j * b.y };
+        for (const t of tiles) paint(movedTile(t, { ...identityMotion(), e: by.x, f: by.y }), 0.45);
+      }
+    }
+    for (const t of tiles) paint(t, 1);
+    for (const t of tiles) {
+      if (!this.selected.includes(t.id) && !(this.drag?.type === "new" && t.id === this.drag.placement.id)) continue;
+      ctx.strokeStyle = "rgba(37, 99, 235, 0.5)";
+      ctx.lineWidth = 6 * px;
+      ctx.stroke(new Path2D(tilePath(t)));
+    }
+    // The rapport: its cell and its two translations.
+    const r = doc.rapport;
+    if (r) {
+      const { origin: o, a, b } = r;
+      ctx.strokeStyle = "#7c3aed";
+      ctx.lineWidth = 1.5 * px;
+      ctx.setLineDash([6 * px, 4 * px]);
+      ctx.beginPath();
+      ctx.moveTo(o.x, o.y);
+      ctx.lineTo(o.x + a.x, o.y + a.y);
+      ctx.lineTo(o.x + a.x + b.x, o.y + a.y + b.y);
+      ctx.lineTo(o.x + b.x, o.y + b.y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const ring = (p: Vec, color: string): void => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5 * px;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7 * px, 0, 2 * Math.PI);
+      ctx.stroke();
+    };
+    if (this.tool === "rapport") {
+      for (const p of this.rapport) ring(p, "#7c3aed");
+      const near = this.pointer && this.cornerAt(this.pointer);
+      if (near) ring(near, "#f59e0b");
+    }
+    ctx.restore();
+  }
+
+  status(): string {
+    if (this.tool === "rapport") {
+      const step = ["den Ursprung", "das Ende der ersten Verschiebung", "das Ende der zweiten Verschiebung"][this.rapport.length];
+      return `Rapport: ${step} anklicken – eine Ecke einer Kachel; der Rapport wiederholt das Mosaik um diese zwei Verschiebungen · Esc bricht ab`;
+    }
+    const n = this.selected.length;
+    const doc = this.history.current;
+    if (!doc.library.length) return "Mosaik: erst Kacheln laden (Datei → Kacheln laden …, oder ».tile.svg« hierher ziehen), dann aus der Bibliothek rechts ins Bild ziehen";
+    if (n) return `${n === 1 ? this.selected[0] : `${n} Kacheln`} ausgewählt: ziehen verschiebt, nahe an einer anderen Kachel rastet sie ein · R dreht um 15° (Shift: zurück), S spiegelt · ⌘D verdoppelt · Entf löscht`;
+    return "Kacheln aus der Bibliothek rechts ins Bild ziehen; nahe an einer anderen rasten sie ein, Ecke auf Ecke und Kante an Kante · Klick wählt aus · leere Fläche ziehen verschiebt die Ansicht";
+  }
+
+  /** The frame to fit the view to. */
+  bounds(): { x: number; y: number; w: number; h: number } | null {
+    return mosaicBounds(this.history.current) ?? tileBounds(this.history.current.library);
+  }
+
+  // --- panel -------------------------------------------------------------------------
+
+  /** The library (tiles to drag in) and the rapport; rebuilt when the mosaic changes. */
+  renderPanel(): void {
+    const doc = this.history.current;
+    if (this.listed === doc) return;
+    this.listed = doc;
+    const items = doc.library.map((t) => {
+      const b = tileBounds([t])!;
+      const m = 0.08 * Math.max(b.w, b.h);
+      const thumb = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="56" height="56"><path d="${tilePath(t)}" fill="${t.look.fill ?? "none"}" stroke="${t.look.stroke ?? "none"}" stroke-width="${(1.5 * Math.max(b.w, b.h)) / 56}"/></svg>`;
+      const item = Object.assign(document.createElement("button"), { className: "library-tile", title: `${t.id}: ins Bild ziehen` });
+      item.innerHTML = thumb + `<span>${t.id}</span>`;
+      item.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.carry(t, e);
+      });
+      return item;
+    });
+    const library = Object.assign(document.createElement("div"), { className: "library" });
+    library.append(...items);
+    const r = doc.rapport;
+    const len = (v: Vec): string => Math.hypot(v.x, v.y).toFixed(1);
+    this.panel.replaceChildren(
+      Object.assign(document.createElement("h2"), { textContent: "Bibliothek" }),
+      items.length ? library : Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Kacheln: Datei → Kacheln laden … (».tile.svg« aus der Parkettierung)." }),
+      Object.assign(document.createElement("h2"), { textContent: "Rapport" }),
+      Object.assign(document.createElement("p"), {
+        className: "info",
+        textContent: r ? `Verschiebungen ${len(r.a)} und ${len(r.b)} lang; mit dem Werkzeug Rapport (T) neu festlegen.` : "Noch keiner: mit dem Werkzeug Rapport (T) drei Ecken anklicken – Ursprung und die Enden zweier Verschiebungen.",
+      }),
+    );
+  }
+
+  // --- files -------------------------------------------------------------------------
+
+  /** Add the tiles of a ».tile.svg« to the library. */
+  async loadTiles(file: File): Promise<void> {
+    const set = readTiles(await file.text());
+    this.history.apply(withLibrary(this.history.current, set.tiles).mosaic);
+  }
+
+  async save(): Promise<void> {
+    const doc = this.history.current;
+    if (!doc.placements.length) throw new Error("Das Mosaik ist leer.");
+    const saved = await saveFile(new Blob([mosaicSvg(doc, { title: `Mosaik ${this.currentName}` })], { type: "image/svg+xml" }), `${this.currentName}.mosaic.svg`, {
+      description: "tiler-Mosaik (SVG)",
+      accept: { "image/svg+xml": [".svg"] },
+    });
+    if (saved) this.currentName = saved.replace(/(\.mosaic)?\.svg$/i, "");
+  }
+
+  async open(file: File): Promise<void> {
+    this.history.apply(readMosaic(await file.text()));
+    this.currentName = file.name.replace(/(\.mosaic)?\.svg$/i, "");
+  }
+
+  /**
+   * Export as SVG or PNG: the rapport (`rapport`: the mosaic with its copies around, cut to the bounds of the cell – for a
+   * rectangular rapport a seamless tile), or the mosaic as it is (with the copies, where they are shown).
+   */
+  async export(what: "rapport" | "mosaic", format: "svg" | "png"): Promise<void> {
+    const doc = this.history.current;
+    if (!doc.placements.length) throw new Error("Das Mosaik ist leer.");
+    if (what === "rapport" && !doc.rapport) throw new Error("Noch kein Rapport festgelegt.");
+    let svg: string;
+    if (what === "rapport") {
+      const { origin: o, a, b } = doc.rapport!;
+      const xs = [o.x, o.x + a.x, o.x + b.x, o.x + a.x + b.x];
+      const ys = [o.y, o.y + a.y, o.y + b.y, o.y + a.y + b.y];
+      const frame = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      svg = mosaicSvg(doc, { title: `Rapport ${this.currentName}`, repeat: 3, frame });
+    } else svg = mosaicSvg(doc, { title: `Mosaik ${this.currentName}`, repeat: doc.rapport && this.showCopies ? 2 : 0 });
+    const name = `${this.currentName}.${what === "rapport" ? "rapport" : "mosaik"}.${format}`;
+    if (format === "svg") {
+      await saveFile(new Blob([svg], { type: "image/svg+xml" }), name, { description: "SVG", accept: { "image/svg+xml": [".svg"] } });
+      return;
+    }
+    const png = await rasterize(svg, 2048);
+    await saveFile(png, name, { description: "PNG", accept: { "image/png": [".png"] } });
+  }
+}
+
+/** The inverse of a motion that keeps lengths. */
+function invert(m: Motion): Motion {
+  const det = m.a * m.d - m.b * m.c;
+  const [a, b, c, d] = [m.d / det, -m.b / det, -m.c / det, m.a / det];
+  return { a, b, c, d, e: -(a * m.e + c * m.f), f: -(b * m.e + d * m.f) };
+}
+
+let hitCanvas: CanvasRenderingContext2D | null = null;
+/** A context for point-in-path tests (no transform). */
+function hitContext(): CanvasRenderingContext2D {
+  return (hitCanvas ??= document.createElement("canvas").getContext("2d")!);
+}
+
+/** An SVG document as a PNG, its larger side `max` pixels. */
+function rasterize(svg: string, max: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = max / Math.max(img.naturalWidth, img.naturalHeight);
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error("Das Bild ließ sich nicht erzeugen."))), "image/png");
+    };
+    img.onerror = () => reject(new Error("Das Bild ließ sich nicht erzeugen."));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+
+/** The mosaic in a ».mosaic.svg« document; throws an Error with a message for the user. */
+export function readMosaic(text: string): MosaicDoc {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const json = doc.getElementById("tiler-mosaic")?.textContent;
+  if (!json) throw new Error("Die Datei enthält kein Mosaik (erwartet: ein mit tiler gespeichertes »name.mosaic.svg«).");
+  let data: unknown = null;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    /* reported below */
+  }
+  const parsed = parseMosaic(data);
+  if (!parsed.ok) throw new Error("Das Mosaik in der Datei ist beschädigt.");
+  return parsed.mosaic;
+}
+
+export const isMosaicFile = (name: string): boolean => /\.mosaic\.svg$/i.test(name);
+
+function restore(): MosaicDoc | null {
+  try {
+    const parsed = parseMosaic(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
+    return parsed.ok ? parsed.mosaic : null;
+  } catch {
+    return null;
+  }
+}

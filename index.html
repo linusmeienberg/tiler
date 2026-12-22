@@ -13,7 +13,8 @@
         <button data-mode="construct" title="Muster mit Zirkel und Lineal konstruieren">Konstruktion</button>
         <button data-mode="analyse" title="In einem Foto, einer Zeichnung oder einer Konstruktion Symmetrieelemente einzeichnen und Symmetriegruppe und Orbifold bestimmen">Symmetrie</button>
         <button data-mode="orbifold" title="Den Orbifold als Fläche in 3D ansehen und bemalen">Orbifold</button>
-        <button data-mode="generate" title="Den Orbifold über die Ebene ausbreiten">Parkettierung</button>
+        <button data-mode="generate" title="Den Orbifold über die Ebene ausbreiten und darauf Kacheln zeichnen">Parkettierung</button>
+        <button data-mode="mosaic" title="Kacheln zum Mosaik zusammensetzen und den Rapport festlegen">Mosaik</button>
       </div>
     </header>
     <div id="tools-area">
@@ -21,6 +22,7 @@
       <div id="tools-analyse"></div>
       <div id="tools-orbifold"></div>
       <div id="tools-generate"></div>
+      <div id="tools-mosaic" hidden></div>
       <!-- Settings moved into tool submenus (built by src/ui/toollist.ts). -->
       <div id="brush-options">
         <div class="row">
@@ -38,6 +40,8 @@
     <input type="file" id="orbifold-file" accept=".svg,image/svg+xml" hidden />
     <input type="file" id="construction-file" accept=".svg,image/svg+xml" hidden />
     <input type="file" id="tile-file" accept=".svg,image/svg+xml" hidden />
+    <input type="file" id="mosaic-file" accept=".svg,image/svg+xml" hidden />
+    <input type="file" id="mosaic-tiles-file" accept=".svg,image/svg+xml" multiple hidden />
     <main id="stage">
       <canvas id="canvas"></canvas>
       <!-- Empty state of the analysis (8.1): only the two ways in. -->
@@ -79,6 +83,7 @@
           <label class="row" title="Spiegelkanten, verklebte Kanten mit Pfeilen, Drehzentren und Spiegelecken"><input type="checkbox" id="orb-marks" checked /> Markierungen</label>
         </div>
 
+        <div id="side-mosaic" hidden></div>
         <div id="side-generate">
           <div id="tile-panel"></div>
           <h2>Export</h2>

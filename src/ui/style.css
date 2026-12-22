@@ -1167,3 +1167,28 @@ footer {
 .tile-look button[aria-pressed="true"] {
   background: #dbeafe;
 }
+
+/* The library of the Mosaik: tiles to drag into the picture. */
+.library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 64px);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.library-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #e7e5e4;
+  border-radius: 6px;
+  background: white;
+  cursor: grab;
+  touch-action: none;
+  font: 11px Georgia, serif;
+}
+
+.library-tile:hover {
+  border-color: #2563eb;
+}

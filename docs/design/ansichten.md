@@ -30,6 +30,6 @@ Die Konstruktion hat keine Kacheln mehr: Flächen zu bilden und zu färben ist A
 1. Parkettierung: Kachelwerkzeug auf dem ausgebreiteten Orbifold mit Einrasten an Motiv und Orbifold-Kanten, Farben,
    Export als `.tile.svg`. (erledigt)
 2. Mosaik: Kacheln laden, per Drag and Drop platzieren (mit Einrasten, drehen, spiegeln), `.mosaic.svg`, Rapport
-   definieren und exportieren.
+   definieren und exportieren. (erledigt)
 3. Bänder: Werkzeug in der Parkettierung, `.band.svg`, Kreuzungen; Kreuzungen zwischen Bändern im Mosaik.
 4. Später: regelbasierte Anordnung, Farbsymmetrie.
