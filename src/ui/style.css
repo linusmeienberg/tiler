@@ -33,6 +33,10 @@ body {
   gap: 2px;
 }
 
+.menu-title[hidden] {
+  display: none;
+}
+
 .menu-title {
   border: none;
   background: none;
@@ -1162,13 +1166,3 @@ footer {
   background: #dbeafe;
 }
 
-/* The look of a construction shown in the analysis: one switch per group. */
-.construction-look .tool-section {
-  margin-top: 14px;
-}
-
-.construction-look .tool-toggle {
-  margin-top: 2px;
-  padding-top: 0;
-  border-top: none;
-}

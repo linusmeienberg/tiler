@@ -124,8 +124,8 @@ hineinziehen. Eingerastet wird dann nicht an der Zeichnung, sondern an der
 Konstruktion selbst, die in den Metadaten der Datei steckt: an ihren Punkten (auch
 Schnittpunkten) und Kreismittelpunkten genau so, wie tiler sie berechnet, und an
 ihren Geraden ohne Ende, auch jenseits des Bildrands. Was ausgeblendet ist, rastet
-nicht ein. Unter den Werkzeugen steht dann, welche Gruppen gezeigt sind und ob die
-Namen der Punkte: Ein Schalter ändert nur das CSS im `<style>` des Bildes – auch im
+nicht ein. Im Menü »Ansicht« steht dann, welche Gruppen der Konstruktion gezeigt sind
+und ob die Namen ihrer Punkte: Ein Umschalten ändert nur das CSS im `<style>` des Bildes – auch im
 Mosaik, das den Inhalt übernimmt –, alles andere, auch was ein Grafikprogramm
 hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Analyse, nicht zur
 Konstruktion.
@@ -301,9 +301,9 @@ Zeichnung übrig.
 
 | | Maus und Tasten |
 |---|---|
-| alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein |
+| alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein; die Menüs zeigen nur, was im aktiven Modus etwas tut |
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
-| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
+| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
 | Generierung | Ziehen verschiebt die Ansicht, mit dem Pinsel (B, oder Shift halten) malt es; Leertaste+Ziehen verschiebt dann |
 

@@ -1,7 +1,7 @@
 /** UI wiring: tools, pointer/keyboard input, image loading, the orbifold fit. */
 import "./style.css";
 import "./layout.css";
-import { createMenubar, SEPARATOR } from "./menu";
+import { createMenubar, SEPARATOR, type MenuItem } from "./menu";
 import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
@@ -1086,13 +1086,13 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     imageSketch = sketch;
     primitives = svg ? primitivesFromSvg(svg, img.naturalWidth || 300, img.naturalHeight || 150, sketch) : null;
     renderSnapToggle();
-    renderConstructionLook();
     showMessage(null);
     // Example photos name their author and licence on the stage.
     $("#photo-credit").textContent = credit ?? "";
     $("#photo-credit").hidden = !credit;
     image = img;
     if (!keepView) fitView();
+    requestRender();
     applyFit(); // a restored placement: its elements are corrected as after any change
     saveScene();
     syncMosaicFromAnalysis(); // a new photo with the elements already drawn
@@ -1101,6 +1101,18 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
   };
   img.src = svg ? svgDataUrl(svg) : url!;
+}
+
+/** ⌘Z, ⇧⌘Z: construction and analysis have their own histories (the analysis none to redo); elsewhere the mosaic's. */
+function undoInView(redo: boolean): void {
+  if (mode === "construct") {
+    if (redo) construct.redo();
+    else construct.undo();
+  } else if (mode === "analyse") {
+    if (!redo) undo();
+  } else if (redo) mosaic.redo();
+  else mosaic.undo();
+  requestRender();
 }
 
 /** Datei → In der Analyse annotieren: the construction as its file shows it, as the picture of the analysis. */
@@ -1277,15 +1289,7 @@ window.addEventListener("keydown", (e) => {
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
-    // Construction and analysis have their own histories. Elsewhere: the mosaic's.
-    if (mode === "construct") {
-      if (e.shiftKey) construct.redo();
-      else construct.undo();
-    }
-    else if (mode === "analyse") undo();
-    else if (e.shiftKey) mosaic.redo();
-    else mosaic.undo();
-    requestRender();
+    undoInView(e.shiftKey);
     return;
   }
   if (e.metaKey || e.ctrlKey) return;
@@ -1545,16 +1549,21 @@ $("#start-photo").addEventListener("click", openPhoto);
 $("#start-example").addEventListener("click", () => loadExample());
 $("#message-close").addEventListener("click", () => showMessage(null));
 
-createMenubar($("#menubar"), [
+/** In which view an item has a function. */
+const only = (...ms: Mode[]) => (): boolean => ms.includes(mode);
+const MOSAIC_MODES: Mode[] = ["analyse", "orbifold", "generate"];
+
+const menubar = createMenubar($("#menubar"), [
   {
     label: "Datei",
     items: [
       { label: "Neu", hint: "In der Konstruktion: ein leeres Blatt (⌘Z nimmt es zurück). Sonst: ein leerer Arbeitsbereich ohne Foto, Elemente und Mosaik", action: newWorkspace },
       SEPARATOR,
-      { label: "Konstruktion öffnen …", shortcut: () => (mode === "construct" ? "⌘O" : ""), hint: "Eine gespeicherte Konstruktion öffnen (».construction.svg«)", action: () => $<HTMLInputElement>("#construction-file").click() },
+      { label: "Konstruktion öffnen …", shown: only("construct"), shortcut: "⌘O", hint: "Eine gespeicherte Konstruktion öffnen (».construction.svg«)", action: () => $<HTMLInputElement>("#construction-file").click() },
       {
         label: "Konstruktion speichern",
-        shortcut: () => (mode === "construct" ? "⌘S" : ""),
+        shown: only("construct"),
+        shortcut: "⌘S",
         hint: "Als »name.construction.svg« speichern: eine Zeichnung für jedes Grafikprogramm, die Konstruktionsschritte stecken in der Datei",
         unavailable: () => (construct.isEmpty ? "Noch nichts konstruiert." : null),
         action: () => void saveConstruction(),
@@ -1562,22 +1571,25 @@ createMenubar($("#menubar"), [
       SEPARATOR,
       {
         label: "In der Analyse annotieren",
+        shown: only("construct"),
         hint: "Die Konstruktion als Bild in die Analyse geben, so wie ihre Datei sie zeigt: Symmetrieelemente rasten dort exakt an ihren Punkten und Geraden ein",
         unavailable: () => (construct.isEmpty ? "Noch nichts konstruiert." : null),
         action: annotateConstruction,
       },
       SEPARATOR,
-      { label: "Foto öffnen …", shortcut: () => (mode === "construct" ? "" : "⌘O"), hint: "Ein Foto eines Musters (oder eine Zeichnung als SVG, auch eine Konstruktion) in die Analyse laden", action: openPhoto },
-      { label: "Mosaik öffnen …", hint: "Ein gespeichertes Mosaik öffnen (».tiling.png« oder ».tiling.svg«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
+      { label: "Foto öffnen …", shown: only("analyse"), shortcut: "⌘O", hint: "Ein Foto eines Musters (oder eine Zeichnung als SVG, auch eine Konstruktion) in die Analyse laden", action: openPhoto },
+      { label: "Mosaik öffnen …", shown: only(...MOSAIC_MODES), hint: "Ein gespeichertes Mosaik öffnen (».tiling.png« oder ».tiling.svg«)", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
         label: "Mosaik speichern",
-        shortcut: () => (mode === "construct" ? "" : "⌘S"),
+        shown: only(...MOSAIC_MODES),
+        shortcut: "⌘S",
         hint: "Als Bild »name.symbol.tiling.png« speichern: eine nahtlose Kachel mit der Malerei, die Symmetriegruppe steckt in der Datei",
         unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
         action: () => void saveMosaic(),
       },
       {
         label: "Mosaik als SVG speichern",
+        shown: only(...MOSAIC_MODES),
         hint: "Als Vektorgrafik »name.symbol.tiling.svg« speichern: eine nahtlose Kachel, die Malerei als Pfade, das ganze Mosaik in der Datei – beim Öffnen bleiben die Striche Striche",
         unavailable: () => (mosaic.current.group ? null : "Das Mosaik ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
         action: () => void saveMosaic("svg"),
@@ -1589,12 +1601,8 @@ createMenubar($("#menubar"), [
           format === "png"
             ? "Den sichtbaren Ausschnitt der Pflasterung als PNG speichern (Auflösung im Export-Bereich)"
             : "Den sichtbaren Ausschnitt der Pflasterung als SVG speichern: exakt, die Malerei als Pfade, das Bild eingebettet",
-        unavailable: () =>
-          mode !== "generate"
-            ? "Exportiert wird die Pflasterung in der Ansicht »Generierung«."
-            : !mosaic.current.group
-              ? "Das Mosaik ist leer: erst eine Symmetriegruppe wählen oder bestimmen."
-              : null,
+        shown: only("generate"),
+        unavailable: () => (!mosaic.current.group ? "Das Mosaik ist leer: erst eine Symmetriegruppe wählen oder bestimmen." : null),
         action: () => void exportTiling(format),
       })),
     ],
@@ -1602,40 +1610,59 @@ createMenubar($("#menubar"), [
   {
     label: "Bearbeiten",
     items: [
+      {
+        label: "Rückgängig",
+        shortcut: "⌘Z",
+        hint: "Den letzten Schritt zurücknehmen (Konstruktion und Analyse haben je ihren eigenen Verlauf, sonst der des Mosaiks)",
+        action: () => undoInView(false),
+      },
+      {
+        label: "Wiederholen",
+        shortcut: "⇧⌘Z",
+        hint: "Den zurückgenommenen Schritt wiederholen",
+        shown: () => mode !== "analyse", // the analysis keeps no steps to redo
+        action: () => undoInView(true),
+      },
+      SEPARATOR,
       ...(["prune", "detach"] as const).map((action) => ({
         label: action === "prune" ? "Elemente löschen" : "Elemente herauslösen",
-        shortcut: () => (mode === "construct" ? (action === "prune" ? "Entf" : "⇧Entf") : ""),
+        shown: only("construct"),
+        shortcut: action === "prune" ? "Entf" : "⇧Entf",
         hint: action === "prune" ? "In der Konstruktion: die ausgewählten Elemente mit allem löschen, was davon abhängt" : "In der Konstruktion: nur die ausgewählten Elemente löschen; was darauf aufbaut, bekommt freie Punkte",
-        unavailable: () => (mode !== "construct" ? "Das gibt es in der Konstruktion." : construct.unavailable(action)),
+        unavailable: () => construct.unavailable(action),
         action: () => construct.act(action),
       })),
       {
         label: "Elemente aus- oder einblenden",
-        shortcut: () => (mode === "construct" ? "H" : ""),
+        shown: only("construct"),
+        shortcut: "H",
         hint: "In der Konstruktion: die ausgewählten Elemente der Gruppe »konstruktionshelfer« zuteilen, die ausgeblendet ist, oder sie wieder herausnehmen",
-        unavailable: () => (mode !== "construct" ? "Das gibt es in der Konstruktion." : construct.unavailable("hide")),
+        unavailable: () => construct.unavailable("hide"),
         action: () => construct.act("hide"),
       },
       SEPARATOR,
       {
         label: "Alle auswählen",
+        shown: only("construct", "analyse"),
         shortcut: "⌘A",
         hint: "Alle Elemente der Konstruktion oder der Analyse auswählen (in der Analyse bestimmen sie dann den Orbifold)",
-        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : mode !== "analyse" ? "Ausgewählt wird in der Analyse und in der Konstruktion." : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
         action: () => (mode === "construct" ? construct.selectAll() : setSelection(scene.elements.map((x) => x.id))),
       },
       {
         label: "Auswahl löschen",
-        shortcut: () => (mode === "construct" ? "" : "Entf"),
+        shown: only("analyse"),
+        shortcut: "Entf",
         hint: "Die ausgewählten Elemente löschen",
-        unavailable: () => (mode !== "analyse" ? "Gelöscht wird in der Analyse." : scene.selected?.length ? null : "Nichts ausgewählt."),
+        unavailable: () => (scene.selected?.length ? null : "Nichts ausgewählt."),
         action: deleteSelected,
       },
       SEPARATOR,
       {
         label: "Alle Elemente löschen",
+        shown: only("analyse"),
         hint: "Alle eingezeichneten Symmetrieelemente löschen, mit Auswahl, Gruppenwahl und Zuordnungen (⌘Z nimmt es zurück)",
-        unavailable: () => (mode !== "analyse" ? "Gelöscht wird in der Analyse." : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        unavailable: () => (scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
         action: deleteAllElements,
       },
     ],
@@ -1643,14 +1670,15 @@ createMenubar($("#menubar"), [
   {
     label: "Beispiele",
     items: [
-      ...EXAMPLES.map((e) => ({ label: e.label, hint: e.credit ? `In die Analyse laden – ${e.credit}` : "Ein gezeichnetes Testmuster mit der Symmetrie *442 in die Analyse laden", action: () => loadExample(e) })),
+      ...EXAMPLES.map((e) => ({ label: e.label, shown: only("analyse"), hint: e.credit ? `In die Analyse laden – ${e.credit}` : "Ein gezeichnetes Testmuster mit der Symmetrie *442 in die Analyse laden", action: () => loadExample(e) })),
       SEPARATOR,
-      { label: "Bildnachweise", hint: "Urheber und Lizenzen der Beispielfotos (öffnet GitHub)", action: () => window.open(CREDITS, "_blank", "noopener") },
+      { label: "Bildnachweise", shown: only("analyse"), hint: "Urheber und Lizenzen der Beispielfotos (öffnet GitHub)", action: () => window.open(CREDITS, "_blank", "noopener") },
     ],
   },
   {
     label: "Ansicht",
-    items: [
+    // Made anew when it opens: the groups of a construction in the analysis' picture.
+    items: () => [
       {
         label: "Einpassen",
         shortcut: "F",
@@ -1662,15 +1690,17 @@ createMenubar($("#menubar"), [
       },
       {
         label: "Namen der Punkte",
-        shortcut: () => (mode === "construct" ? "N" : ""),
+        shown: only("construct"),
+        shortcut: "N",
         hint: "Die Namen der Punkte in der Konstruktion zeigen oder verbergen – in der gespeicherten Datei als CSS (».name { display: none }«)",
         checked: () => construct.namesShown,
-        unavailable: () => (mode === "construct" ? null : "Gilt für die Konstruktion; im Bild einer Konstruktion in der Analyse: Schalter unter den Werkzeugen."),
         action: () => {
           construct.toggleNames();
           requestRender();
         },
       },
+      SEPARATOR,
+      ...constructionLookItems(),
       SEPARATOR,
       ...(
         [
@@ -1681,6 +1711,7 @@ createMenubar($("#menubar"), [
       ).map(([m, label, hint]) => ({
         label,
         hint,
+        shown: only("analyse"),
         checked: () => imageMode === m,
         unavailable: m === "original" ? undefined : checkUnavailable,
         action: () => setImageMode(m),
@@ -1692,7 +1723,7 @@ createMenubar($("#menubar"), [
           ["difference", "Platzierungshilfe: Abweichung", "Beim Platzieren eines Elements zeigen, wo das bewegte Bild vom Original abweicht: stimmt es, wird es um das Element dunkel"],
           ["off", "Platzierungshilfe: aus", "Elemente ohne Hilfe platzieren"],
         ] as const
-      ).map(([m, label, hint]) => ({ label, hint, checked: () => aidMode === m, action: () => setAidMode(m) })),
+      ).map(([m, label, hint]) => ({ label, hint, shown: only("analyse"), checked: () => aidMode === m, action: () => setAidMode(m) })),
     ],
   },
   {
@@ -1792,36 +1823,33 @@ function renderSnapToggle(): void {
     : "Nur bei einem SVG-Bild: seine Ecken und Kanten";
 }
 
-/** In the analysis, for the picture of a construction: which of its groups and whether the names are shown (changes only its CSS). */
-const constructionLook = Object.assign(document.createElement("div"), { className: "construction-look" });
-$("#tools-analyse").append(constructionLook);
-
-function renderConstructionLook(): void {
+/** Ansicht, in the analysis with the picture of a construction: whether its names and each of its groups are shown (changes only its CSS). */
+function constructionLookItems(): MenuItem[] {
   const sketch = imageSketch;
-  constructionLook.hidden = !sketch;
-  if (!sketch) return;
-  const row = (label: string, shown: boolean, title: string, set: (on: boolean) => void): HTMLLabelElement => {
-    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: shown });
-    box.addEventListener("change", () => set(box.checked));
-    const l = Object.assign(document.createElement("label"), { className: "tool-toggle", title });
-    l.append(box, " " + label);
-    return l;
-  };
+  if (!sketch) return [];
   const style = sketch.style ?? {};
-  constructionLook.replaceChildren(
-    Object.assign(document.createElement("h3"), { className: "tool-section", textContent: "Konstruktion" }),
-    row("Namen der Punkte", sketch.names !== false, "Die Namen der Punkte zeigen", (on) =>
-      restyleImage((s) => {
-        const { names: _, ...rest } = s;
-        return on ? rest : { ...rest, names: false };
+  return [
+    {
+      label: "Konstruktion: Namen der Punkte",
+      shown: only("analyse"),
+      hint: "Die Namen der Punkte im Bild der Konstruktion zeigen oder verbergen (ändert nur das CSS des Bildes)",
+      checked: () => sketch.names !== false,
+      action: () =>
+        restyleImage((s) => {
+          const { names: _, ...rest } = s;
+          return s.names === false ? rest : { ...rest, names: false };
+        }),
+    },
+    ...tagsOf(sketch).map(
+      (t): MenuItem => ({
+        label: `Konstruktion: Gruppe »${t}«`,
+        shown: only("analyse"),
+        hint: `Die Gruppe »${t}« im Bild der Konstruktion zeigen oder verbergen (ändert nur das CSS des Bildes); nur Gezeigtes rastet ein`,
+        checked: () => !style[t]?.hidden,
+        action: () => restyleImage((s) => ({ ...s, style: { ...s.style, [t]: { ...(s.style?.[t] ?? { hidden: false }), hidden: !s.style?.[t]?.hidden } } })),
       }),
     ),
-    ...tagsOf(sketch).map((t) =>
-      row(t, !style[t]?.hidden, `Die Gruppe »${t}« zeigen; nur Gezeigtes rastet ein`, (on) =>
-        restyleImage((s) => ({ ...s, style: { ...s.style, [t]: { ...(s.style?.[t] ?? { hidden: false }), hidden: !on } } })),
-      ),
-    ),
-  );
+  ];
 }
 renderSnapToggle();
 orbifoldTools = createToolList(
@@ -1891,6 +1919,7 @@ function loadMode(): Mode {
 function setMode(m: Mode): void {
   if (size.width > 0) views[mode] = view;
   mode = m;
+  menubar.refresh(); // only the menus with a function here
   try {
     localStorage.setItem(MODE_KEY, m);
   } catch {
