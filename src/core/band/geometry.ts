@@ -1,7 +1,9 @@
-// Bands as figures: lengths, places, crossings, pieces (internal; the public functions are in index.ts).
+// Band lines and strands as figures: lengths, places, joining, crossings, pieces (internal; the public functions are in index.ts).
 import type { TileEdge, Vec } from "../tile/types";
 import { sweepOf } from "../tile/geometry";
-import type { Band, BandPlace, BandSet, Crossing } from "./types";
+import type { BandLine, BandPlace, Crossing } from "./types";
+
+type Band = BandLine;
 
 const distance = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
 const n9 = (x: number): number => +x.toFixed(9);
@@ -101,12 +103,32 @@ function meetings(p: Piece, q: Piece): Vec[] {
   ];
 }
 
-/** All crossings of the bands of a set: with each other and with themselves; not at the corners where a band's edges meet. */
-export function crossingsOf(set: BandSet): Crossing[] {
-  const size = Math.max(1e-12, ...set.bands.flatMap((b) => b.corners.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))));
+/** The direction in which a line passes a place along it (radians, between 0 and π). */
+export function directionAt(band: Band, at: number): number {
+  const pieces = piecesOf(band);
+  const p = pieces.find((q) => at <= q.from + q.length) ?? pieces[pieces.length - 1];
+  const u = Math.min(Math.max(at - p.from, 0), p.length);
+  let t: number;
+  if (p.edge.kind === "segment") t = Math.atan2(p.b.y - p.a.y, p.b.x - p.a.x);
+  else {
+    const q = pointOn(p, u);
+    const r = Math.atan2(q.y - p.edge.center.y, q.x - p.edge.center.x);
+    t = r + Math.PI / 2;
+  }
+  t %= Math.PI;
+  return t < 0 ? t + Math.PI : t;
+}
+
+/** A crossing before it is decided. */
+export type Meeting = Omit<Crossing, "over">;
+
+/** All crossings of lines: with each other and with themselves; not at the corners where a line's edges meet. */
+export function crossingsOf(bands: Band[]): Meeting[] {
+  const size = Math.max(1e-12, ...bands.flatMap((b) => b.corners.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))));
   const tol = 1e-7 * size;
-  const all = set.bands.map((band) => ({ band, pieces: piecesOf(band) }));
-  const out: Crossing[] = [];
+  const all = bands.map((band) => ({ band, pieces: piecesOf(band) }));
+  const out: Meeting[] = [];
+  const byId = new Map(bands.map((b) => [b.id, b]));
   const isCorner = (band: Band, q: Vec): boolean => band.corners.some((c) => distance(c, q) <= tol);
   for (let i = 0; i < all.length; i++) {
     for (let j = i; j < all.length; j++) {
@@ -124,7 +146,9 @@ export function crossingsOf(set: BandSet): Crossing[] {
               { band: A.band.id, at: p.from + u },
               { band: B.band.id, at: q.from + v },
             ];
-            if (!out.some((c) => distance(c.at, x) <= tol && sameSet(c.places, places, tol))) out.push({ at: x, places });
+            if (!out.some((c) => distance(c.at, x) <= tol && sameSet(c.places, places, tol))) {
+              out.push({ at: x, places, directions: [directionAt(byId.get(places[0].band)!, places[0].at), directionAt(byId.get(places[1].band)!, places[1].at)] });
+            }
           }
         });
       });
@@ -141,7 +165,7 @@ function sameSet(p: BandPlace[], q: BandPlace[], tol: number): boolean {
  * Which place lies over at each crossing (0 or 1): where `chosen` says, and elsewhere so that along every band over and
  * under take turns, as far as that is possible (it is not on a closed band with an odd number of crossings on it).
  */
-export function overOf(set: BandSet, crossings: Crossing[], chosen: (c: Crossing) => 0 | 1 | null): (0 | 1)[] {
+export function overOf(bands: Band[], crossings: Meeting[], chosen: (c: Meeting) => 0 | 1 | null): (0 | 1)[] {
   // Each crossing has two passes; a pass is over (true) or under. The two passes of a crossing differ, and so do
   // passes one after the other along a band.
   const passes = crossings.flatMap((c, i) => c.places.map((place, k) => ({ crossing: i, k, place })));
@@ -151,7 +175,7 @@ export function overOf(set: BandSet, crossings: Crossing[], chosen: (c: Crossing
     next.set(b, [...(next.get(b) ?? []), a]);
   };
   for (let i = 0; i < passes.length; i += 2) link(i, i + 1);
-  for (const band of set.bands) {
+  for (const band of bands) {
     const order = passes.map((p, i) => ({ p, i })).filter(({ p }) => p.place.band === band.id).sort((x, y) => x.p.place.at - y.p.place.at);
     for (let k = 1; k < order.length; k++) link(order[k - 1].i, order[k].i);
     if (band.closed && order.length > 2) link(order[order.length - 1].i, order[0].i);
@@ -244,4 +268,72 @@ export function distanceTo(band: Band, q: Vec): number {
     }
   }
   return best;
+}
+
+/** The direction in which a line leaves its first corner (`atEnd` false) or arrives at its last (`atEnd` true), as a unit vector. */
+function tangentAtEnd(l: Band, atEnd: boolean): Vec {
+  const i = atEnd ? l.edges.length - 1 : 0;
+  const e = l.edges[i];
+  const [a, b] = [l.corners[i], l.corners[(i + 1) % l.corners.length]];
+  let v: Vec;
+  if (e.kind === "segment") v = { x: b.x - a.x, y: b.y - a.y };
+  else {
+    const p = atEnd ? b : a;
+    // Along the arc: perpendicular to the radius, the way it runs (clockwise: angles grow).
+    const r = { x: p.x - e.center.x, y: p.y - e.center.y };
+    v = e.clockwise ? { x: -r.y, y: r.x } : { x: r.y, y: -r.x };
+  }
+  const n = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / n, y: v.y / n };
+}
+
+/**
+ * Lines joined where their ends meet exactly (within `tol`): into strands, each a line of its own (open, or closed where it
+ * comes back), with the ids `prefix`1, `prefix`2, …. Where more than two ends meet, a strand goes on along the line that
+ * continues it most straightly – so that strands cross there rather than turn.
+ */
+export function strandsOf(lines: Band[], tol: number, prefix = "S"): Band[] {
+  const open = lines.filter((l) => !l.closed);
+  const reversed = (l: Band): Band => ({
+    ...l,
+    corners: [...l.corners].reverse(),
+    edges: [...l.edges].reverse().map((e): TileEdge => (e.kind === "arc" ? { ...e, clockwise: !e.clockwise } : e)),
+  });
+  const used = new Set<number>();
+  const out: Band[] = lines.filter((l) => l.closed).map((l) => ({ ...l }));
+  const ends = (l: Band): [Vec, Vec] => [l.corners[0], l.corners[l.corners.length - 1]];
+  for (let i = 0; i < open.length; i++) {
+    if (used.has(i)) continue;
+    used.add(i);
+    let strand = open[i];
+    // Grow at the end, then at the start (reversed).
+    for (let side = 0; side < 2; side++) {
+      for (let grown = true; grown; ) {
+        grown = false;
+        const tail = ends(strand)[1];
+        const going = tangentAtEnd(strand, true);
+        let best: { j: number; next: Band; straight: number } | null = null;
+        for (let j = 0; j < open.length; j++) {
+          if (used.has(j)) continue;
+          const [a, b] = ends(open[j]);
+          const next = distance(a, tail) <= tol ? open[j] : distance(b, tail) <= tol ? reversed(open[j]) : null;
+          if (!next) continue;
+          const t = tangentAtEnd(next, false);
+          const straight = going.x * t.x + going.y * t.y;
+          if (!best || straight > best.straight) best = { j, next, straight };
+        }
+        if (best) {
+          used.add(best.j);
+          strand = { ...strand, corners: [...strand.corners, ...best.next.corners.slice(1)], edges: [...strand.edges, ...best.next.edges] };
+          grown = true;
+        }
+      }
+      strand = reversed(strand);
+    }
+    // Back at its start: closed.
+    const [a, b] = ends(strand);
+    if (strand.corners.length > 2 && distance(a, b) <= tol) strand = { ...strand, corners: strand.corners.slice(0, -1), closed: true };
+    out.push(strand);
+  }
+  return out.map((s, i) => ({ ...s, id: `${prefix}${i + 1}` }));
 }

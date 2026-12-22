@@ -1,21 +1,21 @@
 /**
- * Bands on a canvas (pattern coordinates already set as its transform): each
- * drawn along its center line with its edges, and at every crossing the band
- * over drawn again there – as core/band writes them to SVG.
+ * Bands on a canvas (pattern coordinates already set as its transform), as
+ * core/band writes them to SVG: each strand drawn along its center line with
+ * its edges, and at every crossing the strand over drawn again there.
  */
-import { bandCrossings, bandPath, bandPiece, type Band, type BandSet } from "../core/band";
+import { bandPath, bandPiece, type BandLine, type BandLook, type Crossing } from "../core/band";
 
-/** `selected`: ids to mark; `px`: one screen pixel in pattern units; `alpha`: for faint copies. */
-export function drawBandSet(ctx: CanvasRenderingContext2D, set: BandSet, px: number, selected: readonly string[] = [], alpha = 1): void {
-  const stroke = (b: Band, path: Path2D, inside = path): void => {
-    if (b.look.edge) {
-      ctx.strokeStyle = b.look.edge;
-      ctx.lineWidth = b.look.width;
+/** `alpha`: for faint copies. */
+export function drawStrands(ctx: CanvasRenderingContext2D, strands: readonly BandLine[], crossings: readonly Crossing[], look: BandLook, alpha = 1): void {
+  const stroke = (path: Path2D, inside = path): void => {
+    if (look.edge) {
+      ctx.strokeStyle = look.edge;
+      ctx.lineWidth = look.width;
       ctx.stroke(path);
     }
-    if (b.look.fill) {
-      ctx.strokeStyle = b.look.fill;
-      ctx.lineWidth = Math.max(0, b.look.width - 2 * b.look.edgeWidth);
+    if (look.fill) {
+      ctx.strokeStyle = look.fill;
+      ctx.lineWidth = Math.max(0, look.width - 2 * look.edgeWidth);
       ctx.stroke(inside);
     }
   };
@@ -23,23 +23,33 @@ export function drawBandSet(ctx: CanvasRenderingContext2D, set: BandSet, px: num
   ctx.globalAlpha = alpha;
   ctx.lineCap = "butt";
   ctx.lineJoin = "round";
-  for (const b of set.bands) {
-    const path = new Path2D(bandPath(b));
-    if (selected.includes(b.id)) {
+  for (const s of strands) stroke(new Path2D(bandPath(s)));
+  const byId = new Map(strands.map((s) => [s.id, s]));
+  const w = look.width;
+  for (const c of crossings) {
+    const place = c.places[c.over];
+    const s = byId.get(place.band)!;
+    // A piece of it, not clipped: where it ends it lies on itself, so no seam shows; inside a little longer than the edges.
+    stroke(new Path2D(bandPiece(s, place.at - 2 * w, place.at + 2 * w)), new Path2D(bandPiece(s, place.at - 2 * w - look.edgeWidth, place.at + 2 * w + look.edgeWidth)));
+  }
+  ctx.restore();
+}
+
+/** Band lines flat, as in the Parkettierung: thin lines; `selected` ids marked. */
+export function drawLines(ctx: CanvasRenderingContext2D, lines: readonly BandLine[], px: number, selected: readonly string[] = []): void {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const l of lines) {
+    const path = new Path2D(bandPath(l));
+    if (selected.includes(l.id)) {
       ctx.strokeStyle = "rgba(37, 99, 235, 0.45)";
-      ctx.lineWidth = b.look.width + 8 * px;
+      ctx.lineWidth = 8 * px;
       ctx.stroke(path);
     }
-    stroke(b, path);
-  }
-  const byId = new Map(set.bands.map((b) => [b.id, b]));
-  for (const c of bandCrossings(set)) {
-    const place = c.places[c.over];
-    const b = byId.get(place.band)!;
-    const w = Math.max(...c.places.map((p) => byId.get(p.band)!.look.width));
-    // A piece of it, not clipped: where it ends it lies on itself, so no seam shows.
-    // The inside a little longer than the edges: it covers where the edges end across the band.
-    stroke(b, new Path2D(bandPiece(b, place.at - 2 * w, place.at + 2 * w)), new Path2D(bandPiece(b, place.at - 2 * w - b.look.edgeWidth, place.at + 2 * w + b.look.edgeWidth)));
+    ctx.strokeStyle = "#7c3aed";
+    ctx.lineWidth = 2.5 * px;
+    ctx.stroke(path);
   }
   ctx.restore();
 }

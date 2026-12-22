@@ -18,7 +18,8 @@ Alte Dateien müssen nicht lesbar bleiben.
 - **Kachel**: eine geschlossene, exakt definierte Kontur aus Strecken und Kreisbögen mit Farbe und Linie. Kacheln
   definiert der Nutzer in der Parkettierung; sie dürfen über mehrere Kopien des Orbifolds gehen. Ob sie zusammenpassen,
   prüft tiler nicht (das zeigt sich im Mosaik). Eine Datei enthält einen Kachelsatz, gut gegliedert.
-- **Band**: ein Zug aus Strecken und Bögen mit Darstellung als Band und Schichtung an seinen Kreuzungen.
+- **Band**: in der Parkettierung eine flache Bandlinie aus Strecken und Bögen, offen oder geschlossen; im Mosaik
+  werden aneinanderliegende Linien zu Strängen mit Breite, Aussehen und Flechtung an den Kreuzungen.
 - **Rapport**: die kleinste nahtlose Wiederholung im Mosaik.
 
 Die Konstruktion hat keine Kacheln mehr: Flächen zu bilden und zu färben ist Aufgabe der Parkettierung.
@@ -31,6 +32,7 @@ Die Konstruktion hat keine Kacheln mehr: Flächen zu bilden und zu färben ist A
    Export als `.tile.svg`. (erledigt)
 2. Mosaik: Kacheln laden, per Drag and Drop platzieren (mit Einrasten, drehen, spiegeln), `.mosaic.svg`, Rapport
    definieren und exportieren. (erledigt)
-3. Bänder: Werkzeug in der Parkettierung, `.band.svg`, Kreuzungen; Kreuzungen zwischen Bändern im Mosaik. (erledigt;
-   Kreuzungen zwischen einem Band und den Kopien des Rapports noch nicht)
+3. Bänder: in der Parkettierung flache Bandlinien (`.band.svg`); im Mosaik werden Linien, die exakt aneinanderliegen,
+   auch über den Rapport, zu Strängen verbunden, Kreuzungen bestimmt und die Flechtung für den ganzen Rapport von Hand
+   festgelegt. (erledigt)
 4. Später: regelbasierte Anordnung, Farbsymmetrie.

@@ -1,16 +1,17 @@
 /**
  * Mosaics: public functions.
  *
- * A mosaic puts tiles and bands together: each placement is an item of its library moved by a motion (a turn, a mirror
- * and a move). Placements snap together exactly – a corner onto a corner, and an edge along an edge. Where placed bands
- * cross, one lies over the other, as in a band set (core/band). The rapport, two translations, says how the mosaic repeats. Mosaics are saved as ».mosaic.svg« files: a drawing with the mosaic as JSON
+ * A mosaic puts tiles and band lines together: each placement is an item of its library moved by a motion (a turn, a
+ * mirror and a move). Placements snap together exactly – a corner onto a corner, and an edge along an edge. The rapport,
+ * two translations, says how the mosaic repeats. The placed band lines whose ends meet – also across the rapport – are
+ * joined into strands, drawn as bands; at each crossing one lies over the other, decided once for all its copies. Mosaics are saved as ».mosaic.svg« files: a drawing with the mosaic as JSON
  * in its metadata. All functions are pure: plain data in, plain data out, no hidden state and no exceptions.
  */
 import type { Motion, MosaicDoc, MosaicParseResult, MosaicProblem, Placement, Rapport } from "./types";
 import { parseTiles, tileBounds, tilePath, validateTiles } from "../tile/index";
 import type { Frame, Tile, TileEdge, Vec } from "../tile/types";
-import { bandBounds, bandDrawing, parseBands, validateBands } from "../band/index";
-import type { Band, BandSet } from "../band/types";
+import { alternated, bandBounds, bandDrawing, crossingsOf, defaultBandLook, joinStrands, parseBands, validateBands } from "../band/index";
+import type { BandLine, BandLook, Crossing, CrossingChoice } from "../band/types";
 
 export type * from "./types";
 
@@ -78,8 +79,8 @@ export function movedTile(tile: Tile, m: Motion, id = tile.id): Tile {
   };
 }
 
-/** A band moved by a motion, as a tile is (see `movedTile`). Its id is `id`. */
-export function movedBand(band: Band, m: Motion, id = band.id): Band {
+/** A band line moved by a motion, as a tile is (see `movedTile`). Its id is `id`. */
+export function movedBand(band: BandLine, m: Motion, id = band.id): BandLine {
   const t = movedTile({ id, corners: band.corners, edges: band.edges, look: { fill: null, stroke: null, line: "solid" } }, m, id);
   return { ...band, id, corners: t.corners, edges: t.edges };
 }
@@ -93,14 +94,115 @@ export function placedTiles(doc: MosaicDoc): Tile[] {
   });
 }
 
-/** The bands of a mosaic where they are placed, with the decisions at their crossings: a band set (ids those of the placements). */
-export function placedBands(doc: MosaicDoc): BandSet {
+/** The band lines of a mosaic where they are placed, each with the id of its placement. */
+export function placedBands(doc: MosaicDoc): BandLine[] {
   const lib = new Map(doc.bands.map((b) => [b.id, b]));
-  const bands = doc.placements.flatMap((p) => {
+  return doc.placements.flatMap((p) => {
     const b = lib.get(p.item);
     return b ? [movedBand(b, p.motion, p.id)] : [];
   });
-  return { format: "tiler-bands", version: 1, bands, choices: doc.choices };
+}
+
+/** The look of the mosaic's bands: its own, or the default with a width of 3 % of the mosaic's larger side. */
+export function bandLookOf(doc: MosaicDoc): BandLook {
+  if (doc.bandLook) return doc.bandLook;
+  const b = mosaicBounds(doc) ?? bandBounds(doc.bands) ?? { x: 0, y: 0, w: 100, h: 100 };
+  return defaultBandLook(0.03 * Math.max(b.w, b.h));
+}
+
+/** Where a location lies in the cell of the rapport: its coordinates along `a` and `b`, from the origin. */
+function cellCoordinates(r: Rapport, p: Vec): { s: number; t: number } {
+  const det = r.a.x * r.b.y - r.a.y * r.b.x;
+  const d = { x: p.x - r.origin.x, y: p.y - r.origin.y };
+  return { s: (d.x * r.b.y - d.y * r.b.x) / det, t: (r.a.x * d.y - r.a.y * d.x) / det };
+}
+
+/** The copy of a location in the cell of the rapport (the location itself without a rapport). */
+function inCell(doc: MosaicDoc, p: Vec): Vec {
+  const r = doc.rapport;
+  if (!r) return p;
+  const { s, t } = cellCoordinates(r, p);
+  const [i, j] = [Math.floor(s + 1e-9), Math.floor(t + 1e-9)];
+  return { x: p.x - i * r.a.x - j * r.b.x, y: p.y - i * r.a.y - j * r.b.y };
+}
+
+/** Whether two locations are the same up to the rapport (and rounding). */
+function sameInCell(doc: MosaicDoc, p: Vec, q: Vec, tol: number): boolean {
+  const r = doc.rapport;
+  if (!r) return distance(p, q) <= tol;
+  const d = cellCoordinates({ ...r, origin: { x: 0, y: 0 } }, { x: p.x - q.x, y: p.y - q.y });
+  const [i, j] = [Math.round(d.s), Math.round(d.t)];
+  return distance({ x: p.x - i * r.a.x - j * r.b.x, y: p.y - i * r.a.y - j * r.b.y }, q) <= tol;
+}
+
+/** The corners of the cells of a rapport `repeat` steps around its own, together: a parallelogram. */
+export function cellsRegion(r: Rapport, repeat: number): Vec[] {
+  const at = (s: number, t: number): Vec => ({ x: r.origin.x + s * r.a.x + t * r.b.x, y: r.origin.y + s * r.a.y + t * r.b.y });
+  return [at(-repeat, -repeat), at(repeat + 1, -repeat), at(repeat + 1, repeat + 1), at(-repeat, repeat + 1)];
+}
+
+/** The bands of a mosaic: its strands and their crossings, each decided. */
+export interface MosaicBands {
+  strands: BandLine[];
+  crossings: Crossing[];
+}
+
+/**
+ * The bands of a mosaic: the placed band lines – with a rapport also their copies `repeat` steps around in each direction
+ * – joined into strands where their ends meet exactly, and the crossings of the strands. At each crossing the decision
+ * whose place is the same up to the rapport says which strand lies over (the one passing in its direction); elsewhere
+ * the rule of `crossingsOf` (core/band).
+ */
+export function mosaicBands(doc: MosaicDoc, repeat = 0): MosaicBands {
+  const placed = placedBands(doc);
+  const lines: BandLine[] = [];
+  const k = doc.rapport ? Math.max(0, Math.floor(repeat)) : 0;
+  for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
+    const by = doc.rapport ? { x: i * doc.rapport.a.x + j * doc.rapport.b.x, y: i * doc.rapport.a.y + j * doc.rapport.b.y } : { x: 0, y: 0 };
+    for (const l of placed) lines.push(movedBand(l, { ...identityMotion(), e: by.x, f: by.y }, `${l.id}_${i}_${j}`));
+  }
+  const strands = joinStrands(lines);
+  const size = Math.max(1, ...lines.flatMap((l) => l.corners.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))));
+  const crossings = crossingsOf(strands, (c) => {
+    const choice = doc.choices.find((x) => sameInCell(doc, c.at, x.at, 1e-6 * size));
+    if (!choice) return null;
+    const k = c.directions.findIndex((d) => Math.abs(Math.sin(d - choice.over)) < 1e-6);
+    return k < 0 ? null : (k as 0 | 1);
+  });
+  return { strands, crossings };
+}
+
+/**
+ * The mosaic with the other strand over at the crossing nearest to `at` (within `radius`), at it and every copy of it;
+ * as it was if there is none there.
+ */
+export function withCrossingTurned(doc: MosaicDoc, at: Vec, radius: number): MosaicDoc {
+  const { crossings } = mosaicBands(doc, 1);
+  let best: Crossing | null = null;
+  for (const c of crossings) if (distance(c.at, at) <= radius && (!best || distance(c.at, at) < distance(best.at, at))) best = c;
+  if (!best) return doc;
+  const size = Math.max(1, Math.abs(best.at.x), Math.abs(best.at.y));
+  const choice: CrossingChoice = { at: inCell(doc, best.at), over: best.directions[1 - best.over] };
+  return { ...doc, choices: [...doc.choices.filter((x) => !sameInCell(doc, x.at, best!.at, 1e-6 * size)), choice] };
+}
+
+/**
+ * The mosaic with a decision at every crossing (in the cell of the rapport, if it has one) such that along every strand
+ * over and under take turns, as far as that is possible – a proposal to change by hand. Decisions made before are replaced.
+ */
+export function withAlternation(doc: MosaicDoc): MosaicDoc {
+  const { strands, crossings } = mosaicBands(doc, doc.rapport ? 2 : 0);
+  const over = alternated(strands, crossings);
+  const size = Math.max(1, ...crossings.map((c) => Math.max(Math.abs(c.at.x), Math.abs(c.at.y))));
+  const choices: CrossingChoice[] = [];
+  // Of each crossing up to the rapport, the copy nearest the middle decides (it is least cut off at the border).
+  const middle = doc.rapport ? { x: doc.rapport.origin.x + (doc.rapport.a.x + doc.rapport.b.x) / 2, y: doc.rapport.origin.y + (doc.rapport.a.y + doc.rapport.b.y) / 2 } : { x: 0, y: 0 };
+  const order = crossings.map((c, i) => ({ c, i })).sort((p, q) => distance(p.c.at, middle) - distance(q.c.at, middle));
+  for (const { c, i } of order) {
+    if (choices.some((x) => sameInCell(doc, x.at, c.at, 1e-6 * size))) continue;
+    choices.push({ at: inCell(doc, c.at), over: c.directions[over[i]] });
+  }
+  return { ...doc, choices };
 }
 
 /** The next free id for a placement: P1, P2, …. */
@@ -114,7 +216,7 @@ export function nextPlacementId(doc: MosaicDoc): string {
  * is taken (by a tile or a band), the item gets the next free one with a suffix (K1-2, …). `ids` says which id each added
  * item has now, tiles first.
  */
-export function withLibrary(doc: MosaicDoc, items: { tiles?: Tile[]; bands?: Band[] }): { mosaic: MosaicDoc; ids: string[] } {
+export function withLibrary(doc: MosaicDoc, items: { tiles?: Tile[]; bands?: BandLine[] }): { mosaic: MosaicDoc; ids: string[] } {
   const used = new Set([...doc.library, ...doc.bands].map((t) => t.id));
   const ids: string[] = [];
   const named = <T extends { id: string }>(t: T): T => {
@@ -153,7 +255,7 @@ function leaving(t: Tile, open = false): { at: Vec; directions: number[] }[] {
 
 /** The corners of what is placed, with the directions of the edges there: tiles and bands. */
 function corners(doc: MosaicDoc): { at: Vec; directions: number[] }[] {
-  return [...placedTiles(doc).flatMap((t) => leaving(t)), ...placedBands(doc).bands.flatMap((b) => leaving({ ...b, look: { fill: null, stroke: null, line: "solid" } }, !b.closed))];
+  return [...placedTiles(doc).flatMap((t) => leaving(t)), ...placedBands(doc).flatMap((b) => leaving({ ...b, look: { fill: null, stroke: null, line: "solid" } }, !b.closed))];
 }
 
 /**
@@ -188,7 +290,7 @@ export function snapPlacement(doc: MosaicDoc, placement: Placement, except: stri
 
 /** The smallest frame around the placed tiles and bands; `null` if there are none. */
 export function mosaicBounds(doc: MosaicDoc): Frame | null {
-  const frames = [tileBounds(placedTiles(doc)), bandBounds(placedBands(doc).bands)].filter((f): f is Frame => !!f);
+  const frames = [tileBounds(placedTiles(doc)), bandBounds(placedBands(doc), doc.bandLook?.width ?? 0)].filter((f): f is Frame => !!f);
   if (!frames.length) return null;
   const x = Math.min(...frames.map((f) => f.x));
   const y = Math.min(...frames.map((f) => f.y));
@@ -212,7 +314,7 @@ export function validateMosaic(doc: MosaicDoc): MosaicProblem[] {
     const item = doc.library[p.tile]?.id;
     problems.push({ code: p.code === "duplicate-id" ? "duplicate-item" : "bad-tile", placement: -1, ...(item ? { item } : {}) });
   }
-  for (const p of validateBands({ format: "tiler-bands", version: 1, bands: doc.bands, choices: [] })) {
+  for (const p of validateBands({ format: "tiler-bands", version: 1, lines: doc.bands })) {
     const item = doc.bands[p.band]?.id;
     problems.push({ code: p.code === "duplicate-id" ? "duplicate-item" : "bad-band", placement: -1, ...(item ? { item } : {}) });
   }
@@ -244,11 +346,16 @@ export function parseMosaic(data: unknown): MosaicParseResult {
   }
   const lib = parseTiles({ format: "tiler-tiles", version: 1, tiles: data.library });
   if (!lib.ok) return { ok: false, problems: [{ code: "bad-tile", placement: -1 }] };
-  // The bands with the decisions, read as a band set (the decisions name placements, not bands of the library: checked below).
-  const bands = parseBands({ format: "tiler-bands", version: 1, bands: data.bands, choices: [] });
+  const bands = parseBands({ format: "tiler-bands", version: 1, lines: data.bands });
   if (!bands.ok) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
-  const choiceOk = (c: unknown): boolean => isObject(c) && !!vec(c.at) && isObject(c.over) && typeof c.over.band === "string" && isNum(c.over.at);
-  if (!data.choices.every(choiceOk)) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
+  if (!data.choices.every((c) => isObject(c) && !!vec(c.at) && isNum(c.over))) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
+  let bandLook: BandLook | undefined;
+  if (data.bandLook !== undefined) {
+    const l = data.bandLook;
+    const color = (c: unknown): c is string | null => c === null || (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c));
+    if (!isObject(l) || !isNum(l.width) || !(l.width > 0) || !isNum(l.edgeWidth) || !(l.edgeWidth >= 0) || !color(l.fill) || !color(l.edge)) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
+    bandLook = { width: l.width, fill: l.fill, edge: l.edge, edgeWidth: l.edgeWidth };
+  }
   const placements = data.placements.map(readPlacement);
   const bad = placements.flatMap((p, i): MosaicProblem[] => (p ? [] : [{ code: "bad-placement", placement: i }]));
   if (bad.length) return { ok: false, problems: bad };
@@ -263,13 +370,12 @@ export function parseMosaic(data: unknown): MosaicParseResult {
     format: "tiler-mosaic",
     version: 1,
     library: lib.set.tiles,
-    bands: bands.set.bands,
+    bands: bands.set.lines,
     placements: placements as Placement[],
-    choices: (data.choices as MosaicDoc["choices"]).map((c) => ({ at: { x: c.at.x, y: c.at.y }, over: { band: c.over.band, at: c.over.at } })),
+    ...(bandLook ? { bandLook } : {}),
+    choices: (data.choices as CrossingChoice[]).map((c) => ({ at: { x: c.at.x, y: c.at.y }, over: c.over })),
     ...(rapport ? { rapport } : {}),
   };
-  const ids = new Set(mosaic.placements.map((p) => p.id));
-  if (mosaic.choices.some((c) => !ids.has(c.over.band))) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
   const problems = validateMosaic(mosaic);
   return problems.length ? { ok: false, problems } : { ok: true, mosaic };
 }
@@ -296,9 +402,11 @@ export interface MosaicSvgOptions {
  * - `<style>` with the look of each library tile as a rule for its class (`.tile-K1 { fill: …; stroke: … }`),
  * - `<defs>` with each library tile once, as `<path id="tile-K1">` where it was made,
  * - `<g id="mosaic">` with one `<use id="P1" href="#tile-K1" class="tile tile-K1" transform="matrix(…)">` per placed tile,
- *   and the placed bands over them as `bandDrawing` (core/band) draws them: each band's center line in `<defs>` by the id
- *   of its placement, the bands, and their crossings,
- * - with a rapport and `repeat` > 0: `<g id="rapport-copies">` with the copies of `#mosaic` around it.
+ * - with a rapport and `repeat` > 0: `<g id="rapport-copies">` with the copies of `#mosaic` around it,
+ * - `<g id="bands">` over all that: the strands of `mosaicBands` (with the copies, if any) as `bandDrawing` (core/band)
+ *   draws them – their center lines in `<defs>` (S1, S2, …), the bands, and `<g id="band-crossings">` with the crossings.
+ *   With copies, the strands are found one step further round and cut to the cells shown (`<clipPath id="band-region">`),
+ *   so that they are joined at the border as inside.
  */
 export function mosaicSvg(doc: MosaicDoc, options: MosaicSvgOptions = {}): string {
   const repeat = doc.rapport ? Math.max(0, Math.floor(options.repeat ?? 0)) : 0;
@@ -311,7 +419,9 @@ export function mosaicSvg(doc: MosaicDoc, options: MosaicSvgOptions = {}): strin
   const xs = [here.x, here.x + here.w, ...shifts.flatMap((s) => [here.x + s.x, here.x + here.w + s.x])];
   const ys = [here.y, here.y + here.h, ...shifts.flatMap((s) => [here.y + s.y, here.y + here.h + s.y])];
   const b = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-  const bands = bandDrawing(placedBands(doc));
+  const { strands, crossings } = mosaicBands(doc, repeat ? repeat + 1 : 0);
+  const bands = bandDrawing(strands, crossings, bandLookOf(doc));
+  const region = doc.rapport && repeat ? cellsRegion(doc.rapport, repeat) : null;
   const tileIds = new Set(doc.library.map((t) => t.id));
   const m = 0.03 * Math.max(b.w, b.h, 1e-9);
   const frame = options.frame ?? { x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m };
@@ -335,15 +445,15 @@ export function mosaicSvg(doc: MosaicDoc, options: MosaicSvgOptions = {}): strin
     `<defs>`,
     ...doc.library.map((t) => `<path id="tile-${escape(t.id)}" d="${tilePath(t)}"/>`),
     ...bands.defs,
+    ...(region ? [`<clipPath id="band-region"><polygon points="${region.map((p) => `${n9(p.x)},${n9(p.y)}`).join(" ")}"/></clipPath>`] : []),
     `</defs>`,
     `<g id="mosaic">`,
     ...doc.placements
       .filter((p) => tileIds.has(p.item))
       .map((p) => `<use id="${escape(p.id)}" href="#tile-${escape(p.item)}" xlink:href="#tile-${escape(p.item)}" class="tile tile-${escape(p.item)}" transform="${motion(p.motion)}"/>`),
-    ...bands.bands,
-    ...bands.crossings,
     `</g>`,
     ...(shifts.length ? [`<g id="rapport-copies">`, ...shifts.map((s) => `<use href="#mosaic" xlink:href="#mosaic" transform="translate(${n9(s.x)} ${n9(s.y)})"/>`), `</g>`] : []),
+    ...(strands.length ? [region ? `<g id="bands" clip-path="url(#band-region)">` : `<g id="bands">`, ...bands.bands, `<g id="band-crossings">`, ...bands.crossings, `</g>`, `</g>`] : []),
     `</svg>`,
     ``,
   ].join("\n");

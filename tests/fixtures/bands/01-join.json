@@ -1,0 +1,145 @@
+{
+  "title": "Pieces whose ends meet are joined: a square ring of four, a line of two crossing it twice",
+  "lines": [
+    {
+      "id": "B1",
+      "corners": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 10,
+          "y": 0
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    },
+    {
+      "id": "B2",
+      "corners": [
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 10,
+          "y": 0
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    },
+    {
+      "id": "B3",
+      "corners": [
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 0,
+          "y": 10
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    },
+    {
+      "id": "B4",
+      "corners": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 10
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    },
+    {
+      "id": "B5",
+      "corners": [
+        {
+          "x": -10,
+          "y": 0
+        },
+        {
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    },
+    {
+      "id": "B6",
+      "corners": [
+        {
+          "x": 5,
+          "y": 5
+        },
+        {
+          "x": 20,
+          "y": 10
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    }
+  ],
+  "expected": {
+    "strands": [
+      {
+        "closed": true,
+        "corners": 4
+      },
+      {
+        "closed": false,
+        "corners": 3
+      }
+    ],
+    "crossings": [
+      {
+        "at": {
+          "x": 10,
+          "y": 6.666666666666667
+        }
+      },
+      {
+        "at": {
+          "x": 0,
+          "y": 3.3333333333333335
+        }
+      }
+    ]
+  }
+}

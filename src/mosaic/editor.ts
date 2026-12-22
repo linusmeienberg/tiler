@@ -1,7 +1,9 @@
 /**
  * The view Mosaik: tiles and bands from the Parkettierung (».tile.svg« and
- * ».band.svg« sets, the library) put together by drag and drop. Where placed
- * bands cross, a click turns which one lies over. A tile dragged near another snaps
+ * ».band.svg« sets, the library) put together by drag and drop. Placed band
+ * lines whose ends meet – also across the rapport – are joined into strands,
+ * drawn as bands; a click on a crossing turns which one lies over, at every
+ * copy of it (core/mosaic). A tile dragged near another snaps
  * exactly – corner onto corner, edge along edge (core/mosaic). The rapport, two
  * translations given by three corners, says how the mosaic repeats; it and the
  * whole mosaic are exported as SVG or PNG.
@@ -10,11 +12,11 @@
  * ».mosaic.svg« file.
  */
 import {
-  emptyMosaic, identityMotion, mirrored, mosaicBounds, mosaicSvg, moved, movedBand, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withLibrary,
+  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
-import { bandBounds, bandDistance, bandPath, withCrossingTurned, type Band } from "../core/band";
-import { drawBandSet } from "../generate/banddraw";
+import { bandBounds, bandDistance, bandPath, type BandLine, type BandLook } from "../core/band";
+import { drawLines, drawStrands } from "../generate/banddraw";
 import { tileBounds, tilePath, type Tile, type Vec } from "../core/tile";
 import { History } from "../shared/history";
 import { saveFile } from "../shared/savefile";
@@ -86,8 +88,9 @@ export class MosaicEditor {
 
   /** The topmost placement at a location: a band (over the tiles) within its width, else a tile. */
   private placementAt(at: Vec): string | null {
-    const bands = placedBands(this.history.current).bands;
-    for (let i = bands.length - 1; i >= 0; i--) if (bandDistance(bands[i], at) <= bands[i].look.width / 2 + this.radius() / 2) return bands[i].id;
+    const bands = placedBands(this.history.current);
+    const half = bandLookOf(this.history.current).width / 2;
+    for (let i = bands.length - 1; i >= 0; i--) if (bandDistance(bands[i], at) <= half + this.radius() / 2) return bands[i].id;
     const tiles = placedTiles(this.history.current);
     for (let i = tiles.length - 1; i >= 0; i--) {
       const path = new Path2D(tilePath(tiles[i]));
@@ -100,7 +103,7 @@ export class MosaicEditor {
   private cornerAt(at: Vec): Vec | null {
     let best: Vec | null = null;
     let reach = this.radius();
-    for (const t of [...placedTiles(this.history.current), ...placedBands(this.history.current).bands]) for (const p of t.corners) {
+    for (const t of [...placedTiles(this.history.current), ...placedBands(this.history.current)]) for (const p of t.corners) {
       const d = Math.hypot(p.x - at.x, p.y - at.y);
       if (d <= reach) [best, reach] = [p, d];
     }
@@ -128,11 +131,11 @@ export class MosaicEditor {
       this.changed();
       return true;
     }
-    // A crossing of placed bands: the other one goes over.
-    const placed = placedBands(this.history.current);
-    const turnedSet = withCrossingTurned(placed, at, this.radius());
-    if (turnedSet !== placed) {
-      this.history.apply({ ...this.history.current, choices: turnedSet.choices });
+    // A crossing of the bands: the other one goes over, at every copy of it.
+    const now = this.history.current;
+    const turnedDoc = withCrossingTurned(now, at, this.radius());
+    if (turnedDoc !== now) {
+      this.history.apply(turnedDoc);
       return true;
     }
     const id = this.placementAt(at);
@@ -256,7 +259,7 @@ export class MosaicEditor {
   }
 
   /** Begin carrying a tile or band of the library in from the panel; it follows the pointer until released over the stage. */
-  private carry(item: Tile | Band, e: PointerEvent): void {
+  private carry(item: Tile | BandLine, e: PointerEvent): void {
     const b = "closed" in item ? bandBounds([item])! : tileBounds([item])!;
     const offset = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     const placement: Placement = { id: nextPlacementId(this.history.current), item: item.id, motion: identityMotion() };
@@ -296,7 +299,6 @@ export class MosaicEditor {
     ctx.lineCap = "round";
     const doc = this.doc;
     const tiles = placedTiles(doc);
-    const bands = placedBands(doc);
     const paint = (t: Tile, alpha: number): void => {
       const path = new Path2D(tilePath(t));
       ctx.globalAlpha = alpha;
@@ -321,12 +323,25 @@ export class MosaicEditor {
         const by = { x: i * a.x + j * b.x, y: i * a.y + j * b.y };
         const shift = { ...identityMotion(), e: by.x, f: by.y };
         for (const t of tiles) paint(movedTile(t, shift), 0.45);
-        drawBandSet(ctx, { ...bands, bands: bands.bands.map((b) => movedBand(b, shift)), choices: bands.choices.map((c) => ({ ...c, at: { x: c.at.x + by.x, y: c.at.y + by.y } })) }, px, [], 0.45);
       }
     }
     for (const t of tiles) paint(t, 1);
+    // The bands: strands over the whole shown part (with the copies, so that strands are joined across the rapport) –
+    // found a step further round and cut to the cells shown, so that they are joined at the border as inside.
+    const copies = doc.rapport && this.showCopies;
+    const { strands, crossings } = mosaicBands(doc, copies ? 3 : 0);
+    ctx.save();
+    if (copies) {
+      const region = cellsRegion(doc.rapport!, 2);
+      ctx.beginPath();
+      region.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.clip();
+    }
+    drawStrands(ctx, strands, crossings, bandLookOf(doc));
+    ctx.restore();
     const carried = this.drag?.type === "new" ? [this.drag.placement.id] : [];
-    drawBandSet(ctx, bands, px, [...this.selected, ...carried]);
+    drawLines(ctx, placedBands(doc).filter((b) => this.selected.includes(b.id) || carried.includes(b.id)), px, [...this.selected, ...carried]);
     for (const t of tiles) {
       if (!this.selected.includes(t.id) && !(this.drag?.type === "new" && t.id === this.drag.placement.id)) continue;
       ctx.strokeStyle = "rgba(37, 99, 235, 0.5)";
@@ -403,10 +418,9 @@ export class MosaicEditor {
     });
     const bandItems = doc.bands.map((band) => {
       const b = bandBounds([band])!;
-      const m = 0.08 * Math.max(b.w, b.h);
-      const k = Math.max(b.w, b.h) / 56;
-      const look = band.look;
-      const thumb = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="56" height="56"><path d="${bandPath(band)}" fill="none" stroke="${look.edge ?? "none"}" stroke-width="${Math.max(look.width, 2 * k)}"/><path d="${bandPath(band)}" fill="none" stroke="${look.fill ?? "none"}" stroke-width="${Math.max(look.width - 2 * look.edgeWidth, k)}"/></svg>`;
+      const m = 0.08 * Math.max(b.w, b.h, 1e-9);
+      const k = Math.max(b.w, b.h, 1e-9) / 56;
+      const thumb = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="56" height="56"><path d="${bandPath(band)}" fill="none" stroke="#7c3aed" stroke-width="${2.5 * k}" stroke-linecap="round"/></svg>`;
       const item = Object.assign(document.createElement("button"), { className: "library-tile", title: `${band.id}: ins Bild ziehen` });
       item.innerHTML = thumb + `<span>${band.id}</span>`;
       item.addEventListener("pointerdown", (e) => {
@@ -423,6 +437,7 @@ export class MosaicEditor {
     this.panel.replaceChildren(
       Object.assign(document.createElement("h2"), { textContent: "Bibliothek" }),
       items.length ? library : Object.assign(document.createElement("p"), { className: "info", textContent: "Noch nichts: Datei → Kacheln und Bänder laden … (».tile.svg«, ».band.svg« aus der Parkettierung)." }),
+      ...this.bandPanel(doc),
       Object.assign(document.createElement("h2"), { textContent: "Rapport" }),
       Object.assign(document.createElement("p"), {
         className: "info",
@@ -431,12 +446,52 @@ export class MosaicEditor {
     );
   }
 
+  /** The look of the bands and the interlace, where the mosaic has band lines. */
+  private bandPanel(doc: MosaicDoc): HTMLElement[] {
+    if (!doc.bands.length) return [];
+    const look = bandLookOf(doc);
+    const set = (change: (l: BandLook) => BandLook): void => this.history.apply({ ...this.history.current, bandLook: change(bandLookOf(this.history.current)) });
+    const colour = (value: string | null, fallback: string, title: string, put: (c: string | null) => void): HTMLElement => {
+      const box = Object.assign(document.createElement("span"), { className: "tile-colour" });
+      const input = Object.assign(document.createElement("input"), { type: "color", value: value ?? fallback, title });
+      input.addEventListener("change", () => put(input.value));
+      const off = Object.assign(document.createElement("button"), { textContent: "∅", title: value ? `${title}: keine` : `${title}: wieder an` });
+      off.setAttribute("aria-pressed", String(!value));
+      off.addEventListener("click", () => put(value ? null : input.value));
+      box.classList.toggle("off", !value);
+      box.append(input, off);
+      return box;
+    };
+    const number = (value: number, title: string, put: (v: number) => void): HTMLLabelElement => {
+      const input = Object.assign(document.createElement("input"), { type: "number", value: String(+value.toFixed(3)), min: "0", step: "any", className: "band-number" });
+      input.addEventListener("change", () => {
+        const v = Number(input.value);
+        if (Number.isFinite(v) && v >= 0) put(v);
+      });
+      const label = Object.assign(document.createElement("label"), { className: "row", title });
+      label.append(title + " ", input);
+      return label;
+    };
+    const row = Object.assign(document.createElement("div"), { className: "tile-look" });
+    row.append(colour(look.fill, "#fef3c7", "Band", (fill) => set((l) => ({ ...l, fill }))), colour(look.edge, "#1c1917", "Ränder", (edge) => set((l) => ({ ...l, edge }))));
+    const alternate = Object.assign(document.createElement("button"), { textContent: "Abwechselnd flechten", title: "An jeder Kreuzung des Rapports so entscheiden, dass oben und unten entlang jedes Bandes abwechseln – ein Vorschlag, den Klicks auf Kreuzungen ändern" });
+    alternate.addEventListener("click", () => this.history.apply(withAlternation(this.history.current)));
+    return [
+      Object.assign(document.createElement("h2"), { textContent: "Bänder" }),
+      row,
+      number(look.width, "Breite", (width) => width > 0 && set((l) => ({ ...l, width }))),
+      number(look.edgeWidth, "Rand", (edgeWidth) => set((l) => ({ ...l, edgeWidth }))),
+      Object.assign(document.createElement("p"), { className: "info", textContent: `${doc.choices.length} Kreuzungen entschieden; ein Klick auf eine Kreuzung legt das andere Band oben, an allen ihren Kopien.` }),
+      alternate,
+    ];
+  }
+
   // --- files -------------------------------------------------------------------------
 
   /** Add the tiles of a ».tile.svg«, or the bands of a ».band.svg«, to the library. */
   async loadTiles(file: File): Promise<void> {
     const text = await file.text();
-    const items = isBandFile(file.name) || /id=["']tiler-bands["']/.test(text) ? { bands: readBands(text).bands } : { tiles: readTiles(text).tiles };
+    const items = isBandFile(file.name) || /id=["']tiler-bands["']/.test(text) ? { bands: readBands(text).lines } : { tiles: readTiles(text).tiles };
     this.history.apply(withLibrary(this.history.current, items).mosaic);
   }
 

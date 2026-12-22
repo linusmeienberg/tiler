@@ -1,13 +1,32 @@
 /**
- * Data types of bands: lines of segments and circular arcs with exactly given corners, drawn as bands of a width, with
- * their edges; where bands cross, one lies over the other. Bands are made in the view Parkettierung, as an interlace
- * (Flechtband) or a single strand.
+ * Data types of bands. In the view Parkettierung a band is a flat line – band lines of segments and circular arcs with
+ * exactly given corners, open or closed. In the view Mosaik the placed lines whose ends meet exactly are joined into
+ * strands, drawn as bands of a width with their edges; where strands cross, one lies over the other.
  *
  * All types are plain JSON data. Coordinates are those of an SVG document: x to the right, y down.
  */
 import type { TileEdge, Vec } from "../tile/types";
 
-/** How a band is drawn: its width, the colour inside and of its two edges (`null`: none), and the width of each edge. */
+/**
+ * A line along its corners, joined in order by its edges (as in a tile: `edges[i]` runs from `corners[i]` to the next).
+ * An open line has one edge less than corners; a `closed` one returns to its first corner. Its id is unique in its set.
+ * Band lines and strands alike are such lines.
+ */
+export interface BandLine {
+  id: string;
+  corners: Vec[];
+  edges: TileEdge[];
+  closed: boolean;
+}
+
+/** A set of band lines, as a file holds it. */
+export interface BandSet {
+  format: "tiler-bands";
+  version: 1;
+  lines: BandLine[];
+}
+
+/** How bands are drawn: their width, the colour inside and of their two edges (`null`: none), and the width of each edge. */
 export interface BandLook {
   width: number;
   fill: string | null;
@@ -15,50 +34,35 @@ export interface BandLook {
   edgeWidth: number;
 }
 
-/**
- * A band along its corners, joined in order by its edges (as in a tile: `edges[i]` runs from `corners[i]` to the next).
- * An open band has one edge less than corners; a `closed` one returns to its first corner. Its id is unique in its set.
- */
-export interface Band {
-  id: string;
-  corners: Vec[];
-  edges: TileEdge[];
-  closed: boolean;
-  look: BandLook;
-}
-
-/** A place along a band: its id, and the length along it from its first corner. */
+/** A place along a strand: its id, and the length along it from its first corner. */
 export interface BandPlace {
   band: string;
   at: number;
 }
 
-/** Where two bands (or one band twice) cross: the location, and the two places there along the bands. */
+/**
+ * Where two strands (or one strand twice) cross: the location, the two places there, the directions in which the
+ * strands pass (radians, between 0 and π: the same either way along a strand), and which place lies over.
+ */
 export interface Crossing {
   at: Vec;
   places: [BandPlace, BandPlace];
-}
-
-/** A decision at a crossing: which of the two places lies over the other. */
-export interface CrossingChoice {
-  at: Vec;
-  over: BandPlace;
+  directions: [number, number];
+  over: 0 | 1;
 }
 
 /**
- * A set of bands, as a file holds it, with the decisions made at crossings. Crossings without a decision follow the
- * rule of interlaces: along each band, over and under take turns.
+ * A decision at a crossing: the strand passing in direction `over` (radians, between 0 and π) lies over there. It
+ * names no strand, so that it holds for every copy of the crossing moved by the rapport.
  */
-export interface BandSet {
-  format: "tiler-bands";
-  version: 1;
-  bands: Band[];
-  choices: CrossingChoice[];
+export interface CrossingChoice {
+  at: Vec;
+  over: number;
 }
 
-/** What is wrong with a band (by its index), or with the set as a whole (index −1). */
+/** What is wrong with a band line (by its index), or with the set as a whole (index −1). */
 export interface BandProblem {
-  code: "not-a-band-set" | "bad-band" | "bad-id" | "duplicate-id" | "too-few-corners" | "edge-count" | "same-corners" | "not-on-arc" | "bad-look" | "bad-choice";
+  code: "not-a-band-set" | "bad-band" | "bad-id" | "duplicate-id" | "too-few-corners" | "edge-count" | "same-corners" | "not-on-arc";
   band: number;
 }
 

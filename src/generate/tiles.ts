@@ -5,8 +5,9 @@
  * already made. A tile may reach over several copies. Whether tiles fit
  * together is the user's business; the view Mosaik shows it.
  *
- * Bands are drawn the same way, open or closed, with a width; where they
- * cross, a click turns which one lies over (core/band).
+ * Bands are drawn the same way, as flat lines, open or closed (core/band):
+ * only in the Mosaik are the lines that meet joined into strands of a width,
+ * and their crossings decided.
  *
  * The tiles and the bands of the view form one set each (core/tile,
  * core/band), with one history for both, kept in the browser and saved as
@@ -21,9 +22,8 @@ import { History } from "../shared/history";
 import { saveFile } from "../shared/savefile";
 import { circleNear, cornerNear, motifGeometry, type Circle, type MotifGeometry } from "./snap";
 import type { Primitives } from "../analysis/primitives";
-import { drawBandSet } from "./banddraw";
-import { bandDistance, bandsSvg, defaultBandLook, emptyBandSet, nextBandId, parseBands, withCrossingTurned, type Band, type BandLook, type BandSet } from "../core/band";
-import { sizeOf } from "../groups/patch";
+import { drawLines } from "./banddraw";
+import { bandDistance, bandsSvg, emptyBandSet, nextBandId, parseBands, type BandLine, type BandSet } from "../core/band";
 
 const STORAGE_KEY = "tiler.tiles";
 const BANDS_KEY = "tiler.bands";
@@ -65,8 +65,6 @@ const LINES: [TileLook["line"], string][] = [
 
 export class TileEditor {
   readonly history = new History<Work>({ tiles: restore() ?? emptyTileSet(), bands: restoreBands() ?? emptyBandSet() });
-  /** The width of the next band (follows the size of the orbifold until one is changed). */
-  private bandWidth: number | null = null;
   tool: TileTool = "select";
   private selected: string[] = [];
   private chain: Chain | null = null;
@@ -84,7 +82,7 @@ export class TileEditor {
     private readonly changed: () => void,
   ) {
     this.history.subscribe((work) => {
-      this.selected = this.selected.filter((id) => work.tiles.tiles.some((t) => t.id === id) || work.bands.bands.some((b) => b.id === id));
+      this.selected = this.selected.filter((id) => work.tiles.tiles.some((t) => t.id === id) || work.bands.lines.some((b) => b.id === id));
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(work.tiles));
         localStorage.setItem(BANDS_KEY, JSON.stringify(work.bands));
@@ -106,12 +104,8 @@ export class TileEditor {
     return this.history.current.tiles.tiles;
   }
 
-  get bands(): Band[] {
-    return this.history.current.bands.bands;
-  }
-
-  private widthOfBand(): number {
-    return this.bandWidth ?? (this.patch ? sizeOf(this.patch) / 25 : 4);
+  get bands(): BandLine[] {
+    return this.history.current.bands.lines;
   }
 
   get selectedCount(): number {
@@ -171,11 +165,11 @@ export class TileEditor {
     this.selected = [tile.id];
   }
 
-  /** A band along the chain: closed if it came back to its first corner. */
+  /** A band line along the chain: closed if it came back to its first corner. */
   private addBand(chain: Chain, closed: boolean): void {
     const work = this.history.current;
-    const band: Band = { id: nextBandId(work.bands), corners: chain.corners, edges: chain.edges, closed, look: defaultBandLook(this.widthOfBand()) };
-    this.history.apply({ ...work, bands: { ...work.bands, bands: [...work.bands.bands, band] } });
+    const band: BandLine = { id: nextBandId(work.bands), corners: chain.corners, edges: chain.edges, closed };
+    this.history.apply({ ...work, bands: { ...work.bands, lines: [...work.bands.lines, band] } });
     this.selected = [band.id];
   }
 
@@ -185,13 +179,13 @@ export class TileEditor {
     else this.addTile(chain);
   }
 
-  /** The band whose center line passes nearest, within its width (and reach). */
+  /** The band line passing nearest, within reach. */
   private bandAt(at: Point): string | null {
     let best: string | null = null;
-    let reach = Infinity;
+    let reach = this.radius();
     for (const b of this.bands) {
       const d = bandDistance(b, at);
-      if (d <= b.look.width / 2 + this.radius() && d < reach) [best, reach] = [b.id, d];
+      if (d <= reach) [best, reach] = [b.id, d];
     }
     return best;
   }
@@ -208,13 +202,6 @@ export class TileEditor {
   click(at: Point, scale: number, shift: boolean, alt: boolean): void {
     this.scale = scale;
     if (this.tool === "select") {
-      // A crossing turns over; otherwise a band or a tile is picked.
-      const bands = this.history.current.bands;
-      const turned = withCrossingTurned(bands, at, this.radius());
-      if (turned !== bands) {
-        this.history.apply({ ...this.history.current, bands: turned });
-        return;
-      }
       const id = this.bandAt(at) ?? this.tileAt(at);
       this.selected = id ? (shift ? (this.selected.includes(id) ? this.selected.filter((x) => x !== id) : [...this.selected, id]) : [id]) : shift ? this.selected : [];
     } else {
@@ -267,7 +254,7 @@ export class TileEditor {
     const gone = new Set(this.selected);
     this.history.apply({
       tiles: { ...work.tiles, tiles: work.tiles.tiles.filter((t) => !gone.has(t.id)) },
-      bands: { ...work.bands, bands: work.bands.bands.filter((b) => !gone.has(b.id)), choices: work.bands.choices.filter((c) => !gone.has(c.over.band)) },
+      bands: { ...work.bands, lines: work.bands.lines.filter((b) => !gone.has(b.id)) },
     });
   }
 
@@ -315,7 +302,7 @@ export class TileEditor {
         ctx.stroke(path);
       }
     }
-    drawBandSet(ctx, this.history.current.bands, px, this.selected);
+    drawLines(ctx, this.bands, px, this.selected);
     if (this.tool !== "select" && this.pointer) {
       const aim = this.aim(this.pointer, alt);
       const chain = aim.next && !aim.closed ? aim.next : this.chain;
@@ -324,12 +311,6 @@ export class TileEditor {
         // The edges so far (and the one the click would add), as a draft.
         const draft: Tile = { id: "draft", corners: shown.corners, edges: aim.closed ? shown.edges : [...shown.edges, { kind: "segment" }], look: defaultLook() };
         const open = new Path2D(tilePath(draft).replace(/Z$/, ""));
-        if (this.tool === "band") {
-          // The band as it would be, faint, under its center line.
-          ctx.strokeStyle = "rgba(234, 88, 12, 0.25)";
-          ctx.lineWidth = this.widthOfBand();
-          ctx.stroke(aim.closed ? new Path2D(tilePath(draft)) : open);
-        }
         if (aim.closed && this.tool === "tile") {
           ctx.fillStyle = "rgba(234, 88, 12, 0.18)";
           ctx.fill(new Path2D(tilePath(draft)));
@@ -371,7 +352,7 @@ export class TileEditor {
       const n = this.selected.length;
       return n
         ? `${n === 1 ? this.selected[0] : `${n} ausgewählt`}: Aussehen rechts unter »Kacheln« und »Bänder« · Entf löscht · Shift-Klick ergänzt · Ziehen verschiebt die Ansicht`
-        : "Klick wählt eine Kachel oder ein Band aus, ein Klick auf eine Kreuzung legt das andere Band nach oben · M zeichnet eine Kachel, N ein Band · Ziehen verschiebt die Ansicht";
+        : "Klick wählt eine Kachel oder eine Bandlinie aus · M zeichnet eine Kachel, N eine Bandlinie · Ziehen verschiebt die Ansicht";
     }
     const aim = this.pointer ? this.aim(this.pointer, alt) : null;
     const where = aim?.circle ? "Kreis: die nächste Kante wird ein Bogen darauf" : aim?.snapped ? "rastet ein" : alt ? "frei (Alt)" : "frei – keine Ecke des Motivs in der Nähe";
@@ -380,7 +361,7 @@ export class TileEditor {
     const n = this.chain.corners.length;
     const via = this.chain.via ? " · Bogen: jetzt die nächste Ecke auf dem Kreis, die Seite des Klicks auf den Kreis gilt" : "";
     if (aim?.refused) return `${what} mit ${n} Ecken · ${aim.refused}${via} · Esc bricht ab`;
-    if (this.tool === "band") return `Band mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; zurück am Anfang ist es ein geschlossenes Band, die Eingabetaste beendet es offen · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab${via}`;
+    if (this.tool === "band") return `Bandlinie mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab · Breite und Flechtung erst im Mosaik${via}`;
     return `Kachel mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; zurück am Anfang ist sie fertig (Eingabetaste schliesst mit einer Strecke) · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab${via}`;
   }
 
@@ -398,11 +379,7 @@ export class TileEditor {
       const now = this.history.current;
       this.history.apply({ ...now, tiles: { ...now.tiles, tiles: now.tiles.tiles.map((t) => (ids.includes(t.id) ? { ...t, look: change(t.look) } : t)) } });
     };
-    const restyleBand = (id: string, change: (l: BandLook) => BandLook): void => {
-      const ids = this.selected.includes(id) ? this.selected : [id];
-      const now = this.history.current;
-      this.history.apply({ ...now, bands: { ...now.bands, bands: now.bands.bands.map((b) => (ids.includes(b.id) ? { ...b, look: change(b.look) } : b)) } });
-    };
+
     const usual = defaultLook();
     const colour = (value: string | null, fallback: string, title: string, set: (c: string | null) => void): HTMLElement => {
       const box = Object.assign(document.createElement("span"), { className: "tile-colour" });
@@ -440,34 +417,13 @@ export class TileEditor {
     });
     const list = Object.assign(document.createElement("ol"), { className: "tile-list" });
     list.append(...rows);
-    const number = (value: number, title: string, set: (v: number) => void): HTMLInputElement => {
-      const input = Object.assign(document.createElement("input"), { type: "number", value: String(+value.toFixed(3)), min: "0", step: "any", title, className: "band-number" });
-      input.addEventListener("change", () => {
-        const v = Number(input.value);
-        if (Number.isFinite(v) && v >= 0) set(v);
-      });
-      return input;
-    };
-    const bandRows = work.bands.bands.map((b) => {
+    const bandRows = work.bands.lines.map((b) => {
       const li = document.createElement("li");
       li.dataset.id = b.id;
       li.classList.toggle("selected", this.selected.includes(b.id));
-      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), ` ${b.closed ? "geschlossen" : "offen"}, ${b.corners.length} Ecken`);
-      const look = Object.assign(document.createElement("div"), { className: "tile-look" });
-      look.append(
-        colour(b.look.fill, "#fef3c7", "Band", (fill) => restyleBand(b.id, (l) => ({ ...l, fill }))),
-        colour(b.look.edge, "#1c1917", "Ränder", (edge) => restyleBand(b.id, (l) => ({ ...l, edge }))),
-        number(b.look.width, "Breite des Bandes", (width) => {
-          if (width > 0) {
-            this.bandWidth = width;
-            restyleBand(b.id, (l) => ({ ...l, width }));
-          }
-        }),
-        number(b.look.edgeWidth, "Breite jedes Randes", (edgeWidth) => restyleBand(b.id, (l) => ({ ...l, edgeWidth }))),
-      );
-      li.append(look);
+      const arcs = b.edges.filter((e) => e.kind === "arc").length;
+      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), ` ${b.closed ? "geschlossen" : "offen"}, ${b.corners.length} Ecken${arcs ? `, ${arcs} ${arcs === 1 ? "Bogen" : "Bögen"}` : ""}`);
       li.addEventListener("click", (e) => {
-        if ((e.target as Element).closest("input, select, button")) return;
         this.selected = e.shiftKey ? (this.selected.includes(b.id) ? this.selected.filter((x) => x !== b.id) : [...this.selected, b.id]) : [b.id];
         this.changed();
       });
@@ -478,8 +434,8 @@ export class TileEditor {
     this.panel.replaceChildren(
       Object.assign(document.createElement("h2"), { textContent: "Kacheln" }),
       ...(rows.length ? [list] : [Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Kacheln: mit dem Werkzeug »Kachel« (M) reihum Ecken anklicken." })]),
-      Object.assign(document.createElement("h2"), { textContent: "Bänder" }),
-      ...(bandRows.length ? [bandList] : [Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Bänder: mit dem Werkzeug »Band« (N) reihum Ecken anklicken." })]),
+      Object.assign(document.createElement("h2"), { textContent: "Bandlinien" }),
+      ...(bandRows.length ? [bandList] : [Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) reihum Ecken anklicken. Breite und Flechtung bekommen die Bänder im Mosaik." })]),
     );
   }
 
@@ -505,7 +461,7 @@ export class TileEditor {
   /** Save the bands as »name.band.svg«. */
   async saveBands(): Promise<void> {
     const set = this.history.current.bands;
-    if (!set.bands.length) throw new Error("Noch keine Bänder.");
+    if (!set.lines.length) throw new Error("Noch keine Bandlinien.");
     const saved = await saveFile(new Blob([bandsSvg(set, `Bänder ${this.bandsName}`)], { type: "image/svg+xml" }), `${this.bandsName}.band.svg`, {
       description: "tiler-Bänder (SVG)",
       accept: { "image/svg+xml": [".svg"] },

@@ -5,7 +5,7 @@
  * All types are plain JSON data. Coordinates are those of an SVG document: x to the right, y down.
  */
 import type { Tile, Vec } from "../tile/types";
-import type { Band, CrossingChoice } from "../band/types";
+import type { BandLine, BandLook, CrossingChoice } from "../band/types";
 
 /**
  * A motion of the plane, as SVG writes it (`matrix(a b c d e f)`): (x, y) goes to (a·x + c·y + e, b·x + d·y + f).
@@ -39,15 +39,18 @@ export interface Rapport {
 }
 
 /**
- * A mosaic, as a file holds it: the tiles and bands it is made of (each once; ids unique among both), where they are, the
- * decisions at crossings of the placed bands (by the ids of their placements), and its rapport if it has one.
+ * A mosaic, as a file holds it: the tiles and band lines it is made of (each once; ids unique among both), where they are,
+ * the look of its bands (absent: as `defaultBandLook` with a width fitting the mosaic), the decisions at crossings of
+ * its bands, and its rapport if it has one. With a rapport, a decision holds for every copy of its crossing, and its
+ * place is the one in the cell of the rapport.
  */
 export interface MosaicDoc {
   format: "tiler-mosaic";
   version: 1;
   library: Tile[];
-  bands: Band[];
+  bands: BandLine[];
   placements: Placement[];
+  bandLook?: BandLook;
   choices: CrossingChoice[];
   rapport?: Rapport;
 }

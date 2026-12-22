@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyMotion, emptyMosaic, placedBands, identityMotion, isMotion, mirrored, mosaicBounds, mosaicSvg, movedTile, nextPlacementId, parseMosaic, placedTiles, snapPlacement, turned, validateMosaic, withLibrary,
+  applyMotion, emptyMosaic, mosaicBands, withAlternation, withCrossingTurned, identityMotion, isMotion, mirrored, mosaicBounds, mosaicSvg, movedTile, nextPlacementId, parseMosaic, placedTiles, snapPlacement, turned, validateMosaic, withLibrary,
   type MosaicDoc, type Motion, type Placement,
 } from "../../src/core/mosaic";
 import { tileContains, type Tile } from "../../src/core/tile";
-import { bandCrossings, defaultBandLook, type Band } from "../../src/core/band";
+import type { BandLine } from "../../src/core/band";
 
 interface Fixture { title: string; mosaic: MosaicDoc; placement: Placement; radius: number; expected: { motion: Motion } }
 const fixtures = Object.values(import.meta.glob<Fixture>("../fixtures/mosaic/*.json", { eager: true, import: "default" }));
@@ -49,7 +49,7 @@ describe("mosaics", () => {
     expect(s.motion.b).toBeCloseTo(Math.sin(0.05), 12);
   });
   it("adds tiles to the library under free ids, and numbers placements", () => {
-    const { mosaic, ids } = withLibrary(withLibrary(emptyMosaic(), { tiles: [square] }).mosaic, { tiles: [square, half], bands: [{ id: "Q", corners: [{ x: 0, y: 0 }, { x: 5, y: 0 }], edges: [{ kind: "segment" }], closed: false, look: defaultBandLook(1) }] });
+    const { mosaic, ids } = withLibrary(withLibrary(emptyMosaic(), { tiles: [square] }).mosaic, { tiles: [square, half], bands: [{ id: "Q", corners: [{ x: 0, y: 0 }, { x: 5, y: 0 }], edges: [{ kind: "segment" }], closed: false }] });
     expect(ids).toEqual(["Q-2", "H", "Q-3"]);
     expect(mosaic.library.map((t) => t.id)).toEqual(["Q", "Q-2", "H"]);
     expect(mosaic.bands.map((t) => t.id)).toEqual(["Q-3"]);
@@ -71,21 +71,28 @@ describe("mosaics", () => {
     expect(mosaicBounds(doc)).toEqual({ x: 0, y: 0, w: 20, h: 10 });
     expect(placedTiles(doc).map((t) => t.id)).toEqual(["P1", "P2"]);
   });
-  it("bands are placed, snapped and drawn too; where placed bands cross, over and under take turns", () => {
-    const bar: Band = { id: "B", corners: [{ x: 0, y: 5 }, { x: 30, y: 5 }], edges: [{ kind: "segment" }], closed: false, look: defaultBandLook(2) };
-    const doc: MosaicDoc = { ...emptyMosaic(), library: [square], bands: [bar], placements: [{ id: "P1", item: "Q", motion: identityMotion() }, { id: "P2", item: "B", motion: identityMotion() }] };
-    // A band's end snaps onto a corner of the square, and lies along its edge.
-    const near: Placement = { id: "P3", item: "B", motion: turned({ ...identityMotion(), e: 10.4, f: -5.3 }, 0.04, { x: 10.4, y: 0 }) };
-    const s = snapPlacement(doc, near, [], 1);
-    const [a] = placedBands({ ...doc, placements: [{ ...s, id: "x" }] }).bands[0].corners;
-    expect(a.x).toBeCloseTo(10, 12);
-    expect(a.y).toBeCloseTo(0, 12);
-    // Two bars across each other: one crossing.
-    const crossed: MosaicDoc = { ...doc, placements: [...doc.placements, { id: "P3", item: "B", motion: turned({ ...identityMotion() }, Math.PI / 2, { x: 15, y: 5 }) }] };
-    expect(bandCrossings(placedBands(crossed)).length).toBe(1);
-    const svg = mosaicSvg(crossed);
-    expect(svg).toMatch(/<g id="mosaic">\s*<use id="P1"[^>]*>\s*<use href="#P2"[^>]*class="edge band-P2"/);
-    expect(svg).toContain('<g id="crossing-1">');
-    expect(parseMosaic(JSON.parse(JSON.stringify(crossed)))).toEqual({ ok: true, mosaic: crossed });
+  it("band lines are placed and snapped; joined into strands across the rapport; a crossing decided once for all its copies", () => {
+    const bar: BandLine = { id: "B", corners: [{ x: 0, y: 5 }, { x: 10, y: 5 }], edges: [{ kind: "segment" }], closed: false };
+    const down: BandLine = { id: "D", corners: [{ x: 5, y: 0 }, { x: 5, y: 10 }], edges: [{ kind: "segment" }], closed: false };
+    const doc: MosaicDoc = { ...emptyMosaic(), library: [square], bands: [bar, down], placements: [{ id: "P1", item: "Q", motion: identityMotion() }, { id: "P2", item: "B", motion: identityMotion() }] };
+    // A line's end snaps onto a corner of the square.
+    const s = snapPlacement(doc, { id: "P3", item: "B", motion: { ...identityMotion(), e: 10.3, f: -5.2 } }, [], 1);
+    expect([s.motion.e, s.motion.f]).toEqual([10, -5]);
+    // With a rapport of 10 × 10, the bar and the line down are endless lines crossing once per cell.
+    const grid: MosaicDoc = { ...doc, placements: [...doc.placements, { id: "P3", item: "D", motion: identityMotion() }], rapport: { origin: { x: 0, y: 0 }, a: { x: 10, y: 0 }, b: { x: 0, y: 10 } } };
+    const { strands, crossings } = mosaicBands(grid, 1);
+    expect(strands.length).toBe(6); // three rows and three columns, each joined over three cells
+    expect(crossings.length).toBe(9);
+    // The default: the bar (direction 0) over; turned once, it is under at every copy.
+    expect(crossings.every((c) => c.directions[c.over] === 0)).toBe(true);
+    const turned = withCrossingTurned(grid, { x: 15, y: 5 }, 1);
+    expect(turned.choices).toEqual([{ at: { x: 5, y: 5 }, over: Math.PI / 2 }]);
+    expect(mosaicBands(turned, 1).crossings.every((c) => Math.abs(c.directions[c.over] - Math.PI / 2) < 1e-12)).toBe(true);
+    expect(withCrossingTurned(grid, { x: 100, y: 100 }, 1)).toBe(grid);
+    // A proposal: one decision per crossing of the cell.
+    expect(withAlternation(grid).choices.length).toBe(1);
+    const svg = mosaicSvg(turned, { repeat: 1 });
+    expect(svg).toMatch(/<clipPath id="band-region">[\s\S]*<g id="rapport-copies">[\s\S]*<g id="bands" clip-path="url\(#band-region\)">[\s\S]*<g id="band-crossings">\s*<g id="crossing-1">/);
+    expect(parseMosaic(JSON.parse(JSON.stringify(turned)))).toEqual({ ok: true, mosaic: turned });
   });
 });
