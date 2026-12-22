@@ -210,11 +210,12 @@ export class MosaicEditor {
     return true;
   }
 
-  /** Turn or mirror the selected placements together, about the middle of their bounds. */
+  /** Turn or mirror the selected placements – tiles and band lines – together, about the middle of their bounds. */
   private transformSelected(change: (m: Motion, about: Vec) => Motion): void {
     if (!this.selected.length) return;
     const doc = this.history.current;
-    const b = tileBounds(placedTiles({ ...doc, placements: doc.placements.filter((p) => this.selected.includes(p.id)) }));
+    // Tiles and band lines alike (the bounds of band lines without their width: it is the same all round).
+    const b = mosaicBounds({ ...doc, bandLook: undefined, placements: doc.placements.filter((p) => this.selected.includes(p.id)) });
     if (!b) return;
     const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     this.history.apply({ ...doc, placements: doc.placements.map((p) => (this.selected.includes(p.id) ? { ...p, motion: change(p.motion, c) } : p)) });
