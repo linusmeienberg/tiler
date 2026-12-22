@@ -2,18 +2,12 @@
 import type { Construction, Edited, Id, PointTarget, Sketch, Step } from "./types";
 import { evaluate } from "./evaluate";
 import { inputsOf, kindOf, remove, validate, withDependents } from "./graph";
-import { intactTiles, sameTile, tilesOf, withTiles } from "./tiles";
 
-/** The sketch with this construction, and with the locations of its free points and the looks of its tiles only. */
+/** The sketch with this construction, and with the locations of its free points only. */
 function sketchOf(sketch: Sketch, construction: Construction): Sketch {
   const placement: Sketch["placement"] = {};
   for (const s of construction.steps) if (s.op === "point" && Object.hasOwn(sketch.placement, s.id)) placement[s.id] = sketch.placement[s.id];
-  const out: Sketch = { ...sketch, construction, placement };
-  if (sketch.tileStyles) {
-    const tiles = new Set(tilesOf(construction).map((t) => t.id));
-    out.tileStyles = Object.fromEntries(Object.entries(sketch.tileStyles).filter(([id]) => tiles.has(id)));
-  }
-  return out;
+  return { ...sketch, construction, placement };
 }
 
 /** The tags of a step, for another step in its place. */
@@ -37,7 +31,7 @@ export function detach(sketch: Sketch, ids: Id[]): Edited {
     located[f] = { x: v.x, y: v.y };
   }
   const steps = construction.steps.filter((s) => !taken.includes(s.id) || freed.includes(s.id)).map((s): Step => (freed.includes(s.id) ? { id: s.id, op: "point", ...tagged(s) } : s));
-  return { sketch: sketchOf({ ...sketch, placement: located }, intactTiles({ ...construction, steps })), done: true };
+  return { sketch: sketchOf({ ...sketch, placement: located }, { ...construction, steps }), done: true };
 }
 
 /** The steps in an order where inputs come first, otherwise as they were. */
@@ -61,7 +55,7 @@ function inOrder(steps: Step[]): Step[] {
 
 /**
  * Put `by` in the place of the point `id`, and one element in the place of
- * several that have become the same. null: a step would use one input twice, or a tile would no longer be bounded.
+ * several that have become the same. null: a step would use one input twice.
  */
 function substitute(construction: Construction, id: Id, by: Id): Construction | null {
   const { steps } = construction;
@@ -95,10 +89,7 @@ function substitute(construction: Construction, id: Id, by: Id): Construction | 
       out.push(step);
     }
   }
-  // The same for tiles.
-  const tiles = tilesOf(construction).map((t) => ({ ...t, boundary: t.boundary.map((e) => ({ ...e, on: now(e.on), from: now(e.from), to: now(e.to) })) }));
-  const once = tiles.filter((t, i) => tiles.findIndex((o) => sameTile(o.boundary, t.boundary)) === i);
-  const made = withTiles({ ...construction, steps: out }, once);
+  const made = { ...construction, steps: out };
   return validate(made).length ? null : made;
 }
 

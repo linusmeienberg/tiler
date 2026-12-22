@@ -1,0 +1,54 @@
+{
+  "title": "An open band crossing itself once",
+  "lines": [
+    {
+      "id": "B1",
+      "corners": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 10,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 10
+        }
+      ],
+      "edges": [
+        {
+          "kind": "segment"
+        },
+        {
+          "kind": "segment"
+        },
+        {
+          "kind": "segment"
+        }
+      ],
+      "closed": false
+    }
+  ],
+  "expected": {
+    "strands": [
+      {
+        "closed": false,
+        "corners": 4
+      }
+    ],
+    "crossings": [
+      {
+        "at": {
+          "x": 5,
+          "y": 5
+        }
+      }
+    ]
+  }
+}

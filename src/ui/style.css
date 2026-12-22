@@ -328,14 +328,14 @@ kbd {
   border-radius: 6px;
 }
 
-/* Mosaic panel (L1) */
-#mosaic-panel {
+/* Orbifold panel (L1) */
+#orbifold-panel {
   border-left: 1px solid #d6d3d1;
   border-bottom: 1px solid #d6d3d1;
   padding: 12px;
 }
 
-#mosaic-panel h2 {
+#orbifold-panel h2 {
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -343,7 +343,7 @@ kbd {
   margin: 0 0 8px;
 }
 
-.mosaic-thumb {
+.orbifold-thumb {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -356,7 +356,7 @@ kbd {
   font-size: 13px;
 }
 
-.mosaic-thumb canvas {
+.orbifold-thumb canvas {
   max-width: 100%;
   max-height: 100%;
 }
@@ -414,17 +414,17 @@ kbd {
   cursor: default;
 }
 
-#mosaic-state {
+#orbifold-state {
   margin: 6px 0 0;
   white-space: pre-line;
 }
 
 /* State (design doc 9): neutral, not a warning. */
-#mosaic-state.pending {
+#orbifold-state.pending {
   color: #44403c;
 }
 
-.mosaic-thumb.stale canvas {
+.orbifold-thumb.stale canvas {
   opacity: 0.35;
 }
 
@@ -499,7 +499,7 @@ kbd {
   pointer-events: none;
 }
 
-/* Canvases filling the stage (2D view, 3D view) – not e.g. the mosaic thumbnail. */
+/* Canvases filling the stage (2D view, 3D view) – not e.g. the orbifold thumbnail. */
 #stage canvas {
   position: absolute;
   inset: 0;
@@ -638,7 +638,7 @@ footer {
   display: none;
 }
 
-/* The chosen group's orbifold in the mosaic panel; its labels are dragged onto the image. */
+/* The chosen group's orbifold in the orbifold panel; its labels are dragged onto the image. */
 .orbifold-template {
   margin-top: 8px;
 }
@@ -1107,29 +1107,31 @@ footer {
   white-space: nowrap;
 }
 
-/* Tiles of the construction, and the edges of one begun. */
-.construction path {
-  vector-effect: non-scaling-stroke;
+
+/* The tiles of the Parkettierung: a list with the look of each. */
+.tile-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  color: #57534e;
+  line-height: 1.6;
 }
 
-.construction .edge {
-  fill: none;
-  stroke: #ea580c;
-  stroke-width: 4;
+.tile-list li {
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
-.construction .tile.marked {
-  stroke-width: 4;
+.tile-list li.selected {
+  background: #dbeafe;
 }
 
-.construction .tile {
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.construction .tile.draft {
-  fill-opacity: 0.6;
+.tile-list b {
+  display: inline-block;
+  min-width: 26px;
+  font-family: Georgia, serif;
+  color: #1c1917;
 }
 
 .tile-look,
@@ -1166,3 +1168,27 @@ footer {
   background: #dbeafe;
 }
 
+/* The library of the Mosaik: tiles to drag into the picture. */
+.library {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 64px);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.library-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #e7e5e4;
+  border-radius: 6px;
+  background: white;
+  cursor: grab;
+  touch-action: none;
+  font: 11px Georgia, serif;
+}
+
+.library-tile:hover {
+  border-color: #2563eb;
+}

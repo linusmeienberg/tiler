@@ -1,9 +1,9 @@
 /**
- * Parts of the mosaic panel that need no app state: the table of the 17
+ * Parts of the orbifold panel that need no app state: the table of the 17
  * groups (column: highest rotation order; row: no reflections, glide
- * reflections only, mirrors) and the line saying what the mosaic is.
+ * reflections only, mirrors) and the line saying what the orbifold is.
  */
-import { labelOf, type Mosaic } from "../mosaic/mosaic";
+import { labelOf, type Orbifold } from "../orbifold/orbifold";
 import { GROUPS } from "../groups/table";
 
 /** Grid position of each group: column = highest rotation order, row = kind of reflections. */
@@ -61,29 +61,29 @@ export function showGroupGrid(
     b.classList.toggle("excluded", reason !== null);
     b.disabled = o.disabled;
     b.title = b.disabled
-      ? `${b.dataset.label}: erst ein Foto öffnen`
+      ? `${b.dataset.label}`
       : `${b.dataset.label}${t.conway === current ? " – die gewählte Gruppe" : ""}${reason ? ` – passt nicht zu den ausgewählten Elementen: ${reason}` : ""}\n` +
-        (inAnalysis ? "Klick: diese Gruppe wählen, um ihren Orbifold ins Bild zu legen (noch einmal: Wahl aufheben)" : "Klick: ein neues, leeres Mosaik mit dieser Gruppe");
+        (inAnalysis ? "Klick: diese Gruppe wählen, um ihren Orbifold ins Bild zu legen (noch einmal: Wahl aufheben)" : "Klick: ein neuer, leerer Orbifold dieser Gruppe");
   }
 }
 
 /**
- * What the mosaic is and where it came from. While the analysis has no complete
- * group (`pending`), its state comes first (neutral, design doc 9); the mosaic
+ * What the orbifold is and where it came from. While the analysis has no complete
+ * group (`pending`), its state comes first (neutral, design doc 9); the orbifold
  * stays as it was.
  */
-export function mosaicState(m: Mosaic<unknown>, pending: string | null): string {
+export function orbifoldState(m: Orbifold<unknown>, pending: string | null): string {
   const origin = m.group?.origin;
-  const content = m.content || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
+  const content = m.motif || m.strokes.length ? "mit Inhalt" : "Inhalt leer";
   const label = m.group ? labelOf(m.group) : "";
   const text = !m.group
-    ? "Wähle eine Gruppe oder bestimme sie in der Analyse."
+    ? "Noch kein Orbifold: eine Gruppe wählen oder in der Ansicht Symmetrie bestimmen."
     : origin === "analyse"
-      ? `${label} · aus der Analyse · ${content}`
+      ? `${label} · aus der Symmetrie · ${content}`
       : origin === "generate"
-        ? `${label} · aus der Generierung · ${content}`
+        ? `${label} · aus der Parkettierung · ${content}`
         : origin === "file"
           ? `${label} · aus einer Datei · ${content}`
           : `${label} · gewählt · ${content}`;
-  return pending ? `${pending}\nDas Mosaik bleibt ${m.group ? label : "leer"}.` : text;
+  return pending ? `${pending}\nDer Orbifold bleibt ${m.group ? label : "leer"}.` : text;
 }

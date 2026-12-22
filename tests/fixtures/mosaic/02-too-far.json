@@ -1,0 +1,88 @@
+{
+  "title": "Too far away to snap: the placement stays as it is",
+  "mosaic": {
+    "format": "tiler-mosaic",
+    "version": 1,
+    "library": [
+      {
+        "id": "Q",
+        "corners": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 10,
+            "y": 0
+          },
+          {
+            "x": 10,
+            "y": 10
+          },
+          {
+            "x": 0,
+            "y": 10
+          }
+        ],
+        "edges": [
+          {
+            "kind": "segment"
+          },
+          {
+            "kind": "segment"
+          },
+          {
+            "kind": "segment"
+          },
+          {
+            "kind": "segment"
+          }
+        ],
+        "look": {
+          "fill": "#fde9c3",
+          "stroke": "#1c1917",
+          "line": "solid"
+        }
+      }
+    ],
+    "bands": [],
+    "placements": [
+      {
+        "id": "P1",
+        "motion": {
+          "a": 1,
+          "b": 0,
+          "c": 0,
+          "d": 1,
+          "e": 0,
+          "f": 0
+        },
+        "item": "Q"
+      }
+    ],
+    "choices": []
+  },
+  "placement": {
+    "id": "P2",
+    "motion": {
+      "a": 1,
+      "b": 0,
+      "c": 0,
+      "d": 1,
+      "e": 13,
+      "f": 0
+    },
+    "item": "Q"
+  },
+  "radius": 1,
+  "expected": {
+    "motion": {
+      "a": 1,
+      "b": 0,
+      "c": 0,
+      "d": 1,
+      "e": 13,
+      "f": 0
+    }
+  }
+}

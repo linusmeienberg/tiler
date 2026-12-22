@@ -1,14 +1,14 @@
 /**
- * Generation mode: the mosaic – its group and the (painted) content of the
+ * Generation mode: the orbifold – its group and the (painted) content of the
  * fundamental domain – tiling the plane, and exports the visible part as SVG
  * or PNG. It is also a canvas to paint on: what an ant walking on the
  * orbifold would see is exactly this plane (the orbifold is flat), so a stroke
  * anywhere here is a stroke on the orbifold, shown in every copy at once and
  * without distortion.
  *
- * The plane itself is SVG (plane.ts, mosaic/svg.ts); this module draws D's
+ * The plane itself is SVG (plane.ts, orbifold/svg.ts); this module draws D's
  * outline and messages on the canvas above it, and exports. main.ts owns the
- * canvas, view and the mosaic and hands it over with show().
+ * canvas, view and the orbifold and hands it over with show().
  */
 import { drawOrbifold } from "../groups/marks";
 import { domainOf } from "../groups/domain";
@@ -17,7 +17,7 @@ import { centroid as centroidOf, norm } from "../geometry/polygon";
 import { translations, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { toScreen, type View } from "../geometry/view";
-import { planeDocument, type PlaneContent } from "../mosaic/svg";
+import { planeDocument, type PlaneContent } from "../orbifold/svg";
 
 const STORAGE_KEY = "tiler.export";
 
@@ -31,7 +31,7 @@ interface ExportSettings {
 const DEFAULTS: ExportSettings = { resolution: 2, showDomain: true };
 let settings: ExportSettings = load();
 
-/** What is shown: the mosaic's patch. */
+/** What is shown: the orbifold's patch. */
 let shown: { patch: Patch; centroid: Point; orbifold: ReturnType<typeof domainOf> } | null = null;
 
 function load(): ExportSettings {
@@ -52,7 +52,7 @@ function save(): void {
   }
 }
 
-/** Show a mosaic's patch; null: the mosaic is empty. */
+/** Show a orbifold's patch; null: the orbifold is empty. */
 export function show(patch: Patch | null): void {
   shown = patch && { patch, centroid: centroidOf(patch.polygon), orbifold: domainOf(patch) };
 }
@@ -70,7 +70,7 @@ export function fitView(width: number, height: number): View {
 
 // --- drawing -----------------------------------------------------------------------
 
-/** Over the SVG plane: D's outline (if shown) or, for an empty mosaic, a message. The canvas stays transparent. */
+/** Over the SVG plane: D's outline (if shown) or, for an empty orbifold, a message. The canvas stays transparent. */
 export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, height: number, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -78,7 +78,7 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
     ctx.fillStyle = "#78716c";
     ctx.font = "15px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Das Mosaik ist leer – wähle eine Symmetriegruppe oder bestimme sie in der Analyse.", width / 2, height / 2);
+    ctx.fillText("Noch kein Orbifold – in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen, oder einen Orbifold öffnen.", width / 2, height / 2);
     ctx.textAlign = "start";
     return;
   }
@@ -113,13 +113,12 @@ export function renderPanel(width: number, height: number): void {
   const k = settings.resolution;
   $("#gen-size-info").textContent = shown
     ? `Der sichtbare Ausschnitt: PNG mit ${Math.round(width * k)} × ${Math.round(height * k)} px, SVG als Vektorgrafik (das Bild darin eingebettet)`
-    : "Das Mosaik ist leer: nichts zu exportieren.";
+    : "Noch kein Orbifold: nichts zu exportieren.";
   $<HTMLButtonElement>("#gen-export").disabled = !shown;
   $<HTMLButtonElement>("#gen-export-svg").disabled = !shown;
 }
 
-export const STATUS = "Ziehen verschiebt die Ansicht · Pinsel (B, oder Shift halten) zum Malen · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
-export const STATUS_BRUSH = "Pinsel: Ziehen malt – auf dem Orbifold, in allen Kopien zugleich · Leertaste+Ziehen oder Scrollen verschiebt, ⌘+Scrollen zoomt · B oder Esc beendet den Pinsel · ⌘Z nimmt zurück";
+export const STATUS = "Der Orbifold, über die Ebene ausgebreitet · Ziehen verschiebt die Ansicht · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
 
 // --- export --------------------------------------------------------------------------
 
@@ -131,7 +130,7 @@ export interface Export {
 /**
  * The visible part of the tiling as SVG (exact: the content embedded, the
  * painting as paths) or as PNG at the chosen resolution, rasterized from that
- * SVG – as fine as the mosaic's content.
+ * SVG – as fine as the orbifold's content.
  */
 export async function exportView(c: PlaneContent, view: View, width: number, height: number, format: "png" | "svg"): Promise<Export | null> {
   const frame = { x: -view.ox / view.scale, y: -view.oy / view.scale, w: width / view.scale, h: height / view.scale };

@@ -15,9 +15,9 @@
  * into one), no DOM.
  */
 import type { Point } from "../geometry/isometry";
-import { appearance, evaluate, evaluateTiles, tilesOf, type Sketch } from "../core/construct";
+import { appearance, evaluate, type Sketch } from "../core/construct";
 
-/** An element of an SVG document: its name (without namespace), attributes and child elements. */
+/** An element of an SVG document: its name (without namespace), attributes and child elements; a <style> keeps its text as the attribute "#text". */
 export interface SvgNode {
   name: string;
   attributes: Record<string, string>;
@@ -29,6 +29,8 @@ export interface Primitives {
   edges: [Point, Point][];
   /** Infinite lines, each through two points (from a construction: its lines go on beyond the picture). */
   lines?: [Point, Point][];
+  /** Circles (also those of ellipses with equal radii), where the picture shows them as circles. */
+  circles?: { center: Point; radius: number }[];
 }
 
 /** x' = a·x + c·y + e, y' = b·x + d·y + f (as in SVG). */
@@ -196,6 +198,23 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
   index(root);
   const corners: Point[] = [];
   const edges: [Point, Point][] = [];
+  const circles: { center: Point; radius: number }[] = [];
+  // Classes the document's CSS hides (".tag-x { display: none }"): what has them is not drawn.
+  const hidden = new Set<string>();
+  const gather = (n: SvgNode): void => {
+    if (n.name === "style") {
+      const css = n.children.length ? "" : (n.attributes["#text"] ?? "");
+      for (const [, selector, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/display\s*:\s*none/i.test(body)) continue;
+        for (const one of selector.split(",")) {
+          const m = /^\s*\.([A-Za-z_\p{L}][\p{L}\p{N}_-]*)\s*$/u.exec(one);
+          if (m) hidden.add(m[1]);
+        }
+      }
+    }
+    n.children.forEach(gather);
+  };
+  gather(root);
   const add = (m: Matrix, p: Primitives): void => {
     corners.push(...p.corners.map((q) => apply(m, q)));
     edges.push(...p.edges.map(([q, r]): [Point, Point] => [apply(m, q), apply(m, r)]));
@@ -205,6 +224,7 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
     then(viewBoxMatrix(n.attributes.viewBox, w, h, n.attributes.preserveAspectRatio), { ...IDENTITY, e: x, f: y });
   const walk = (n: SvgNode, outer: Matrix, size: { w: number; h: number }, depth: number, used = false): void => {
     if (depth > 50 || n.attributes.display === "none" || (HIDDEN.has(n.name) && !(used && n.name === "symbol"))) return;
+    if ((n.attributes.class ?? "").split(/\s+/).some((c) => hidden.has(c))) return;
     const a = n.attributes;
     const m = then(parseTransform(a.transform), outer);
     const num = (k: string, of = 0): number => length(a[k], of) ?? 0;
@@ -254,9 +274,17 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
         return;
       }
       case "circle":
-      case "ellipse":
-        add(m, { corners: [{ x: num("cx", size.w), y: num("cy", size.h) }], edges: [] });
+      case "ellipse": {
+        const c = { x: num("cx", size.w), y: num("cy", size.h) };
+        add(m, { corners: [c], edges: [] });
+        const r = n.name === "circle" ? num("r", Math.hypot(size.w, size.h) / Math.SQRT2) : num("rx", size.w) === num("ry", size.h) ? num("rx", size.w) : 0;
+        // Only where it stays a circle: the transform turns, mirrors, moves and scales evenly.
+        // (Up to the rounding of sizes written into a document: a part of an SVG cut out is scaled by its rounded size.)
+        const [sx, sy] = [Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)];
+        const even = Math.abs(sx - sy) < 1e-4 * sx && Math.abs(m.a * m.c + m.b * m.d) < 1e-4 * sx * sy;
+        if (r > 0 && even) circles.push({ center: apply(m, c), radius: (r * (sx + sy)) / 2 });
         return;
+      }
       default:
         n.children.forEach((c) => walk(c, m, size, depth + 1));
     }
@@ -264,7 +292,7 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
   const v = numbers(root.attributes.viewBox ?? "");
   const [w, h] = [length(root.attributes.width, width) ?? width, length(root.attributes.height, height) ?? height];
   root.children.forEach((c) => walk(c, rootMatrix(root, width, height), v.length === 4 ? { w: v[2], h: v[3] } : { w, h }, 1));
-  return unique({ corners, edges }, Math.max(width, height));
+  return { ...unique({ corners, edges }, Math.max(width, height)), circles };
 }
 
 /** From the coordinates of the document's root to the pixels of the picture it is shown as (width × height). */
@@ -279,8 +307,8 @@ export function rootMatrix(root: SvgNode, width: number, height: number): Matrix
 
 /**
  * The corners and lines of a construction, exactly as it computes them, in the pixels of a picture (`toImage`: from the
- * construction's coordinates): its points (intersections too, drawn or not), the centers of its circles, its lines without end,
- * and the corners and straight edges of its tiles. Only what is visible in its style.
+ * construction's coordinates): its points (intersections too, drawn or not), the centers of its circles and its lines without end.
+ * Only what is visible in its style.
  */
 export function constructionPrimitives(sketch: Sketch, toImage: Matrix): Primitives {
   const values = evaluate(sketch.construction, sketch.placement);
@@ -288,27 +316,22 @@ export function constructionPrimitives(sketch: Sketch, toImage: Matrix): Primiti
   const seen = (id: string): boolean => !looks[id]?.hidden;
   const corners: Point[] = [];
   const lines: [Point, Point][] = [];
-  const edges: [Point, Point][] = [];
+  const circles: { center: Point; radius: number }[] = [];
   for (const { id } of sketch.construction.steps) {
     const v = values[id];
     if (!v || !seen(id)) continue;
     if (v.kind === "point") corners.push({ x: v.x, y: v.y });
-    else if (v.kind === "circle") corners.push(v.center);
-    else if (v.kind === "line") lines.push([v.a, v.b]);
-  }
-  const tiles = evaluateTiles(sketch.construction, values);
-  for (const { id } of tilesOf(sketch.construction)) {
-    const t = tiles[id];
-    if (!t || !seen(id)) continue;
-    for (const { edge } of t.pieces) {
-      corners.push(edge.a, edge.b);
-      if (edge.kind === "segment") edges.push([edge.a, edge.b]);
+    else if (v.kind === "circle") {
+      corners.push(v.center);
+      circles.push({ center: v.center, radius: v.radius });
     }
+    else if (v.kind === "line") lines.push([v.a, v.b]);
   }
   const map = (p: Point): Point => apply(toImage, p);
   const size = Math.max(1, ...corners.map((p) => Math.max(Math.abs(map(p).x), Math.abs(map(p).y))));
-  const out = unique({ corners: corners.map(map), edges: edges.map(([p, q]): [Point, Point] => [map(p), map(q)]) }, size);
-  return { ...out, lines: lines.map(([p, q]): [Point, Point] => [map(p), map(q)]) };
+  const out = unique({ corners: corners.map(map), edges: [] }, size);
+  const k = Math.hypot(toImage.a, toImage.b);
+  return { ...out, lines: lines.map(([p, q]): [Point, Point] => [map(p), map(q)]), circles: circles.map((c) => ({ center: map(c.center), radius: c.radius * k })) };
 }
 
 /** Corners and edges listed once (equal up to rounding; edges in either direction). */
@@ -343,9 +366,11 @@ function unique(p: Primitives, size: number): Primitives {
 /** A parsed SVG document (DOMParser) as a plain tree; null if it is no SVG. */
 export function svgTree(doc: { documentElement: unknown }): SvgNode | null {
   type El = { localName: string; attributes: ArrayLike<{ name: string; value: string }>; children: ArrayLike<El> };
+  type Text = El & { textContent: string | null };
   const convert = (e: El): SvgNode => ({
     name: e.localName,
-    attributes: Object.fromEntries(Array.from(e.attributes, (x) => [x.name === "xlink:href" ? "xlink:href" : x.name, x.value])),
+    // The text of a <style>, for the classes it hides.
+    attributes: { ...Object.fromEntries(Array.from(e.attributes, (x) => [x.name === "xlink:href" ? "xlink:href" : x.name, x.value])), ...(e.localName === "style" ? { "#text": (e as Text).textContent ?? "" } : {}) },
     children: Array.from(e.children, convert),
   });
   const root = doc.documentElement as El | null;

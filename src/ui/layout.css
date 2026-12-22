@@ -7,7 +7,7 @@ body {
   display: grid;
   grid-template-areas:
     "top    top    top"
-    "tools  stage  mosaic"
+    "tools  stage  orbifold"
     "tools  stage  panel"
     "status status status";
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -29,8 +29,8 @@ body {
   min-height: 0;
 }
 
-#mosaic-panel {
-  grid-area: mosaic;
+#orbifold-panel {
+  grid-area: orbifold;
   width: 260px;
 }
 
@@ -55,14 +55,14 @@ body {
       "top"
       "tools"
       "stage"
-      "mosaic"
+      "orbifold"
       "panel"
       "status";
     grid-template-columns: 1fr;
     grid-template-rows: auto auto 1fr auto auto auto;
   }
   #panel,
-  #mosaic-panel {
+  #orbifold-panel {
     width: auto;
   }
   #construct-side {
@@ -73,7 +73,7 @@ body {
     border-left: none;
     border-top: 1px solid #d6d3d1;
   }
-  #mosaic-panel {
+  #orbifold-panel {
     border-left: none;
   }
   #tools-area {

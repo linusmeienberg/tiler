@@ -76,43 +76,6 @@ export interface Construction {
   format: "tiler-construction";
   version: 1;
   steps: Step[];
-  /** The tiles cut out of the construction; absent: none. */
-  tiles?: Tile[];
-}
-
-/** A segment: the part of the line `on` between two points on it. */
-export interface SegmentEdge {
-  op: "segment";
-  on: Id;
-  from: Id;
-  to: Id;
-}
-
-/**
- * An arc: the part of the circle `on` between two points on it. The points divide the circle into two arcs; this is
- * the one passed when going from `from` to `to` in the direction from the x axis to the y axis (clockwise as seen, y pointing down).
- */
-export interface ArcEdge {
-  op: "arc";
-  on: Id;
-  from: Id;
-  to: Id;
-}
-
-/** A piece of a line or circle that bounds a tile. It exists only as part of the tile. */
-export type Edge = SegmentEdge | ArcEdge;
-
-/**
- * A tile: the area inside a closed chain of edges. It is not a step of the construction (no step can use it), but cut out of its
- * lines and circles. Its id is unique together with those of the steps.
- *
- * `boundary` lists the edges in order around the tile; each shares one end (the same point, by its id) with the next, the last
- * with the first, and no corner is passed twice. The direction of the single edges does not matter.
- */
-export interface Tile {
-  id: Id;
-  boundary: Edge[];
-  tags?: Tag[];
 }
 
 /** Where the free points lie: one location for every `point` step. */
@@ -133,20 +96,11 @@ export interface TagStyle {
  */
 export type Style = Record<Tag, TagStyle>;
 
-/** How a tile is drawn. Colours as `#rrggbb`; `null`: none. */
-export interface TileStyle {
-  fill: string | null;
-  /** The line along its edges. */
-  stroke: string | null;
-  line: "solid" | "dashed" | "dotted";
-}
-
-/** A construction as a drawing: the steps, the locations of the free points, the look of the groups (absent: `defaultStyle`) and of single tiles (absent: `defaultTileStyle`), and whether the names of the points are shown. */
+/** A construction as a drawing: the steps, the locations of the free points, the look of the groups (absent: `defaultStyle`), and whether the names of the points are shown. */
 export interface Sketch {
   construction: Construction;
   placement: Placement;
   style?: Style;
-  tileStyles?: Record<Id, TileStyle>;
   /** Whether the names of the points are shown; absent: they are. */
   names?: boolean;
 }
@@ -182,9 +136,7 @@ export interface Procedure {
   inputs: Id[];
   /** The steps a copy consists of, in construction order. */
   steps: Id[];
-  /** The tiles a copy consists of. */
-  tiles: Id[];
-  /** What the construction is for: its tiles, and those among `steps` that nothing else in it uses. */
+  /** What the construction is for: those among `steps` that nothing else in it uses. */
   results: Id[];
 }
 
@@ -233,36 +185,6 @@ export type Kind = Value["kind"];
  */
 export type Values = Record<Id, Value | null>;
 
-/** A segment with coordinates. */
-export interface SegmentValue {
-  kind: "segment";
-  a: Vec;
-  b: Vec;
-}
-
-/** An arc with coordinates: from `a` at the angle `start` (radians, from the x axis towards the y axis) on by `sweep` > 0 to `b`. */
-export interface ArcValue {
-  kind: "arc";
-  a: Vec;
-  b: Vec;
-  center: Vec;
-  radius: number;
-  start: number;
-  sweep: number;
-}
-
-/** An edge with coordinates. */
-export type EdgeValue = SegmentValue | ArcValue;
-
-/** A tile with coordinates: its edges in order; those `reversed` are passed from `b` to `a`. */
-export interface TileValue {
-  kind: "tile";
-  pieces: { edge: EdgeValue; reversed: boolean }[];
-}
-
-/** All tiles with coordinates. `null`: the tile does not exist for this placement (a corner is missing or is not on the curve, or two are the same). */
-export type TileValues = Record<Id, TileValue | null>;
-
 /** What is wrong with a construction, at which step, and (where it applies) with which input. */
 export interface Problem {
   code:
@@ -272,9 +194,8 @@ export interface Problem {
     | "bad-tag"
     | "duplicate-id"
     | "unknown-input"
-    | "wrong-kind"
-    | "bad-tile";
-  /** Index of the step in the list; −1: the document as a whole, or the tile `input`. */
+    | "wrong-kind";
+  /** Index of the step in the list; −1: the document as a whole. */
   step: number;
   input?: Id;
 }
@@ -296,8 +217,6 @@ export interface SvgOptions {
   frame: Frame;
   /** The look of the groups; absent: `defaultStyle`. */
   style?: Style;
-  /** The look of single tiles; absent: `defaultTileStyle`. */
-  tileStyles?: Record<Id, TileStyle>;
   /** Whether the names of the points are shown; absent: they are. */
   names?: boolean;
   /** Title of the document. */

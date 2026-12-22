@@ -19,20 +19,23 @@ Ornamentgruppen. tiler hilft,
   Muster ergibt, zusammengeklebt zu einem Körper;
 - aus einem Bild oder einer eigenen Malerei ein neues Muster zu machen.
 
-Dafür gibt es drei Modi, umschaltbar oben links:
+Dafür gibt es fünf Ansichten, umschaltbar oben links. Jede lädt und gibt aus,
+was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 
-| Modus | wofür |
-|---|---|
-| **Analyse** | ein Foto laden, Symmetrieelemente einzeichnen, den Orbifold einpassen und prüfen |
-| **Orbifold** | den Orbifold in 3D drehen, ansehen und bemalen |
-| **Generierung** | das Mosaik als Muster sehen, auf der Ebene bemalen und exportieren |
+| Ansicht | wofür | lädt | gibt aus |
+|---|---|---|---|
+| **Konstruktion** | Muster mit Zirkel und Lineal konstruieren | `.construction.svg` | `.construction.svg` |
+| **Symmetrie** | Symmetrieelemente einzeichnen, Symmetriegruppe und Orbifold bestimmen | Foto, SVG oder Konstruktion | `.orbifold.svg` |
+| **Orbifold** | den Orbifold als Fläche in 3D ansehen und bemalen | `.orbifold.svg` | `.orbifold.svg` |
+| **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln und Bänder zeichnen | `.orbifold.svg` | `.tile.svg`, `.band.svg` |
+| **Mosaik** | Kacheln und Bänder zum Mosaik zusammensetzen, den Rapport festlegen | `.tile.svg`, `.band.svg` | `.mosaic.svg`; Rapport und Mosaik als SVG oder PNG |
 
-Alle drei arbeiten am selben **Mosaik**: einer Symmetriegruppe und dem Inhalt
-ihres Fundamentalbereichs. Rechts oben ist es immer zu sehen, als kleiner
-flacher Orbifold mit seiner Gruppe. Darunter stehen alle 17 Gruppen als
-Tabelle: Spalten nach der höchsten Drehordnung (1, 2, 3, 4, 6), Zeilen ohne
-Spiegelung, nur mit Gleitspiegelung und mit Spiegeln. Die aktuelle Gruppe ist
-blau.
+Symmetrie, Orbifold und Parkettierung arbeiten am selben **Orbifold**: einer
+Symmetriegruppe, dem **Motiv** in ihrem Fundamentalbereich und der Malerei darauf.
+Rechts oben ist er immer zu sehen, flach und mit seiner Gruppe. In der Ansicht
+Symmetrie stehen darunter alle 17 Gruppen als Tabelle: Spalten nach der höchsten
+Drehordnung (1, 2, 3, 4, 6), Zeilen ohne Spiegelung, nur mit Gleitspiegelung und
+mit Spiegeln. Die aktuelle Gruppe ist blau.
 
 Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 
@@ -40,12 +43,12 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 
 ### 1. Die Symmetrie eines Mosaiks bestimmen
 
-![Analyse: der Orbifold von 22x, eingepasst in das Muster pgg](docs/analyse.jpg)
+![Symmetrie: der Orbifold von 22x, eingepasst in das Muster pgg](docs/analyse.jpg)
 
 Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
 **[Tutorial](docs/tutorial.md)**.
 
-1. Im Modus **Analyse** ein Foto laden (»Foto öffnen …« oder Datei
+1. In der Ansicht **Symmetrie** ein Foto laden (»Foto öffnen …« oder Datei
    hineinziehen). Das Menü **Beispiele** lädt
    - »Die 17 Ornamentgruppen«, ein Blatt mit einem Muster zu jeder Gruppe
      (`public/beispiele/ornamentgruppen.svg`, von tiler selbst gezeichnet,
@@ -93,8 +96,8 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    ins Leere gezogen hebt er seine Zuordnung auf.
 5. Sobald die Zuordnung den Orbifold festlegt, legt tiler ihn ins Bild
    (**eingepasst**). Die eingezeichneten Elemente werden dabei auf die genaue
-   Lage korrigiert, Gruppe und ausgeschnittener Inhalt gehen ins Mosaik über.
-   Fehlt noch etwas, nennt die Mosaik-Anzeige, was. Widerspricht sich die
+   Lage korrigiert, Gruppe und ausgeschnittenes Motiv werden der Orbifold.
+   Fehlt noch etwas, nennt die Orbifold-Anzeige, was. Widerspricht sich die
    Zuordnung, erscheint ein roter Hinweis im Bild, und das betroffene Element
    ist rot markiert. »Gruppenwahl aufheben« beginnt die Zuordnung neu.
 
@@ -117,8 +120,8 @@ Koordinaten hinaus), wird die Gruppe zurückgewiesen. »Am SVG einrasten« unter
 den Werkzeugen (Taste E) schaltet das Einrasten aus, gedrückte Alt-Taste schaltet
 es vorübergehend um.
 
-**Konstruktionen annotieren.** »Datei → In der Analyse annotieren« gibt die
-Konstruktion als Bild in die Analyse, so wie ihre Datei sie zeigt; eine
+**Konstruktionen annotieren.** »Datei → Symmetrie bestimmen« gibt die
+Konstruktion als Bild in die Ansicht Symmetrie, so wie ihre Datei sie zeigt; eine
 gespeicherte `.construction.svg` lässt sich dort auch mit »Foto öffnen« laden oder
 hineinziehen. Eingerastet wird dann nicht an der Zeichnung, sondern an der
 Konstruktion selbst, die in den Metadaten der Datei steckt: an ihren Punkten (auch
@@ -126,8 +129,8 @@ Schnittpunkten) und Kreismittelpunkten genau so, wie tiler sie berechnet, und an
 ihren Geraden ohne Ende, auch jenseits des Bildrands. Was ausgeblendet ist, rastet
 nicht ein. Im Menü »Ansicht« steht dann, welche Gruppen der Konstruktion gezeigt sind
 und ob die Namen ihrer Punkte: Ein Umschalten ändert nur das CSS im `<style>` des Bildes – auch im
-Mosaik, das den Inhalt übernimmt –, alles andere, auch was ein Grafikprogramm
-hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Analyse, nicht zur
+Orbifold, der das Motiv übernimmt –, alles andere, auch was ein Grafikprogramm
+hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Symmetrie, nicht zur
 Konstruktion.
 
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
@@ -144,11 +147,11 @@ Dazu nennt tiler eine Zahl und ein Urteil, im Vergleich mit dem gegen sich
 selbst verschobenen Bild. Im Bild oben passt die Gruppe \*442 mit 1 %
 Abweichung; rot bleiben nur feine Kanten.
 
-### 3. Den Orbifold eines Mosaiks in 3D ansehen
+### 3. Den Orbifold in 3D ansehen
 
 ![Orbifold: das Foto als Kissen](docs/orbifold.jpg)
 
-1. In der Analyse den Orbifold einpassen, wie in Beispiel 1.
+1. In der Ansicht Symmetrie den Orbifold einpassen, wie in Beispiel 1.
 2. Zum Reiter **Orbifold** wechseln.
 
 Der ausgeschnittene Bildinhalt wird zum Körper gefaltet oder gerollt, hier
@@ -160,59 +163,133 @@ Körper](#der-orbifold-als-körper)).
 - **Markierungen** zeigen, welche Kanten zusammengeklebt sind (gleiche
   Striche) und wo die Drehpunkte liegen (farbige Kugeln).
 
-### 4. Einen Orbifold bemalen und daraus ein Muster machen
+### 4. Einen Orbifold bemalen und ausbreiten
 
 ![Malen auf dem Kegel 4*2](docs/malen.jpg)
 
-1. Im Modus **Orbifold** in der Gruppentabelle rechts oben eine Gruppe anklicken. Es erscheint
-   ein leerer, weißer Orbifold.
-2. Den **Pinsel** wählen (Taste B, oder Shift gedrückt halten) und auf den
-   Körper malen; Farbe und Breite stehen unter dem Pinsel. Jeder Strich setzt
-   sich über die Klebekanten fort, ⌘Z nimmt ihn zurück.
-3. Im Reiter **Generierung** erscheint die Malerei als Muster. Dort lässt
-   sich ebenso malen, und zwar unverzerrt: Die Ebene ist das, was eine Ameise
-   sähe, die über den Orbifold läuft. Über eine verklebte Kante geht es auf der
-   anderen Seite weiter, an einem Spiegel sieht sie die gespiegelte
-   Fortsetzung. Jeder Strich erscheint sofort in allen Kopien und auf dem
-   Körper. Die Pinselbreite ist ein Anteil der Orbifold-Größe und
-   bedeutet auf dem Körper und in der Ebene, bei jedem Zoom, dasselbe.
+1. In der Ansicht **Symmetrie** in der Gruppentabelle eine Gruppe anklicken (ohne
+   Bild). Es entsteht ein leerer, weißer Orbifold.
+2. In der Ansicht **Orbifold** den **Pinsel** wählen (Taste B, oder Shift gedrückt
+   halten) und auf den Körper malen; Farbe und Breite stehen unter dem Pinsel.
+   Jeder Strich setzt sich über die Klebekanten fort, ⌘Z nimmt ihn zurück.
+3. In der Ansicht **Parkettierung** erscheint der Orbifold über die Ebene
+   ausgebreitet: an einer verklebten Kante geht es auf der anderen Seite weiter,
+   an einem Spiegel gespiegelt.
 
-Das **Mosaik**, also Symmetriegruppe, Inhalt und Malerei, bleibt beim
-Neuladen erhalten. »Mosaik speichern« (⌘S) legt es als Bild ab, z. B.
-`fliesen.★442.tiling.png` (`*` wird als `★` geschrieben): eine nahtlose
-Kachel des Musters mit der Malerei, die jeder Bildbetrachter zeigt und die
-sich als Hintergrund aneinanderreihen lässt. Die genaue Symmetriegruppe steckt
-zusätzlich als Text in der Datei. Geht der verloren, etwa nach dem Bearbeiten
-in einem Bildprogramm, liest tiler die Gruppe aus dem Dateinamen (nicht bei
-o und 2222, deren Kachel schief ist). »Mosaik als SVG speichern« legt
-dieselbe Kachel als Vektorgrafik ab (`fliesen.★442.tiling.svg`): Das Bild
-ist eingebettet, die Malerei bleibt als Pfade erhalten, und das ganze Mosaik
-steckt in der Datei. Beim Öffnen sind die Striche wieder Striche statt
-eingebrannter Pixel. »Mosaik öffnen …« oder Hineinziehen lädt beide Formate wieder. Jede
-Änderung am Mosaik, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig
-machen.
+Der **Orbifold**, also Symmetriegruppe, Motiv und Malerei, bleibt beim Neuladen
+erhalten. »Orbifold speichern« (⌘S) schreibt ihn als `name.★442.orbifold.svg`
+(`*` wird als `★` geschrieben). Die Datei ist eine Zeichnung, die jedes
+SVG-Programm zeigt, und klar gegliedert:
 
-### 5. Das Muster exportieren
+- `<metadata id="tiler-orbifold">`: der Orbifold als JSON (Gruppe mit Patch und
+  Verklebung, Lage des Motivs, Malerei);
+- `<g id="orbifold-motif">`: das Motiv mit der Malerei, auf den Patch beschnitten;
+  das Motiv steckt nur einmal darin (ein SVG bleibt Vektorgrafik, ein Foto ein
+  eingebettetes PNG);
+- `<g id="orbifold-edges">`: die Kanten des Patches, Spiegel blau, verklebte
+  Kanten gestrichelt.
 
-![Generierung: eine Malerei unter der Gruppe 632](docs/generierung.jpg)
+»Orbifold öffnen …« oder Hineinziehen lädt die Datei wieder. Jede Änderung am
+Orbifold, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig machen.
 
-Die **Generierung** zeigt das Mosaik als Muster, das die Ebene füllt. Man
-wählt den Ausschnitt (Ziehen, Scrollen) und die Auflösung; mit dem Pinsel
-(B) malt man auf das Muster wie auf den Körper. Die Ebene ist eine
+### 5. Die Ausbreitung exportieren
+
+![Parkettierung: eine Malerei unter der Gruppe 632](docs/generierung.jpg)
+
+Die **Parkettierung** zeigt den Orbifold als Muster, das die Ebene füllt. Man
+wählt den Ausschnitt (Ziehen, Scrollen) und die Auflösung. Die Ebene ist eine
 Vektorgrafik (SVG) und bleibt bei jedem Zoom scharf. »PNG …« und »SVG …«
-(auch im Menü »Datei«) speichern den sichtbaren Ausschnitt: als PNG in der
-gewählten Auflösung, so fein wie der Inhalt des Mosaiks, oder als SVG, exakt,
-mit eingebettetem Bild und der Malerei als Pfaden.
+(auch im Menü »Datei«) speichern den sichtbaren Ausschnitt.
 
-Ist die Vorlage der Analyse selbst ein **SVG**, bleibt sie durchgehend eine
-Vektorgrafik: Das Mosaik übernimmt den Ausschnitt um den Fundamentalbereich
-mit den Originalpfaden, nicht als Rasterbild. Die Ebene, der SVG-Export und
-die `.tiling.svg`-Datei bleiben so bei jeder Vergrößerung scharf. Gerastert
-wird erst dort, wo es nicht anders geht: für den Körper in 3D und für PNG.
+Ist die Vorlage der Symmetrie selbst ein **SVG**, bleibt sie durchgehend eine
+Vektorgrafik: Der Orbifold übernimmt den Ausschnitt um den Fundamentalbereich
+mit den Originalpfaden, nicht als Rasterbild. Gerastert wird erst dort, wo es
+nicht anders geht: für den Körper in 3D und für PNG.
 
-### 6. Konstruieren mit Zirkel und Lineal
+### 6. Kacheln zeichnen
 
-Der Modus **Konstruktion** ist ein eigenes Blatt, unabhängig vom Mosaik.
+In der **Parkettierung** zeichnet das Werkzeug **Kachel** (M) Kacheln auf den
+ausgebreiteten Orbifold: geschlossene Umrisse aus Strecken und Kreisbögen mit
+exakt bestimmten Ecken. Man klickt reihum die Ecken an. Sie rasten ein, in jeder
+Kopie des Orbifolds:
+
+- an den Ecken des Patches,
+- an den Ecken des Motivs, wenn es eine Vektorgrafik ist (auch eine Konstruktion),
+  und an den Schnittpunkten seiner Linien und Kreise im Patch,
+- an den Ecken schon gezeichneter Kacheln.
+
+Klickt man vor der nächsten Ecke auf einen Kreis des Motivs, der durch die letzte
+Ecke geht, wird die nächste Kante ein Bogen darauf, auf der Seite des Klicks.
+Zurück an der ersten Ecke ist die Kachel fertig; die Eingabetaste schliesst sie mit
+einer Strecke, ⌫ nimmt die letzte Ecke zurück, mit gedrückter Alt-Taste rastet
+nichts ein. Eine Kachel darf über mehrere Kopien des Orbifolds reichen. Ob die
+Kacheln zusammenpassen, prüft tiler nicht: das zeigt sich, wenn sie zum Mosaik
+zusammengesetzt werden.
+
+Rechts unter **Kacheln** hat jede ihre Füllung, die Farbe ihres Umrisses und dessen
+Linientyp; sind mehrere ausgewählt (Werkzeug **Auswahl**, V: Klick, Shift-Klick,
+⌘A), gilt eine Änderung für alle. Entf löscht, ⌘Z nimmt zurück. »Kacheln
+speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
+
+- `<metadata id="tiler-tiles">`: die Kacheln als JSON, mit ihren Ecken und Kanten
+  (Bögen mit Mittelpunkt und Richtung) und ihrem Aussehen,
+- `<style>`: das Aussehen jeder Kachel als CSS-Regel für ihre id (`#K1 { fill: … }`),
+- `<g id="tiles">`: ein `<path id="K1" class="tile">` je Kachel, mit echten Bögen.
+
+»Kacheln öffnen …« (⌘O) lädt einen Satz wieder; er ersetzt die Kacheln.
+
+**Bänder** zeichnet das Werkzeug **Band** (N) zuerst als flache **Bandlinien**: Ecken
+anklicken, sie rasten ein, ein Kreis durch die letzte Ecke gibt einen Bogen. Die
+Eingabetaste beendet eine Linie, zurück an der ersten Ecke ist sie geschlossen; sie muss
+es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mosaik.
+»Bänder speichern« schreibt die Linien als `name.band.svg`: die Linien als JSON in
+`<metadata id="tiler-bands">`, gezeichnet als `<path class="band-line">` in
+`<g id="bands">`, mit echten Bögen.
+
+### 7. Ein Mosaik zusammensetzen
+
+Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder
+laden …« (oder Hineinziehen) bringt Kachel- und Bändersätze aus der Parkettierung in
+die **Bibliothek** rechts; von dort zieht man sie ins Bild, so oft man will. Bandlinien
+rasten ein wie Kacheln, mit ihren Ecken und Kanten.
+
+Erst hier werden aus Bandlinien **Bänder**: Linien, deren Enden exakt aneinanderliegen –
+auch über den Rapport hinweg –, verbinden sich zu Strängen. Treffen an einer Stelle mehr
+als zwei Enden zusammen, geht ein Strang dort am geradesten weiter, so dass sich die
+Stränge kreuzen statt abzubiegen. Breite, Farbe und Ränder der Bänder stehen rechts unter
+**Bänder**. An jeder Kreuzung liegt ein Strang oben; die **Flechtung** legt man für den
+ganzen Rapport fest: Ein Klick auf eine Kreuzung legt dort den anderen Strang oben, an
+allen ihren Kopien. Ohne Entscheidung liegt der Strang mit der kleineren Richtung oben.
+»Abwechselnd flechten« schlägt eine Flechtung vor, bei der entlang jedes Bandes oben und
+unten abwechseln; Klicks ändern sie danach. Kommt eine Kachel beim Ziehen
+nahe an eine andere, rastet sie exakt ein: eine ihrer Ecken auf die nächste Ecke der
+anderen, und verläuft dort eine Kante (oder die Tangente eines Bogens) bis auf 8° wie
+eine Kante der anderen, wird sie genau daran ausgerichtet. Ausgewählte Kacheln
+(Klick, Shift-Klick, ⌘A) zieht man zusammen; R dreht sie um 15° (Shift+R zurück),
+S spiegelt sie, ⌘D verdoppelt, Entf löscht.
+
+Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Ecken fest: den Ursprung
+und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt. Seine Kopien
+erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). »Rapport als SVG/PNG
+exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei einem
+rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
+das Mosaik, wie es ist.
+
+»Mosaik speichern« (⌘S) schreibt `name.mosaic.svg`:
+
+- `<metadata id="tiler-mosaic">`: die Bibliothek (Kacheln und Bandlinien), die
+  Platzierungen (was, mit welcher Bewegung), das Aussehen der Bänder, die Flechtung
+  (je Kreuzung ihr Ort in der Zelle des Rapports und die Richtung des oberen Strangs)
+  und der Rapport als JSON;
+- `<style>`: das Aussehen jeder Kachel der Bibliothek (`.tile-K1 { fill: … }`);
+- `<defs>`: jede Kachel einmal, als `<path id="tile-K1">`;
+- `<g id="mosaic">`: je platzierte Kachel ein `<use href="#tile-K1" transform="matrix(…)">`;
+- `<g id="bands">`: darüber die Bänder, je Strang zweimal (Rand und Inneres), und in
+  `<g id="band-crossings">` an jeder Kreuzung der obere Strang noch einmal.
+
+### 8. Konstruieren mit Zirkel und Lineal
+
+Die Ansicht **Konstruktion** ist ein eigenes Blatt, unabhängig vom Orbifold.
 **Lineal** (L) zieht die Gerade durch zwei Punkte, **Zirkel** (K) den Kreis um
 einen Punkt durch einen zweiten: zweimal klicken oder ziehen. **Punkt** (P)
 setzt einen freien Punkt oder den Schnittpunkt zweier Linien; Lineal und
@@ -234,7 +311,7 @@ sich zusammen. Mit der Auswahl lässt sich der Graph umbauen:
   oder durch einen vorhandenen Punkt ersetzt. Als Ziel kommt alles in Frage,
   was nicht selbst auf ihm aufbaut.
 
-Rechts stehen **Gruppen und Kacheln**, der **Graph** und die **Schritte**; alle
+Rechts stehen **Gruppen**, der **Graph** und die **Schritte**; alle
 drei lassen sich einklappen.
 Im Graphen zeigen die Pfeile von jedem Element auf das, woraus es gebaut ist;
 die freien Punkte liegen unten. Ist er offen, trägt die Zeichnung dieselben
@@ -249,26 +326,11 @@ der Zeichnung.
 
 **Gruppieren** (G) fasst Elemente zu einer Gruppe zusammen: anklicken oder
 einrahmen, dann benennen. Ein Element kann in mehreren sein. Die Leiste
-»Gruppen und Kacheln« zeigt sie alle.
+»Gruppen« zeigt sie alle.
 Das Häkchen teilt die Auswahl einer Gruppe zu, das Auge blendet sie aus, ein
 Klick auf den Namen wählt ihre Elemente aus, und »⋯« öffnet Name, Farbe und
 Strichart. Ausgeblendet ist ein Element, wenn eine seiner Gruppen es ist; bei
 mehreren Farben gilt die der untersten Gruppe.
-
-**Kacheln** sind keine Konstruktionsschritte, sondern werden aus der fertigen
-Konstruktion ausgeschnitten: Flächen, die eine geschlossene Kette aus Strecken
-(Abschnitten von Geraden) und Bögen (Abschnitten von Kreisen) umrandet. Mit dem
-Werkzeug **Kachel** (M) klickt man reihum die Ecken an. Zur nächsten Ecke führt eine
-Strecke; fehlt ihre Gerade, entsteht sie als Hilfslinie. Klickt man vorher auf einen
-Kreis durch die letzte Ecke, führt ein Bogen auf der angeklickten Seite dorthin. Auch
-Kanten anderer Kacheln kann man anklicken. Zurück am Anfang ist die Kachel fertig;
-die Eingabetaste schliesst sie. Strecken und Bögen gehören zu ihrer Kachel: Sie
-entstehen und verschwinden mit ihr.
-
-In der Leiste »Gruppen und Kacheln« hat jede Kachel ihre Füllung und für ihre Kanten Farbe und
-Linientyp; sind mehrere ausgewählt, gilt eine Änderung für alle. Kacheln lassen sich
-wie alles andere gruppieren, ausblenden und mit »Anwenden« kopieren. Verschiebt man
-einen Punkt so, dass ein Ende nicht mehr auf seiner Linie liegt, gibt es die Kachel in dieser Lage nicht.
 
 Eine eigene Gruppe ist zugleich eine wiederverwendbare Konstruktion. Ihre Eingänge
 sind die Punkte, auf denen sie aufbaut, ohne sie selbst zu erzeugen: Die Gruppe der
@@ -291,10 +353,7 @@ Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
 Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
 verschoben. Ebenso getrennt sind Gruppen und Aussehen: Welche Elemente zu einer
 Gruppe gehören, steht als `tags` bei den Schritten; wie sie aussieht, als CSS im
-`<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Kacheln haben im JSON einen eigenen
-Abschnitt `tiles` neben den Schritten (`steps`): Jede nennt in `boundary` der Reihe nach ihre Strecken und Bögen
-(`on`: ihre Linie, `from`, `to`; Bögen im Uhrzeigersinn). Füllung und Linientyp stehen als
-CSS-Regel für die Kachel im `<style>` (`#T1 { fill: … }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
+`<style>` der Zeichnung (`.tag-konstruktionshelfer { display: none }`). Speichert ein Programm die Datei ohne Metadaten, bleibt nur die
 Zeichnung übrig.
 
 ## Bedienung auf einen Blick
@@ -303,9 +362,10 @@ Zeichnung übrig.
 |---|---|
 | alle Modi | Scrollen verschiebt, ⌘/Strg + Scrollen zoomt, F passt die Ansicht ein; die Menüs zeigen nur, was im aktiven Modus etwas tut |
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
-| Analyse | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
-| Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Mosaik rückgängig bzw. wiederholt sie |
-| Generierung | Ziehen verschiebt die Ansicht, mit dem Pinsel (B, oder Shift halten) malt es; Leertaste+Ziehen verschiebt dann |
+| Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
+| Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
+| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Ecken), ⌘Z / ⇧⌘Z |
+| Parkettierung | V Auswahl, M Kachel, N Bandlinie (Alt: ohne Einrasten, Eingabetaste schliesst die Kachel bzw. beendet die Linie, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alles, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für Kacheln und Bandlinien |
 
 ## Hintergrund
 
@@ -341,7 +401,7 @@ Der **Fundamentalbereich** D ist ein Stück der Ebene, dessen Kopien unter
 allen Symmetrien die Ebene genau einmal bedecken. tiler verwendet einen
 standardisierten Fundamentalbereich, den **Orbifold**: Spiegel bilden den
 Rand, Drehzentren und Spiegelecken die Ecken, und die übrigen Kanten sind
-paarweise verklebt. Seine Form ist durch die Gruppe festgelegt. In der Analyse
+paarweise verklebt. Seine Form ist durch die Gruppe festgelegt. In der Ansicht Symmetrie
 entscheidet die Zuordnung, wo er liegt: Jede Ecke und Kante hat einen
 Buchstaben, und man sagt, auf welchem eingezeichneten Element sie liegt.
 
@@ -391,9 +451,9 @@ Spiegeln in mehreren Richtungen ist die Lage starr.
   - **Symmetrieelemente** in einem Ausschnitt sind die Bilder der Ecken
     (Drehzentren), Spiegelkanten und Gleitachsen des Patches unter den Kopien.
   - **Verschiebungen** werden nur abgeleitet, wo man sie braucht: Torus,
-    nahtlose Kachel, Tetraeder und Maßstab der Prüfung.
+    Tetraeder und Maßstab der Prüfung.
   - **Normalform:** Schwerpunkt im Ursprung, Beginn an einer Ecke höchster
-    Ordnung. Wo der Orbifold im Foto lag, gehört nicht zum Mosaik.
+    Ordnung. Wo der Orbifold im Foto lag, gehört nicht zu ihm.
 - **Die 17 Gruppen** (`src/groups/table.ts`): je Name, Standard-Patch und
   ausdrücklich die Symmetrieelemente (Drehzentren an Ecken, Spiegelkanten,
   Gleitachsen, Verschiebungen), dazu die erlaubte Verformung. Tests prüfen,
@@ -427,7 +487,7 @@ Getestet wird u. a. für alle 17 Gruppen, dass der Orbifold aus der
 Zuordnung wiedergefunden wird, auch auf dem Beispielblatt mit Klickrauschen, dass die
 Kopien eines Patches die Ebene lückenlos und ohne Überlappung pflastern, dass
 die Tabelle mit ihren Patches übereinstimmt, dass die Körper unverzerrt sind
-(bzw. verklebte Kanten im Raum aufeinanderliegen) und dass das Mosaik nicht
+(bzw. verklebte Kanten im Raum aufeinanderliegen) und dass der Orbifold nicht
 davon abhängt, wo der Orbifold im Foto lag.
 
 ## Entwicklung
@@ -447,8 +507,8 @@ npm run beispiele # Beispielblatt der 17 Gruppen und Testdaten neu zeichnen
 Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
 
 Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
-`groups` → `analysis`, `mosaic`, `generate` → `space` → `ui`. Bis
-einschließlich `groups` und die Logik in `analysis` und `mosaic` ist alles
+`groups` → `analysis`, `orbifold`, `generate` → `space` → `ui`. Bis
+einschließlich `groups` und die Logik in `analysis` und `orbifold` ist alles
 ohne DOM; die Tests liegen in denselben Ordnern.
 
 Die Pakete in `src/core/` sind der Kern ohne Oberfläche, so geschrieben, dass
@@ -460,7 +520,8 @@ Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
 auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
-`tests/fixtures/construct-tiles/` für Kacheln.
+`tests/fixtures/tiles/` für Kacheln, `tests/fixtures/bands/` für das Verbinden von Bandlinien und ihre Kreuzungen und
+`tests/fixtures/mosaic/` für das Einrasten im Mosaik.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.
@@ -468,21 +529,27 @@ die Kommentare direkt aus dem Quelltext.
 | Datei | Inhalt |
 |---|---|
 | `src/core/construct/` | Konstruktionen mit Zirkel und Lineal: Schritte, Auswertung, Prüfung, SVG |
-| `src/construct/` | der Modus Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Kacheln (`tiles.ts`), Dateien (`files.ts`) |
+| `src/construct/` | die Ansicht Konstruktion: Werkzeuge und Zeichnung (`editor.ts`), Graph (`graphview.ts`), Gruppen (`groups.ts`), Dateien (`files.ts`) |
 | `src/shared/` | von mehreren Modi genutzt: Verlauf (`history.ts`), Speichern-Dialog (`savefile.ts`) |
 | `src/apidoc/`, `api.html` | die Dokumentation der Kern-Pakete als Seite |
 | `src/geometry/` | Isometrien (`isometry.ts`), Vielecke (`polygon.ts`), Bildschirm ↔ Muster (`view.ts`) |
 | `src/groups/patch.ts` | der Orbifold-Patch: Prüfung, Fluten, Symmetrieelemente, Verschiebungen, Normalform |
 | `src/groups/table.ts`, `src/groups/notation.ts` | die 17 Gruppen; Conway-Notation, Preisprobe |
 | `src/groups/domain.ts`, `src/groups/marks.ts` | der Patch als Zeichnung: Kantenpaare, Klassen der Ecken, Farben, Markierungen |
-| `src/analysis/` | vom Foto zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
-| `src/mosaic/` | der Programmzustand: Mosaik, Verlauf, Dateiformat (`mosaic.ts`), Speichern (`mosaicio.ts`), Daten im PNG (`pngtext.ts`), Inhalt als Bild und Kachel (`picture.ts`, `cell.ts`), das Mosaik als SVG (`svg.ts`) |
-| `src/generate/generate.ts` | Generierung: Muster, Malen auf der Ebene, Export |
-| `src/generate/plane.ts` | die Ebene der Generierung als SVG auf dem Bildschirm (Ansicht, laufender Strich) |
-| `src/space/` | Orbifold-Modus: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
-| `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `mosaic-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
+| `src/analysis/` | die Ansicht Symmetrie, vom Bild zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Ecken und Kanten eines SVG (`primitives.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
+| `src/orbifold/` | der Orbifold: Gruppe, Motiv, Malerei und Verlauf (`orbifold.ts`), `.orbifold.svg` und Speichern (`files.ts`), Motiv als Bild (`picture.ts`, `cell.ts`), Ausbreitung als SVG (`svg.ts`) |
+| `src/core/tile/` | Kacheln: Umrisse aus Strecken und Bögen, Prüfung, Pfad, Umriss, die Datei `.tile.svg` |
+| `src/generate/generate.ts` | die Ansicht Parkettierung: Ausbreitung, Export |
+| `src/generate/tiles.ts`, `src/generate/snap.ts` | das Kachelwerkzeug und die Kachelliste; wo es einrastet |
+| `src/core/band/` | Bänder: Bandlinien aus Strecken und Bögen, Verbinden zu Strängen, Kreuzungen, die Datei `.band.svg` |
+| `src/generate/banddraw.ts` | Bandlinien und Bänder mit ihren Kreuzungen auf der Zeichenfläche |
+| `src/core/mosaic/` | Mosaike: Platzierungen, Bewegungen, exaktes Einrasten, Rapport, die Datei `.mosaic.svg` |
+| `src/mosaic/editor.ts` | die Ansicht Mosaik: Bibliothek, Ziehen und Einrasten, Rapport, Dateien und Export |
+| `src/generate/plane.ts` | die Ebene der Parkettierung als SVG auf dem Bildschirm |
+| `src/space/` | die Ansicht Orbifold: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
+| `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `orbifold-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
-| `docs/tutorial.md` | Tutorial: Analyse von pg und pgg Schritt für Schritt |
+| `docs/tutorial.md` | Tutorial: Symmetrie von pg und pgg Schritt für Schritt |
 | `tests/` | Tests (Vitest) |
 
 ## Lizenz
