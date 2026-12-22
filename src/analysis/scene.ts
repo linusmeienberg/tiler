@@ -120,6 +120,10 @@ export function withoutUnknown(scene: Scene): Scene {
 }
 
 export function describe(el: SceneElement): string {
+  return kindName(el) + (el.pinned ? " (verankert)" : "");
+}
+
+function kindName(el: SceneElement): string {
   switch (el.kind) {
     case "rotation":
       return `Drehzentrum, Ordnung ${el.order}`;

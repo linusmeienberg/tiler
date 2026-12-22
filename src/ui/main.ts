@@ -5,7 +5,8 @@ import { createMenubar, SEPARATOR } from "./menu";
 import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
-import { draw, type ImageMode, type Preview } from "../analysis/draw";
+import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
+import { cornerAt, edgeAlong, primitivesOf, svgTree, type Primitives } from "../analysis/primitives";
 import { Plane } from "../generate/plane";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
 import { isConstructionFile } from "../construct/files";
@@ -101,6 +102,62 @@ let image: HTMLImageElement | null = null;
 /** A vector image (SVG) can be rasterized at any resolution: its content is taken finer. */
 /** The source of the analysis' image if it is an SVG (the mosaic takes a part of it as a vector image); null: a photo. */
 let imageSvg: string | null = null;
+/** The corners and straight edges of that SVG, in image pixels: where elements snap to and are pinned. */
+let primitives: Primitives | null = null;
+/** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
+let snapping = loadSnapping();
+let altDown = false;
+const SNAP_KEY = "tiler.snap";
+
+function loadSnapping(): boolean {
+  try {
+    return localStorage.getItem(SNAP_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function setSnapping(on: boolean): void {
+  snapping = on;
+  try {
+    localStorage.setItem(SNAP_KEY, on ? "on" : "off");
+  } catch {
+    /* ignore */
+  }
+  renderSnapToggle();
+  requestRender();
+}
+
+/** Whether the tools snap now. */
+function snapOn(): boolean {
+  return !!primitives && snapping !== altDown;
+}
+
+/** A point of a tool: the corner of the SVG it snaps to (pinned), or where it is. */
+function snapped(w: Point): { at: Point; pinned: boolean } {
+  const corner = snapOn() ? cornerAt(primitives!, w, HIT_PX / view.scale) : null;
+  return corner ? { at: corner, pinned: true } : { at: w, pinned: false };
+}
+
+/**
+ * An element drawn from `from` to `to`: pinned if both ends are corners of the SVG; an axis (mirror, glide) laid along a straight
+ * edge also, if it is a mirror (a glide's length needs both ends at corners).
+ */
+function snappedLine(d: Extract<Drag, { type: "create" }>): { points: [Point, Point]; pinned: boolean; edge: [Point, Point] | null } {
+  if (d.pinFrom && d.pinTo) return { points: [d.from, d.to], pinned: true, edge: null };
+  const along = snapOn() && d.kind === "mirror" ? edgeAlong(primitives!, d.from, d.to, HIT_PX / view.scale) : null;
+  return along ? { points: along.points, pinned: true, edge: along.edge } : { points: [d.from, d.to], pinned: false, edge: null };
+}
+
+/** The corners and edges of an SVG document; null where it cannot be read. */
+function primitivesFromSvg(text: string, width: number, height: number): Primitives | null {
+  try {
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+    return tree ? primitivesOf(tree, width, height) : null;
+  } catch {
+    return null;
+  }
+}
 let mode: Mode = loadMode();
 let view: View = { scale: 1, ox: 0, oy: 0 };
 const views: Record<Mode, View | null> = { construct: null, analyse: null, orbifold: null, generate: null };
@@ -142,7 +199,8 @@ type Drag =
    * dragging moves the handle `ref` if there is one. `moved`: false while it is still a click.
    */
   | { type: "handle"; ref: HandleRef | null; last: Point; start: Point; moved: boolean; ids: number[]; additive: boolean }
-  | { type: "create"; kind: Preview["kind"]; from: Point; to: Point }
+  /** A new element drawn from `from` to `to`; `pinFrom`, `pinTo`: that end lies on a corner of the SVG. */
+  | { type: "create"; kind: Preview["kind"]; from: Point; to: Point; pinFrom: boolean; pinTo: boolean }
   /** Selection rectangle, in screen coordinates; with Shift it adds to the selection. */
   | { type: "rect"; from: Point; to: Point; additive: boolean }
   /** Generation: a stroke being painted on the plane (world coordinates). */
@@ -241,7 +299,8 @@ function hoverPick(): { id: number; text: string; at: Point } | null {
   const name = labels(scene).get(id) ?? "?";
   const action = shiftDown ? (isSelected(id) ? " abwählen" : " dazunehmen") : "";
   const more = of > 1 ? ` · ${position} von ${of} hier – Klick wechselt` : "";
-  return { id, text: name + action + more, at: pointer };
+  const pinned = scene.elements.find((x) => x.id === id)?.pinned ? " (verankert)" : "";
+  return { id, text: name + pinned + action + more, at: pointer };
 }
 
 /** Delete the selected elements. */
@@ -835,15 +894,23 @@ function render(): void {
   // The element being placed, for the placement aid.
   let placing: AidElement | null = null;
 
+  let snap: SnapShown | null = null;
   if (drag?.type === "create") {
-    preview = { kind: drag.kind, from: drag.from, to: drag.to };
+    const line = snappedLine(drag);
+    preview = { kind: drag.kind, from: line.points[0], to: line.points[1] };
     placing = { kind: drag.kind, points: [drag.from, drag.to] };
+    snap = { corners: [...(drag.pinFrom ? [drag.from] : []), ...(drag.pinTo ? [drag.to] : [])], edge: line.edge, pinned: line.pinned };
   } else if (drag?.type === "handle" && drag.ref && drag.moved) {
     const id = drag.ref.id;
     placing = scene.elements.find((e) => e.id === id) ?? null;
   } else if (pointer && !drag && tool === "rotation" && !spaceDown) {
-    ghost = { center: toWorld(view, pointer), order };
+    const c = snapped(toWorld(view, pointer));
+    ghost = { center: c.at, order };
     placing = { kind: "rotation", points: [ghost.center], order };
+    snap = { corners: c.pinned ? [c.at] : [], edge: null, pinned: c.pinned };
+  } else if (pointer && !drag && tool !== "select" && !spaceDown) {
+    const c = snapped(toWorld(view, pointer));
+    snap = { corners: c.pinned ? [c.at] : [], edge: null, pinned: c.pinned };
   }
 
   const domain = placed();
@@ -864,6 +931,7 @@ function render(): void {
     selectionRect: drag?.type === "rect" ? { a: drag.from, b: drag.to } : null,
     hover: hoverPick(),
     tags: featureTags(),
+    snap: snap && { ...snap, all: tool !== "select" && snapOn() ? primitives!.corners : [] },
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
   });
   renderContradiction(image ? contradiction : null);
@@ -884,8 +952,9 @@ function renderStatus(): void {
     const w = toWorld(view, pointer);
     coords = ` · x ${w.x.toFixed(1)}, y ${w.y.toFixed(1)}`;
   }
+  const snap = !primitives || tool === "select" ? "" : snapOn() ? " · rastet an Ecken und Kanten des SVG ein (verankert) – E schaltet es aus, Alt vorübergehend" : " · Einrasten aus – E schaltet es ein, Alt vorübergehend";
   status.textContent =
-    hints[tool] + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
+    hints[tool] + snap + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
 }
 
 let constructTools: ToolList | null = null;
@@ -942,7 +1011,8 @@ function setOrder(n: RotationOrder): void {
 function finishCreate(d: Extract<Drag, { type: "create" }>): void {
   if (dist(d.from, d.to) * view.scale < 4) return; // just a click
   checkpoint();
-  addElement(scene, { kind: d.kind, points: [d.from, d.to] });
+  const { points, pinned } = snappedLine(d);
+  addElement(scene, { kind: d.kind, points, ...(pinned ? { pinned: true } : {}) });
   changed();
 }
 
@@ -989,6 +1059,8 @@ async function loadImageAsync(url: string, credit: string | null, vector: boolea
   const img = new Image();
   img.onload = () => {
     imageSvg = svg;
+    primitives = svg ? primitivesFromSvg(svg, img.naturalWidth || 300, img.naturalHeight || 150) : null;
+    renderSnapToggle();
     showMessage(null);
     // Example photos name their author and licence on the stage.
     $("#photo-credit").textContent = credit ?? "";
@@ -1048,12 +1120,14 @@ canvas.addEventListener("pointerdown", (e) => {
     }
     case "rotation": {
       checkpoint();
-      addElement(scene, { kind: "rotation", points: [w], order });
+      const c = snapped(w);
+      addElement(scene, { kind: "rotation", points: [c.at], order, ...(c.pinned ? { pinned: true } : {}) });
       changed();
       break;
     }
     default: {
-      drag = { type: "create", kind: tool, from: w, to: w };
+      const c = snapped(w);
+      drag = { type: "create", kind: tool, from: c.at, to: c.at, pinFrom: c.pinned, pinTo: c.pinned };
     }
   }
   requestRender();
@@ -1063,6 +1137,7 @@ canvas.addEventListener("pointermove", (e) => {
   const s = screenPos(e);
   pointer = s;
   shiftDown = e.shiftKey;
+  altDown = e.altKey;
   if (drag?.type === "pan") {
     view = { ...drag.startView, ox: drag.startView.ox + s.x - drag.start.x, oy: drag.startView.oy + s.y - drag.start.y };
   } else if (mode === "generate") {
@@ -1079,7 +1154,10 @@ canvas.addEventListener("pointermove", (e) => {
     drag.last = toWorld(view, s);
     moveHandle(ref, drag.last);
   } else if (drag?.type === "create") {
-    drag.to = toWorld(view, s);
+    altDown = e.altKey;
+    const c = snapped(toWorld(view, s));
+    drag.to = c.at;
+    drag.pinTo = c.pinned;
   } else if (drag?.type === "rect") {
     drag.to = s;
   }
@@ -1134,6 +1212,10 @@ window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type)) return;
   if (e.key === "Shift") {
     shiftDown = true;
+    requestRender();
+  }
+  if (e.key === "Alt") {
+    altDown = true;
     requestRender();
   }
   // Menu shortcuts.
@@ -1208,6 +1290,7 @@ window.addEventListener("keydown", (e) => {
   if (analysisTools?.handleKey(e)) {
     // a tool key (toggles, or activates while held)
   } else if (ROTATION_ORDERS.includes(Number(e.key) as RotationOrder)) setOrder(Number(e.key) as RotationOrder);
+  else if ((e.key === "e" || e.key === "E") && primitives) setSnapping(!snapping);
   else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
   else if (e.key === "Escape") {
     drag = null;
@@ -1226,6 +1309,7 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("keyup", (e) => {
   if (e.key === "Shift") shiftDown = false;
+  if (e.key === "Alt") altDown = false;
   if (!(e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type))) {
     if (mode === "construct") {
       if (!constructTools?.handleKey(e)) construct.handleKey(e);
@@ -1629,6 +1713,23 @@ analysisTools = createToolList(
   () => tool,
   (id) => setTool((id ?? "select") as Tool),
 );
+
+/** Einrasten: the tools of the analysis snap to the corners and straight edges of an SVG, and pin what they place there. */
+const snapToggle = Object.assign(document.createElement("label"), { className: "tool-toggle" });
+const snapBox = Object.assign(document.createElement("input"), { type: "checkbox" });
+snapToggle.append(snapBox, " Am SVG einrasten ", Object.assign(document.createElement("kbd"), { textContent: "E" }));
+snapBox.addEventListener("change", () => setSnapping(snapBox.checked));
+$("#tools-analyse").append(snapToggle);
+
+function renderSnapToggle(): void {
+  snapBox.checked = snapping;
+  snapBox.disabled = !primitives;
+  snapToggle.classList.toggle("disabled", !primitives);
+  snapToggle.title = primitives
+    ? `Ecken, Kreismittelpunkte und gerade Kanten des SVG (${primitives.corners.length} Ecken, ${primitives.edges.length} Kanten): ein Element, das dort einrastet, ist verankert – es liegt exakt und wird nie verschoben. Alt gedrückt halten schaltet das Einrasten vorübergehend um.`
+    : "Nur bei einem SVG-Bild: seine Ecken und Kanten";
+}
+renderSnapToggle();
 orbifoldTools = createToolList(
   $("#tools-orbifold"),
   [

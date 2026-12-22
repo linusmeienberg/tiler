@@ -18,6 +18,18 @@ export interface Preview {
 
 export type ImageMode = "original" | "reconstruction" | "difference";
 
+/** Snapping to the corners and edges of an SVG while an element is placed (image coordinates). */
+export interface SnapShown {
+  /** All corners there are to snap to (faint dots). */
+  all?: Point[];
+  /** The corners snapped to now (rings). */
+  corners: Point[];
+  /** The edge an axis is laid along. */
+  edge: [Point, Point] | null;
+  /** The element would be pinned. */
+  pinned: boolean;
+}
+
 export interface DrawState {
   /** The orbifold placed into the image (fit.ts), or null. */
   orbifold: OrbifoldDomain | null;
@@ -43,6 +55,8 @@ export interface DrawState {
   ghost: { center: Point; order: RotationOrder } | null;
   /** The element being placed and how its placement aid is shown (aid.ts), or null. */
   aid: { el: AidElement; mode: AidMode } | null;
+  /** Snapping to the SVG, while a tool places an element; null: none. */
+  snap: SnapShown | null;
 }
 
 /** Reused between frames by the placement aid. */
@@ -97,6 +111,7 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     if (tag) featureTag(ctx, toScreen(view, el.points[0]), tag);
   }
 
+  if (st.snap) drawSnap(ctx, st, st.snap);
   ctx.globalAlpha = 0.6;
   if (st.preview) {
     const { kind, from, to } = st.preview;
@@ -151,7 +166,55 @@ function drawElement(
       label(ctx, name, s[0], color);
       break;
   }
-  if (el.kind !== "rotation") for (const p of s) handle(ctx, p, color, selected);
+  // A pinned element has no handles (it cannot be dragged): a small dark square marks where it is fixed.
+  if (el.pinned) for (const p of s) pin(ctx, p);
+  else if (el.kind !== "rotation") for (const p of s) handle(ctx, p, color, selected);
+}
+
+/** The mark of a pinned point. */
+function pin(ctx: CanvasRenderingContext2D, p: Point): void {
+  ctx.save();
+  ctx.fillStyle = "#1c1917";
+  ctx.strokeStyle = "white";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.rect(p.x - 3.5, p.y - 3.5, 7, 7);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The corners of the SVG as faint dots, those snapped to as rings, and the edge an axis lies along. */
+function drawSnap(ctx: CanvasRenderingContext2D, st: DrawState, snap: SnapShown): void {
+  const s = (p: Point): Point => toScreen(st.view, p);
+  ctx.save();
+  if (snap.all && snap.all.length <= 20000) {
+    ctx.fillStyle = "rgba(28, 25, 23, 0.35)";
+    for (const p of snap.all) {
+      const q = s(p);
+      if (q.x < -2 || q.y < -2 || q.x > st.width + 2 || q.y > st.height + 2) continue;
+      ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
+    }
+  }
+  if (snap.edge) {
+    const [a, b] = snap.edge.map(s);
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.6)";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 2.5;
+  for (const p of snap.corners) {
+    const q = s(p);
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, 8, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** A soft amber band under a selected element. */

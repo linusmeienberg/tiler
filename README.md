@@ -103,6 +103,20 @@ Eingepasst wird mit einer Ähnlichkeitsabbildung (Gruppen mit Drehungen um
 (\*\*, xx, \*x, \*2222, 22\*, 22x, 2\*22) oder affin (o, 2222), also immer
 so, dass die Gruppe erhalten bleibt.
 
+**Vektorgrafiken: verankerte Elemente.** Ist das Bild ein SVG, liest tiler seine
+Ecken (Enden der Stücke von Pfaden, Linien und Vielecken, Ecken von Rechtecken,
+Mittelpunkte von Kreisen und Ellipsen) und geraden Kanten, mit allen
+Transformationen und der viewBox. Die Werkzeuge rasten darauf ein: Ein
+Drehzentrum auf einer Ecke, eine Verschiebung oder Gleitachse von Ecke zu Ecke
+und eine Spiegelachse entlang einer Kante sind **verankert** (kleines dunkles
+Quadrat statt Griff). Ihre Lage gilt als exakt: Sie werden nie verschoben, weder
+von Hand noch beim Einpassen. Der Orbifold richtet sich genau nach ihnen, von Hand
+gezeichnete Elemente bestimmen nur, was die verankerten offenlassen. Passt kein
+Orbifold der Gruppe genau zu den verankerten Elementen (über das Runden der
+Koordinaten hinaus), wird die Gruppe zurückgewiesen. »Am SVG einrasten« unter
+den Werkzeugen (Taste E) schaltet das Einrasten aus, gedrückte Alt-Taste schaltet
+es vorübergehend um.
+
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
 ![Prüfung: Abweichung zwischen Bild und Orbifold](docs/pruefung.jpg)
