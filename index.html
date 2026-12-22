@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tiler – Symmetrien von Mosaiken</title>
+    <title>tiler – Muster, Symmetrien und Mosaike</title>
   </head>
   <body>
     <!-- Layout (L9): the areas are placed by src/ui/layout.css; the components do not know where they are. -->
     <header id="topbar">
       <nav id="menubar" aria-label="Menü"></nav>
       <div class="segmented mode" id="mode">
-        <button data-mode="construct" title="Mit Zirkel und Lineal konstruieren">Konstruktion</button>
-        <button data-mode="analyse" title="Bild laden, Symmetrieelemente einzeichnen, Gruppe prüfen">Analyse</button>
-        <button data-mode="orbifold" title="Den Orbifold des Mosaiks in 3D ansehen und bemalen">Orbifold</button>
-        <button data-mode="generate" title="Das Mosaik als Pflasterung der Ebene ansehen, bemalen und exportieren">Generierung</button>
+        <button data-mode="construct" title="Muster mit Zirkel und Lineal konstruieren">Konstruktion</button>
+        <button data-mode="analyse" title="In einem Foto, einer Zeichnung oder einer Konstruktion Symmetrieelemente einzeichnen und Symmetriegruppe und Orbifold bestimmen">Symmetrie</button>
+        <button data-mode="orbifold" title="Den Orbifold als Fläche in 3D ansehen und bemalen">Orbifold</button>
+        <button data-mode="generate" title="Den Orbifold über die Ebene ausbreiten">Parkettierung</button>
       </div>
     </header>
     <div id="tools-area">
@@ -28,14 +28,14 @@
           <label class="slider grow" title="Strichbreite als Anteil der Größe des Orbifolds – auf dem Körper und in der Ebene gleich, bei jedem Zoom">Breite <span id="orb-width-value"></span><input type="range" id="orb-width" min="0.2" max="10" step="0.1" value="2" /></label>
         </div>
         <div class="row">
-          <button id="orb-undo" title="Letzte Änderung am Mosaik zurücknehmen (⌘Z)">Rückgängig</button><button id="orb-clear" title="Die ganze Malerei löschen (lässt sich rückgängig machen)">Malerei löschen</button>
+          <button id="orb-undo" title="Letzte Änderung am Orbifold zurücknehmen (⌘Z)">Rückgängig</button><button id="orb-clear" title="Die ganze Malerei löschen (lässt sich rückgängig machen)">Malerei löschen</button>
         </div>
         <p id="orb-strokes" class="info"></p>
       </div>
     </div>
     <!-- File inputs opened from the menu. -->
     <input type="file" id="file" accept="image/*" hidden />
-    <input type="file" id="mosaic-file" accept=".png,image/png,.svg,image/svg+xml,.json,application/json" hidden />
+    <input type="file" id="orbifold-file" accept=".svg,image/svg+xml" hidden />
     <input type="file" id="construction-file" accept=".svg,image/svg+xml" hidden />
     <main id="stage">
       <canvas id="canvas"></canvas>
@@ -54,18 +54,18 @@
         <button id="message-close" title="Schließen" aria-label="Schließen">×</button>
       </div>
     </main>
-    <!-- The mosaic (L1): always visible, in every view. -->
-    <section id="mosaic-panel" aria-label="Mosaik">
-      <h2>Mosaik</h2>
-      <div id="mosaic-thumb" class="mosaic-thumb"></div>
-      <div id="mosaic-groups" class="group-grid" role="group" aria-label="Die 17 Symmetriegruppen"></div>
+    <!-- The orbifold (L1): always visible, in every view. -->
+    <section id="orbifold-panel" aria-label="Orbifold">
+      <h2>Orbifold</h2>
+      <div id="orbifold-thumb" class="orbifold-thumb"></div>
+      <div id="orbifold-groups" class="group-grid" role="group" aria-label="Die 17 Symmetriegruppen"></div>
       <button id="group-clear" class="group-clear" hidden title="Die gewählte Gruppe abwählen; die Tabelle grenzt dann wieder nach den markierten Elementen ein"></button>
       <!-- The chosen group's orbifold: its elements are dragged onto the marked ones in the image (fit.ts). -->
       <div id="orbifold-template" class="orbifold-template" hidden>
         <canvas id="template-canvas"></canvas>
         <p id="template-info" class="info"></p>
       </div>
-      <p id="mosaic-state" class="info"></p>
+      <p id="orbifold-state" class="info"></p>
     </section>
       <aside id="panel">
         <div id="side-orbifold">
@@ -91,14 +91,13 @@
         </div>
 
       </aside>
-      <!-- The construction beside its drawing: its groups and tiles, its graph, and its steps; all of them fold away. -->
+      <!-- The construction beside its drawing: its groups, its graph, and its steps; all of them fold away. -->
       <div id="construct-side" hidden>
         <section id="construct-collections" class="fold">
-          <button class="fold-title">Gruppen und Kacheln</button>
+          <button class="fold-title">Gruppen</button>
           <div class="fold-body">
             <h3>Gruppen</h3>
             <div id="construct-groups" class="construct-groups"></div>
-            <div id="construct-tiles"></div>
           </div>
         </section>
         <section id="construct-graph" class="fold">

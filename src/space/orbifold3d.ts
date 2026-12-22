@@ -10,16 +10,16 @@
  *
  * Painting: Shift + drag on the body (or torus) paints; plain drag rotates. The
  * hit's texture coordinate leads back to a point of the pattern. Strokes belong
- * to the mosaic: this view draws a new stroke provisionally into the texture and
- * hands the finished pieces to `onStrokes`; the mosaic's strokes come back in
+ * to the orbifold: this view draws a new stroke provisionally into the texture and
+ * hands the finished pieces to `onStrokes`; the orbifold's strokes come back in
  * through `update` and are drawn under every group element, so they continue
  * across mirrors and glued seams.
  */
 import * as THREE from "three";
 import { ArcballControls } from "three/examples/jsm/controls/ArcballControls.js";
 import { buildBody, bodyKind, type BodyKind, type BodyMesh } from "./bodies";
-import { cellTransform, drawStrokes, type Stroke } from "../mosaic/cell";
-import type { PatternSource } from "../mosaic/picture";
+import { cellTransform, drawStrokes, type Stroke } from "../orbifold/cell";
+import type { PatternSource } from "../orbifold/picture";
 import { CLASS_COLORS, COLORS } from "../groups/marks";
 import type { Point } from "../geometry/isometry";
 
@@ -64,7 +64,7 @@ let running = false;
 let container: HTMLElement;
 
 // --- painting state ---
-/** The mosaic's strokes, as last passed to `update`. */
+/** The orbifold's strokes, as last passed to `update`. */
 let strokes: readonly Stroke[] = [];
 let currentSource: PatternSource | null = null;
 let brush = { color: "#b91c1c", width: 6 };
@@ -77,7 +77,7 @@ let onStrokes: (pieces: Stroke[]) => void = () => {};
 
 /**
  * Which strokes a texture shows: `strokes` as rendered, plus `extra` pieces
- * painted into it since (not yet part of the mosaic, or just added to it).
+ * painted into it since (not yet part of the orbifold, or just added to it).
  */
 interface Painted {
   strokes: readonly Stroke[];
@@ -266,9 +266,9 @@ export function setActive(on: boolean): void {
   if (!on) running = false;
 }
 
-/** Show the torus or the orbifold body of `source` (null: nothing) with the mosaic's strokes. */
-export function update(source: PatternSource | null, settings: TorusSettings, mosaicStrokes: readonly Stroke[] = []): ViewInfo | null {
-  strokes = mosaicStrokes;
+/** Show the torus or the orbifold body of `source` (null: nothing) with the orbifold's strokes. */
+export function update(source: PatternSource | null, settings: TorusSettings, orbifoldStrokes: readonly Stroke[] = []): ViewInfo | null {
+  strokes = orbifoldStrokes;
   ensureRenderer();
   if (mesh) mesh.visible = false;
   if (body) body.visible = false;

@@ -15,7 +15,7 @@
  * into one), no DOM.
  */
 import type { Point } from "../geometry/isometry";
-import { appearance, evaluate, evaluateTiles, tilesOf, type Sketch } from "../core/construct";
+import { appearance, evaluate, type Sketch } from "../core/construct";
 
 /** An element of an SVG document: its name (without namespace), attributes and child elements. */
 export interface SvgNode {
@@ -279,8 +279,8 @@ export function rootMatrix(root: SvgNode, width: number, height: number): Matrix
 
 /**
  * The corners and lines of a construction, exactly as it computes them, in the pixels of a picture (`toImage`: from the
- * construction's coordinates): its points (intersections too, drawn or not), the centers of its circles, its lines without end,
- * and the corners and straight edges of its tiles. Only what is visible in its style.
+ * construction's coordinates): its points (intersections too, drawn or not), the centers of its circles and its lines without end.
+ * Only what is visible in its style.
  */
 export function constructionPrimitives(sketch: Sketch, toImage: Matrix): Primitives {
   const values = evaluate(sketch.construction, sketch.placement);
@@ -288,7 +288,6 @@ export function constructionPrimitives(sketch: Sketch, toImage: Matrix): Primiti
   const seen = (id: string): boolean => !looks[id]?.hidden;
   const corners: Point[] = [];
   const lines: [Point, Point][] = [];
-  const edges: [Point, Point][] = [];
   for (const { id } of sketch.construction.steps) {
     const v = values[id];
     if (!v || !seen(id)) continue;
@@ -296,18 +295,9 @@ export function constructionPrimitives(sketch: Sketch, toImage: Matrix): Primiti
     else if (v.kind === "circle") corners.push(v.center);
     else if (v.kind === "line") lines.push([v.a, v.b]);
   }
-  const tiles = evaluateTiles(sketch.construction, values);
-  for (const { id } of tilesOf(sketch.construction)) {
-    const t = tiles[id];
-    if (!t || !seen(id)) continue;
-    for (const { edge } of t.pieces) {
-      corners.push(edge.a, edge.b);
-      if (edge.kind === "segment") edges.push([edge.a, edge.b]);
-    }
-  }
   const map = (p: Point): Point => apply(toImage, p);
   const size = Math.max(1, ...corners.map((p) => Math.max(Math.abs(map(p).x), Math.abs(map(p).y))));
-  const out = unique({ corners: corners.map(map), edges: edges.map(([p, q]): [Point, Point] => [map(p), map(q)]) }, size);
+  const out = unique({ corners: corners.map(map), edges: [] }, size);
   return { ...out, lines: lines.map(([p, q]): [Point, Point] => [map(p), map(q)]) };
 }
 

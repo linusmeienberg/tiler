@@ -1,6 +1,5 @@
 // Tags of elements, and the look of the groups they make (internal; the public functions are in index.ts).
-import type { Construction, Edited, Id, Sketch, Style, Tag, TagStyle, TileStyle } from "./types";
-import { tilesOf, withTiles } from "./tiles";
+import type { Construction, Edited, Id, Sketch, Style, Tag, TagStyle } from "./types";
 
 export const HELPERS = "konstruktionshelfer";
 const TAG = /^\p{L}[\p{L}\p{N}_-]*$/u;
@@ -19,7 +18,7 @@ export function tagsOf(sketch: Sketch): Tag[] {
 
 /** Everything that has an id and can have tags. */
 export function elementsOf(construction: Construction): { id: Id; tags?: Tag[] }[] {
-  return [...construction.steps, ...tilesOf(construction)];
+  return construction.steps;
 }
 
 /** Change the tags of all elements. */
@@ -30,7 +29,7 @@ function retag(construction: Construction, change: (id: Id, tags: Tag[]) => Tag[
       const tags = change(s.id, old);
       return tags === old ? s : withTags(s, tags);
     });
-  return withTiles({ ...construction, steps: each(construction.steps) }, each(tilesOf(construction)));
+  return { ...construction, steps: each(construction.steps) };
 }
 
 /** The element with these tags; without the field if there are none. */
@@ -135,33 +134,4 @@ export function styleFrom(css: string): Style {
     }
   }
   return { ...defaultStyle(), ...Object.fromEntries(found) };
-}
-
-export const defaultTileStyle = (): TileStyle => ({ fill: "#fde9c3", stroke: "#1c1917", line: "solid" });
-
-export function tileStyleSheet(styles: Record<Id, TileStyle>, unit: number): string {
-  const color = (c: string | null): string => (c && hexColor(c)) || "none";
-  const lines = { solid: "stroke-dasharray: none", dashed: `stroke-dasharray: ${6 * unit} ${4 * unit}`, dotted: `stroke-dasharray: 0 ${4 * unit}; stroke-linecap: round` };
-  return Object.entries(styles)
-    .map(([id, s]) => `#${id} { fill: ${color(s.fill)}; stroke: ${color(s.stroke)}; ${lines[s.line]} }`)
-    .join("\n");
-}
-
-export function tileStylesFrom(construction: Construction, css: string): Record<Id, TileStyle> {
-  const tiles = new Set(tilesOf(construction).map((t) => t.id));
-  const out: Record<Id, TileStyle> = {};
-  for (const [, selector, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    for (const [, id] of selector.matchAll(/#([A-Za-z_][A-Za-z0-9_-]*)/g)) {
-      if (!tiles.has(id)) continue;
-      const look = (out[id] ??= defaultTileStyle());
-      for (const declaration of body.split(";")) {
-        const at = declaration.indexOf(":");
-        const name = declaration.slice(0, at).trim().toLowerCase();
-        const value = declaration.slice(at + 1).replace(/!important/i, "").trim().toLowerCase();
-        if (name === "fill" || name === "stroke") look[name] = value === "none" ? null : (hexColor(value) ?? look[name]);
-        else if (name === "stroke-dasharray") look.line = value === "none" ? "solid" : parseFloat(value) === 0 ? "dotted" : "dashed";
-      }
-    }
-  }
-  return out;
 }

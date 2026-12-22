@@ -1,17 +1,17 @@
 /**
- * The plane of the generation as SVG (mosaic/svg.ts): measured with
+ * The plane of the generation as SVG (orbifold/svg.ts): measured with
  * bench/svg.ts, 60 fps for panning, zooming and painting at any number of
  * copies, no seams with the clip grown by half a screen pixel, sharp at every
  * zoom. Panning and zooming change one transform; the stroke being painted is
  * a path in the tile and so shows in every copy at once.
  *
- * DOM only, no app state: main.ts hands over the mosaic, the view and the
+ * DOM only, no app state: main.ts hands over the orbifold, the view and the
  * stroke being painted.
  */
 import type { View } from "../geometry/view";
 import type { Patch } from "../groups/patch";
-import type { Stroke } from "../mosaic/cell";
-import { buildPattern, el, grownPoints, pathOf, type PlaneContent } from "../mosaic/svg";
+import type { Stroke } from "../orbifold/cell";
+import { buildPattern, el, grownPoints, pathOf, type PlaneContent } from "../orbifold/svg";
 
 export type { PlaneContent };
 
@@ -30,7 +30,7 @@ export class Plane {
   private strokes: readonly Stroke[] = [];
   private url: string | null = null;
   private scale = 0;
-  /** Bumped on every rebuild, so that a picture URL arriving late for an old mosaic is dropped. */
+  /** Bumped on every rebuild, so that a picture URL arriving late for an old orbifold is dropped. */
   private generation = 0;
 
   constructor(host: HTMLElement, before: Element | null) {
@@ -45,7 +45,7 @@ export class Plane {
     this.svg.style.display = on ? "" : "none";
   }
 
-  /** Show a mosaic (null: nothing). Rebuilds only what changed. */
+  /** Show a orbifold (null: nothing). Rebuilds only what changed. */
   show(c: PlaneContent | null): void {
     if (!c) {
       this.patch = null;

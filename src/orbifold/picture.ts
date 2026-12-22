@@ -1,6 +1,6 @@
 /**
- * From the mosaic (mosaic.ts) to what the views need: the 3D view's
- * PatternSource, and pictures of the content (to store in the mosaic, or to
+ * From the orbifold (orbifold.ts) to what the views need: the 3D view's
+ * PatternSource, and pictures of the content (to store in the orbifold, or to
  * hand to the generation as a motif).
  */
 import type { GroupLines, OrbifoldDomain } from "../groups/domain";
@@ -9,11 +9,11 @@ import { domainOf } from "../groups/domain";
 import { boundingBox, grow, norm } from "../geometry/polygon";
 import { copies, elementsIn, sizeOf, translations, type Patch } from "../groups/patch";
 import type { Isometry, Point } from "../geometry/isometry";
-import { labelOf, rectangularPeriod, type Mosaic, type MosaicContent, type MosaicGroup, type Rect } from "./mosaic";
+import { labelOf, type Orbifold, type Motif, type OrbifoldGroup, type Rect } from "./orbifold";
 import type { Stroke } from "./cell";
 
 /**
- * A picture in the browser: a raster (a canvas – photos, saved PNG mosaics) or
+ * A picture in the browser: a raster (a canvas – photos, saved PNG orbifolds) or
  * a vector image (an SVG, kept as its source and drawn sharp at every size).
  */
 export interface Picture {
@@ -28,7 +28,7 @@ export interface Picture {
   /** As a URL for SVG documents and files: a PNG data URL (raster) or the SVG (its part only) as a data URL. */
   url(): string;
 }
-export type AppMosaic = Mosaic<Picture>;
+export type AppOrbifold = Orbifold<Picture>;
 
 /** A canvas as a picture (its PNG data URL made once, when first needed). */
 export function rasterPicture(canvas: HTMLCanvasElement): Picture {
@@ -149,7 +149,7 @@ export const MAX_PICTURE_SIDE = 2048;
 
 /** What follows from a group alone (cached per group object). */
 interface GroupData {
-  group: MosaicGroup;
+  group: OrbifoldGroup;
   /** Copies g(patch) a few cells around the patch: enough for every cell, tile and texture drawn. */
   elements: Isometry[];
   orbifold: OrbifoldDomain;
@@ -162,7 +162,7 @@ interface GroupData {
 }
 let groupCache: GroupData | null = null;
 
-function groupData(g: MosaicGroup): GroupData {
+function groupData(g: OrbifoldGroup): GroupData {
   if (groupCache?.group === g) return groupCache;
   const p = g.patch;
   const { t1, t2 } = translations(p);
@@ -183,14 +183,14 @@ function groupData(g: MosaicGroup): GroupData {
   return groupCache;
 }
 
-let sourceCache: { group: MosaicGroup; content: MosaicContent<Picture> | null; source: PatternSource } | null = null;
+let sourceCache: { group: OrbifoldGroup; content: Motif<Picture> | null; source: PatternSource } | null = null;
 
-/** The 3D view's source for the mosaic; null while the mosaic has no group. */
-export function sourceFor(m: AppMosaic): PatternSource | null {
+/** The 3D view's source for the orbifold; null while the orbifold has no group. */
+export function sourceFor(m: AppOrbifold): PatternSource | null {
   if (!m.group) return null;
-  if (sourceCache?.group === m.group && sourceCache.content === m.content) return sourceCache.source;
+  if (sourceCache?.group === m.group && sourceCache.content === m.motif) return sourceCache.source;
   const d = groupData(m.group);
-  const content = m.content;
+  const content = m.motif;
   const paint = content ? (ctx: CanvasRenderingContext2D) => paintContent(ctx, content) : () => {};
   const source: PatternSource = {
     // Changes with group or content; the strokes are handled by the 3D view.
@@ -222,12 +222,12 @@ export function sourceFor(m: AppMosaic): PatternSource | null {
   return source;
 }
 
-function paintContent(ctx: CanvasRenderingContext2D, c: MosaicContent<Picture>): void {
+function paintContent(ctx: CanvasRenderingContext2D, c: Motif<Picture>): void {
   c.image.draw(ctx, c.rect.x, c.rect.y, c.rect.w, c.rect.h);
 }
 
 /**
- * The region whose content the mosaic stores for a patch: the patch and a small
+ * The region whose content the orbifold stores for a patch: the patch and a small
  * margin (copies are clipped to the patch, grown a little against seams).
  */
 export function contentRectOf(p: Patch): Rect {
@@ -235,12 +235,12 @@ export function contentRectOf(p: Patch): Rect {
   return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 };
 }
 
-export function contentRect(g: MosaicGroup): Rect {
+export function contentRect(g: OrbifoldGroup): Rect {
   return contentRectOf(g.patch);
 }
 
-/** Draw `paint` (pattern coordinates) into a picture of `rect` at `density` pixels per unit: content for the mosaic. */
-export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: Rect, density = 1): MosaicContent<Picture> {
+/** Draw `paint` (pattern coordinates) into a picture of `rect` at `density` pixels per unit: content for the orbifold. */
+export function pictureOf(paint: (ctx: CanvasRenderingContext2D) => void, rect: Rect, density = 1): Motif<Picture> {
   const k = Math.min(density, MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(rect.w * k));
@@ -265,16 +265,16 @@ function keyOf(o: object | null): string {
 }
 
 /**
- * The flat orbifold for the mosaic panel (L1, 6.4): the content of the
+ * The flat orbifold for the orbifold panel (L1, 6.4): the content of the
  * fundamental domain with its painting and marks, cut to its shape. Fits
- * `width` × `height` CSS pixels; null while the mosaic has no group.
+ * `width` × `height` CSS pixels; null while the orbifold has no group.
  */
-/** The mosaic's orbifold, the one the panel, the 3D view and the generation all show. */
-export function orbifoldOf(m: AppMosaic): OrbifoldDomain | null {
+/** The orbifold's orbifold, the one the panel, the 3D view and the generation all show. */
+export function orbifoldOf(m: AppOrbifold): OrbifoldDomain | null {
   return m.group ? groupData(m.group).orbifold : null;
 }
 
-export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanvasElement | null {
+export function thumbnail(m: AppOrbifold, width: number, height: number): HTMLCanvasElement | null {
   const source = sourceFor(m);
   const d = m.group && groupData(m.group);
   const D = d?.orbifold?.polygon;
@@ -312,61 +312,4 @@ export function thumbnail(m: AppMosaic, width: number, height: number): HTMLCanv
   ctx.lineWidth = 1;
   ctx.stroke();
   return canvas;
-}
-
-/**
- * The mosaic as a picture for saving (design doc O5): one rectangular period
- * of the pattern where it has one (a seamless tile), otherwise the
- * content region. Painting baked in, no marks. Resolution: that of the
- * content, at least 2 pixels per unit, at most MAX_PICTURE_SIDE.
- */
-export function tileOf(m: AppMosaic): { canvas: HTMLCanvasElement; rect: Rect; seamless: boolean } | null {
-  const source = sourceFor(m);
-  const region = tileRegion(m);
-  if (!source || !region) return null;
-  const { rect, seamless, size } = region;
-  const canvas = source.render({ x: rect.w, y: 0 }, { x: 0, y: rect.h }, { origin: { x: rect.x, y: rect.y }, strokes: [...m.strokes], size });
-  return { canvas, rect, seamless };
-}
-
-/**
- * The region a saved mosaic shows (PNG and SVG alike): one rectangular period
- * where the group has one (a seamless tile, starting at the origin – the
- * patch's centre – so that the file name alone says where it lies), otherwise
- * the content region; and its size in pixels: that of the content, at least 4
- * pixels per unit, at most MAX_PICTURE_SIDE.
- */
-export function tileRegion(m: AppMosaic): { rect: Rect; seamless: boolean; size: { width: number; height: number } } | null {
-  const g = m.group;
-  const region = g && contentRect(g);
-  if (!g || !region) return null;
-  const { t1, t2 } = groupData(g);
-  const period = rectangularPeriod(t1, t2);
-  const rect = period ? { x: 0, y: 0, w: period.w, h: period.h } : region;
-  // An SVG is as fine as wanted: the size limit decides.
-  const density = !m.content ? 0 : m.content.image.kind === "svg" ? Infinity : m.content.image.width / m.content.rect.w;
-  const k = Math.min(Math.max(density, 4), MAX_PICTURE_SIDE / Math.max(rect.w, rect.h));
-  return { rect, seamless: period !== null, size: { width: Math.max(1, Math.round(rect.w * k)), height: Math.max(1, Math.round(rect.h * k)) } };
-}
-
-/** Content for a group from a saved picture of `rect` (repeated side by side if it is a seamless tile). */
-export function contentFromPicture(g: MosaicGroup, picture: HTMLCanvasElement, rect: Rect, seamless: boolean): MosaicContent<Picture> | null {
-  const region = contentRect(g);
-  if (!region) return null;
-  return pictureOf((ctx) => {
-    if (!seamless) {
-      ctx.drawImage(picture, rect.x, rect.y, rect.w, rect.h);
-      return;
-    }
-    const overlapX = rect.w / picture.width;
-    const overlapY = rect.h / picture.height;
-    const i0 = Math.floor((region.x - rect.x) / rect.w);
-    const i1 = Math.ceil((region.x + region.w - rect.x) / rect.w);
-    const j0 = Math.floor((region.y - rect.y) / rect.h);
-    const j1 = Math.ceil((region.y + region.h - rect.y) / rect.h);
-    for (let i = i0; i < i1; i++) {
-      // One picture pixel of overlap against hairline seams between the tiles.
-      for (let j = j0; j < j1; j++) ctx.drawImage(picture, rect.x + i * rect.w, rect.y + j * rect.h, rect.w + overlapX, rect.h + overlapY);
-    }
-  }, region, picture.width / rect.w);
 }

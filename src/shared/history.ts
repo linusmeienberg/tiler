@@ -30,7 +30,7 @@ export class History<T> {
     this.set(next);
   }
 
-  /** Start over from `state` without history (e.g. the mosaic restored at startup). */
+  /** Start over from `state` without history (e.g. the orbifold restored at startup). */
   reset(state: T): void {
     this.past = [];
     this.future = [];

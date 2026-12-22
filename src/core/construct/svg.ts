@@ -1,7 +1,6 @@
 // A construction as an SVG document (internal; the public functions are in index.ts).
 import type { Construction, Frame, SvgOptions, Tag, Values, Vec } from "./types";
-import { evaluateTiles, pathData, tilesOf } from "./tiles";
-import { defaultStyle, defaultTileStyle, namesSheet, styleSheet, tileStyleSheet } from "./style";
+import { defaultStyle, namesSheet, styleSheet } from "./style";
 
 const escape = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -49,21 +48,14 @@ export function toSvg(construction: Construction, values: Values, options: SvgOp
       points.push(`<text ${css("name")} x="${v.x + 6 * unit}" y="${v.y - 6 * unit}">${escape(step.id)}</text>`);
     }
   }
-  const tiles = evaluateTiles(construction, values);
-  const usual = defaultTileStyle();
-  const areas = tilesOf(construction).flatMap(({ id, tags }) => {
-    const v = tiles[id];
-    return v ? [`<path id="${escape(id)}" data-op="tile" ${classes("tile", tags)} d="${pathData(v)}"/>`] : [];
-  });
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.w}" height="${frame.h}" viewBox="${frame.x} ${frame.y} ${frame.w} ${frame.h}">`,
     ...(options.title ? [`<title>${escape(options.title)}</title>`] : []),
     `<metadata id="tiler-construction">${escape(JSON.stringify(construction))}</metadata>`,
     `<style>`,
-    escape([styleSheet(options.style ?? defaultStyle(), unit), tileStyleSheet(options.tileStyles ?? {}, unit), namesSheet(options.names ?? true)].filter(Boolean).join("\n")),
+    escape([styleSheet(options.style ?? defaultStyle(), unit), namesSheet(options.names ?? true)].filter(Boolean).join("\n")),
     `</style>`,
-    ...(areas.length ? [`<g fill="${usual.fill}" stroke="${usual.stroke}" stroke-width="${2 * unit}" stroke-linejoin="round">`, ...areas, `</g>`] : []),
     `<g fill="none" stroke="#57534e" stroke-width="${unit}">`,
     ...curves,
     `</g>`,

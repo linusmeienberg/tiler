@@ -1,8 +1,7 @@
 // Adding elements where the user points (internal; the public functions are in index.ts).
-import type { Added, Construction, Frame, Id, Intersected, PointTarget, Sketch, Step, TileValues, Value, Values, Vec } from "./types";
+import type { Added, Construction, Frame, Id, Intersected, PointTarget, Sketch, Step, Value, Values, Vec } from "./types";
 import { evaluate, intersect } from "./evaluate";
 import { nextId } from "./graph";
-import { outline } from "./tiles";
 
 const distance = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
 
@@ -137,7 +136,7 @@ export function withCircle(sketch: Sketch, center: Id, through: Id): Added {
   return add(sketch, { id: nextId(sketch.construction, "circle"), op: "circle", center, through });
 }
 
-export function frameAround(values: Values, margin: number, tiles: TileValues): Frame | null {
+export function frameAround(values: Values, margin: number): Frame | null {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   const include = (x: number, y: number, r: number): void => {
     x0 = Math.min(x0, x - r);
@@ -149,7 +148,6 @@ export function frameAround(values: Values, margin: number, tiles: TileValues): 
     if (v?.kind === "point") include(v.x, v.y, 0);
     else if (v?.kind === "circle") include(v.center.x, v.center.y, v.radius);
   }
-  for (const v of Object.values(tiles)) if (v) for (const p of outline(v)) include(p.x, p.y, 0);
   if (x0 > x1) return null;
   const m = margin * (Math.max(x1 - x0, y1 - y0) || 1);
   return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };

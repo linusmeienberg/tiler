@@ -1,10 +1,10 @@
 /**
- * A mosaic as SVG: the patch's content and the painting tile the plane
+ * A orbifold as SVG: the patch's content and the painting tile the plane
  * through an SVG <pattern> – for the plane of the generation (generate/plane.ts),
- * the SVG export and mosaics saved as SVG. Measured (bench/svg.ts): 60 fps for
+ * the SVG export and orbifolds saved as SVG. Measured (bench/svg.ts): 60 fps for
  * panning, zooming and painting at any number of copies, no seams with the
  * clip grown by half a screen pixel – and sharp at every zoom, as the content
- * is the mosaic's own picture and the strokes are paths.
+ * is the orbifold's own picture and the strokes are paths.
  *
  *   tile    the patch: content <image> and the strokes (under every copy that
  *           reaches the patch), clipped to the patch;
@@ -25,7 +25,7 @@ const NS = "http://www.w3.org/2000/svg";
 
 export interface PlaneContent {
   patch: Patch;
-  /** The mosaic's picture of `rect` (pattern coordinates; a raster or an SVG); null: white. */
+  /** The orbifold's picture of `rect` (pattern coordinates; a raster or an SVG); null: white. */
   picture: { image: Picture; rect: { x: number; y: number; w: number; h: number } } | null;
   strokes: readonly Stroke[];
 }
@@ -67,8 +67,21 @@ export function grownPoints(D: readonly Point[], by: number): string {
   }).join(" ");
 }
 
-/** `live`: room for a stroke being painted (on screen), not only for the stored ones. */
-export function buildPattern(c: PlaneContent, prefix: string, overlap: number, href: string | null, live: boolean): Built {
+/** The orbifold's patch with its motif and painting, clipped to it: the definitions (clip, painting) and the group showing it. */
+export interface BuiltTile {
+  defs: SVGElement[];
+  tile: SVGGElement;
+  image: SVGImageElement | null;
+  clip: SVGPolygonElement;
+  live: SVGGElement;
+}
+
+/**
+ * The patch as a group `${prefix}-motif`: a white ground, the motif (`${prefix}-image`) and the painting (`${prefix}-painting`,
+ * under every copy whose strokes reach into the patch), clipped to the patch grown by `overlap` (`${prefix}-clip`).
+ * `live`: room for a stroke being painted (on screen), not only for the stored ones.
+ */
+export function buildTile(c: PlaneContent, prefix: string, overlap: number, href: string | null, live: boolean): BuiltTile {
   const { patch, picture, strokes } = c;
   const D = patch.polygon;
   const c0 = centroid(D);
@@ -76,21 +89,21 @@ export function buildPattern(c: PlaneContent, prefix: string, overlap: number, h
   const { t1, t2 } = translations(patch);
   const id = (name: string) => `${prefix}-${name}`;
 
-  // Tile: content and strokes, clipped to the patch (grown against seams).
-  const clipPath = el("clipPath", { id: id("D") });
+  // Motif and strokes, clipped to the patch (grown against seams).
+  const clipPath = el("clipPath", { id: id("clip") });
   const clip = el("polygon", { points: grownPoints(D, overlap) });
   clipPath.append(clip);
-  const tile = el("g", { id: id("tile"), "clip-path": `url(#${id("D")})` });
+  const tile = el("g", { id: id("motif"), "clip-path": `url(#${id("clip")})` });
   const rect = picture?.rect ?? { x: c0.x - 2 * r, y: c0.y - 2 * r, w: 4 * r, h: 4 * r };
   tile.append(el("rect", { x: rect.x, y: rect.y, width: rect.w, height: rect.h, fill: "#ffffff" }));
   let image: SVGImageElement | null = null;
   if (picture) {
-    image = el("image", { id: id("content"), x: rect.x, y: rect.y, width: rect.w, height: rect.h, preserveAspectRatio: "none" });
+    image = el("image", { id: id("image"), x: rect.x, y: rect.y, width: rect.w, height: rect.h, preserveAspectRatio: "none" });
     if (href) image.setAttribute("href", href);
     tile.append(image);
   }
   // Strokes, and the live one, under every copy whose strokes can reach the patch.
-  const paint = el("g", { id: id("paint") });
+  const paint = el("g", { id: id("painting") });
   paint.append(...strokes.map(pathOf));
   const liveGroup = el("g");
   paint.append(liveGroup);
@@ -102,9 +115,20 @@ export function buildPattern(c: PlaneContent, prefix: string, overlap: number, h
     const near = copiesOf(patch, { x0: c0.x - R - r, y0: c0.y - R - r, x1: c0.x + R + r, y1: c0.y + R + r }, 20_000) ?? [];
     for (const g of near) {
       const q = apply(g, c0);
-      if (Math.hypot(q.x - c0.x, q.y - c0.y) <= R + r) tile.append(el("use", { href: `#${id("paint")}`, transform: matrix(g) }));
+      if (Math.hypot(q.x - c0.x, q.y - c0.y) <= R + r) tile.append(el("use", { href: `#${id("painting")}`, transform: matrix(g) }));
     }
   }
+
+  return { defs: [clipPath, paint], tile, image, clip, live: liveGroup };
+}
+
+/** `live`: room for a stroke being painted (on screen), not only for the stored ones. */
+export function buildPattern(c: PlaneContent, prefix: string, overlap: number, href: string | null, live: boolean): Built {
+  const { patch } = c;
+  const c0 = centroid(patch.polygon);
+  const { t1, t2 } = translations(patch);
+  const id = (name: string) => `${prefix}-${name}`;
+  const { defs, tile, image, clip, live: liveGroup } = buildTile(c, prefix, overlap, href, live);
 
   // Cell: the copies whose center lies in the period cell spanned by t1, t2 at c0.
   const det = t1.x * t2.y - t1.y * t2.x;
@@ -117,7 +141,7 @@ export function buildPattern(c: PlaneContent, prefix: string, overlap: number, h
   const cell = el("g", { id: id("cell") });
   for (const g of copiesOf(patch, { x0: c0.x - 2 * span, y0: c0.y - 2 * span, x1: c0.x + 2 * span, y1: c0.y + 2 * span }, 20_000) ?? []) {
     const q = apply(g, c0);
-    if (inCell({ x: q.x - c0.x, y: q.y - c0.y })) cell.append(el("use", { href: `#${id("tile")}`, transform: matrix(g) }));
+    if (inCell({ x: q.x - c0.x, y: q.y - c0.y })) cell.append(el("use", { href: `#${id("motif")}`, transform: matrix(g) }));
   }
 
   // Pattern: unit square ↦ the cell at c0; the cell with its neighbours fills it.
@@ -132,7 +156,7 @@ export function buildPattern(c: PlaneContent, prefix: string, overlap: number, h
   for (let n = -1; n <= 1; n++)
     for (let m = -1; m <= 1; m++) inner.append(el("use", { href: `#${id("cell")}`, transform: `translate(${n * t1.x + m * t2.x} ${n * t1.y + m * t2.y})` }));
   pattern.append(inner);
-  return { defs: [clipPath, paint, tile, cell, pattern], fill: `url(#${id("pattern")})`, image, clip, live: liveGroup };
+  return { defs: [...defs, tile, cell, pattern], fill: `url(#${id("pattern")})`, image, clip, live: liveGroup };
 }
 
 /**
@@ -148,7 +172,7 @@ export function planeDocument(c: PlaneContent, frame: { x: number; y: number; w:
     svg.append(t);
   }
   if (o.metadata !== undefined) {
-    const m = el("metadata", { id: "tiler-mosaic" });
+    const m = el("metadata", { id: "tiler-orbifold" });
     m.textContent = o.metadata;
     svg.append(m);
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GROUPS } from "../../src/groups/table";
-import { intoPatch } from "../../src/mosaic/cell";
+import { intoPatch } from "../../src/orbifold/cell";
 import { centroid, reach } from "../../src/geometry/polygon";
 import { copies, translations } from "../../src/groups/patch";
 import { apply } from "../../src/geometry/isometry";
