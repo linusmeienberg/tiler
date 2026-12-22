@@ -27,7 +27,7 @@ was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 | **Konstruktion** | Muster mit Zirkel und Lineal konstruieren | `.construction.svg` | `.construction.svg` |
 | **Symmetrie** | Symmetrieelemente einzeichnen, Symmetriegruppe und Orbifold bestimmen | Foto, SVG oder Konstruktion | `.orbifold.svg` |
 | **Orbifold** | den Orbifold als Fläche in 3D ansehen und bemalen | `.orbifold.svg` | `.orbifold.svg` |
-| **Parkettierung** | den Orbifold über die Ebene ausbreiten | `.orbifold.svg` | (später: Kacheln) |
+| **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln zeichnen | `.orbifold.svg` | `.tile.svg` |
 
 Symmetrie, Orbifold und Parkettierung arbeiten am selben **Orbifold**: einer
 Symmetriegruppe, dem **Motiv** in ihrem Fundamentalbereich und der Malerei darauf.
@@ -205,7 +205,39 @@ Vektorgrafik: Der Orbifold übernimmt den Ausschnitt um den Fundamentalbereich
 mit den Originalpfaden, nicht als Rasterbild. Gerastert wird erst dort, wo es
 nicht anders geht: für den Körper in 3D und für PNG.
 
-### 6. Konstruieren mit Zirkel und Lineal
+### 6. Kacheln zeichnen
+
+In der **Parkettierung** zeichnet das Werkzeug **Kachel** (M) Kacheln auf den
+ausgebreiteten Orbifold: geschlossene Umrisse aus Strecken und Kreisbögen mit
+exakt bestimmten Ecken. Man klickt reihum die Ecken an. Sie rasten ein, in jeder
+Kopie des Orbifolds:
+
+- an den Ecken des Patches,
+- an den Ecken des Motivs, wenn es eine Vektorgrafik ist (auch eine Konstruktion),
+  und an den Schnittpunkten seiner Linien und Kreise im Patch,
+- an den Ecken schon gezeichneter Kacheln.
+
+Klickt man vor der nächsten Ecke auf einen Kreis des Motivs, der durch die letzte
+Ecke geht, wird die nächste Kante ein Bogen darauf, auf der Seite des Klicks.
+Zurück an der ersten Ecke ist die Kachel fertig; die Eingabetaste schliesst sie mit
+einer Strecke, ⌫ nimmt die letzte Ecke zurück, mit gedrückter Alt-Taste rastet
+nichts ein. Eine Kachel darf über mehrere Kopien des Orbifolds reichen. Ob die
+Kacheln zusammenpassen, prüft tiler nicht: das zeigt sich, wenn sie zum Mosaik
+zusammengesetzt werden.
+
+Rechts unter **Kacheln** hat jede ihre Füllung, die Farbe ihres Umrisses und dessen
+Linientyp; sind mehrere ausgewählt (Werkzeug **Auswahl**, V: Klick, Shift-Klick,
+⌘A), gilt eine Änderung für alle. Entf löscht, ⌘Z nimmt zurück. »Kacheln
+speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
+
+- `<metadata id="tiler-tiles">`: die Kacheln als JSON, mit ihren Ecken und Kanten
+  (Bögen mit Mittelpunkt und Richtung) und ihrem Aussehen,
+- `<style>`: das Aussehen jeder Kachel als CSS-Regel für ihre id (`#K1 { fill: … }`),
+- `<g id="tiles">`: ein `<path id="K1" class="tile">` je Kachel, mit echten Bögen.
+
+»Kacheln öffnen …« (⌘O) lädt einen Satz wieder; er ersetzt die Kacheln.
+
+### 7. Konstruieren mit Zirkel und Lineal
 
 Die Ansicht **Konstruktion** ist ein eigenes Blatt, unabhängig vom Orbifold.
 **Lineal** (L) zieht die Gerade durch zwei Punkte, **Zirkel** (K) den Kreis um
@@ -282,7 +314,7 @@ Zeichnung übrig.
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
 | Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
-| Parkettierung | Ziehen verschiebt die Ansicht |
+| Parkettierung | V Auswahl, M Kachel (Alt: ohne Einrasten, Eingabetaste schliesst, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alle Kacheln, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für die Kacheln |
 
 ## Hintergrund
 
@@ -436,7 +468,8 @@ JSON-Daten, Fehler als Werte. Die öffentlichen Funktionen stehen in
 Importe von außerhalb) und `tests/core/docs.test.ts` (jeder Export ist
 beschrieben). Die JSON-Dateien in `tests/fixtures/construct/` (Konstruktion,
 Platzierung, erwartete Werte) prüfen jede Implementierung, in welcher Sprache
-auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen.
+auch immer; `tests/fixtures/construct-edits/` tut dasselbe für das Umbauen,
+`tests/fixtures/tiles/` für Kacheln.
 
 **Dokumentation im Browser:** `npm run dev`, dann `/api.html`. Die Seite liest
 die Kommentare direkt aus dem Quelltext.
@@ -453,7 +486,9 @@ die Kommentare direkt aus dem Quelltext.
 | `src/groups/domain.ts`, `src/groups/marks.ts` | der Patch als Zeichnung: Kantenpaare, Klassen der Ecken, Farben, Markierungen |
 | `src/analysis/` | die Ansicht Symmetrie, vom Bild zum Patch: gezeichnete Elemente (`scene.ts`), Einpassen (`fit.ts`), Ecken und Kanten eines SVG (`primitives.ts`), Prüfung am Bild (`deviation.ts`), Zeichnen (`draw.ts`) |
 | `src/orbifold/` | der Orbifold: Gruppe, Motiv, Malerei und Verlauf (`orbifold.ts`), `.orbifold.svg` und Speichern (`files.ts`), Motiv als Bild (`picture.ts`, `cell.ts`), Ausbreitung als SVG (`svg.ts`) |
+| `src/core/tile/` | Kacheln: Umrisse aus Strecken und Bögen, Prüfung, Pfad, Umriss, die Datei `.tile.svg` |
 | `src/generate/generate.ts` | die Ansicht Parkettierung: Ausbreitung, Export |
+| `src/generate/tiles.ts`, `src/generate/snap.ts` | das Kachelwerkzeug und die Kachelliste; wo es einrastet |
 | `src/generate/plane.ts` | die Ebene der Parkettierung als SVG auf dem Bildschirm |
 | `src/space/` | die Ansicht Orbifold: 3D-Ansicht, Torus, Malen (`orbifold3d.ts`), Körper (`bodies.ts`) |
 | `src/ui/` | Start, Modi und Bedienung (`main.ts`), Vorlage und Gruppentabelle (`analysis-ui.ts`, `orbifold-ui.ts`), Menüleiste, Werkzeuglisten, Anordnung der Bereiche |

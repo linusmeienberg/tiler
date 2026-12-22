@@ -28,7 +28,7 @@ Die Konstruktion hat keine Kacheln mehr: Flächen zu bilden und zu färben ist A
 0. Umbau ohne neue Funktion: Ansichten umbenennen, Kachel aus der Konstruktion, `.orbifold.svg`, Pinsel nur noch in
    der Ansicht Orbifold, Gruppenwahl in der Symmetrie. (erledigt)
 1. Parkettierung: Kachelwerkzeug auf dem ausgebreiteten Orbifold mit Einrasten an Motiv und Orbifold-Kanten, Farben,
-   Export als `.tile.svg`.
+   Export als `.tile.svg`. (erledigt)
 2. Mosaik: Kacheln laden, per Drag and Drop platzieren (mit Einrasten, drehen, spiegeln), `.mosaic.svg`, Rapport
    definieren und exportieren.
 3. Bänder: Werkzeug in der Parkettierung, `.band.svg`, Kreuzungen; Kreuzungen zwischen Bändern im Mosaik.

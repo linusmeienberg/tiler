@@ -1,0 +1,25 @@
+{
+  "title": "Tiles that cannot be: too few corners, an edge missing, a corner twice in a row, a corner off its arc, a look not given right, an id twice",
+  "set": {
+    "format": "tiler-tiles",
+    "version": 1,
+    "tiles": [
+      { "id": "K1", "corners": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }], "edges": [{ "kind": "segment" }, { "kind": "segment" }], "look": { "fill": null, "stroke": null, "line": "solid" } },
+      { "id": "K2", "corners": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }, { "x": 0, "y": 1 }], "edges": [{ "kind": "segment" }, { "kind": "segment" }], "look": { "fill": null, "stroke": null, "line": "solid" } },
+      { "id": "K3", "corners": [{ "x": 0, "y": 0 }, { "x": 0, "y": 0 }, { "x": 0, "y": 1 }], "edges": [{ "kind": "segment" }, { "kind": "segment" }, { "kind": "segment" }], "look": { "fill": null, "stroke": null, "line": "solid" } },
+      { "id": "K4", "corners": [{ "x": 0, "y": 0 }, { "x": 3, "y": 0 }], "edges": [{ "kind": "segment" }, { "kind": "arc", "center": { "x": 1, "y": 0 }, "clockwise": true }], "look": { "fill": null, "stroke": null, "line": "solid" } },
+      { "id": "K5", "corners": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }, { "x": 0, "y": 1 }], "edges": [{ "kind": "segment" }, { "kind": "segment" }, { "kind": "segment" }], "look": { "fill": "red", "stroke": null, "line": "wavy" } },
+      { "id": "K5", "corners": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }, { "x": 0, "y": 1 }], "edges": [{ "kind": "segment" }, { "kind": "segment" }, { "kind": "segment" }], "look": { "fill": null, "stroke": null, "line": "solid" } }
+    ]
+  },
+  "expected": {
+    "problems": [
+      { "code": "too-few-corners", "tile": 0 },
+      { "code": "edge-count", "tile": 1 },
+      { "code": "same-corners", "tile": 2 },
+      { "code": "not-on-arc", "tile": 3 },
+      { "code": "bad-look", "tile": 4 },
+      { "code": "duplicate-id", "tile": 5 }
+    ]
+  }
+}

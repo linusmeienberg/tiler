@@ -1,0 +1,25 @@
+{
+  "title": "A gothic arch: one segment and two arcs, each around the far corner",
+  "set": {
+    "format": "tiler-tiles",
+    "version": 1,
+    "tiles": [
+      {
+        "id": "K1",
+        "corners": [{ "x": 0, "y": 0 }, { "x": 2, "y": 0 }, { "x": 1, "y": -1.7320508075688772 }],
+        "edges": [
+          { "kind": "segment" },
+          { "kind": "arc", "center": { "x": 0, "y": 0 }, "clockwise": false },
+          { "kind": "arc", "center": { "x": 2, "y": 0 }, "clockwise": false }
+        ],
+        "look": { "fill": "#fde9c3", "stroke": "#1c1917", "line": "solid" }
+      }
+    ]
+  },
+  "expected": {
+    "problems": [],
+    "paths": ["M0 0L2 0A2 2 0 0 0 1 -1.732050808A2 2 0 0 0 0 0Z"],
+    "inside": [{ "x": 1, "y": -0.5 }],
+    "outside": [{ "x": 1, "y": 0.5 }, { "x": 0.2, "y": -1.5 }]
+  }
+}

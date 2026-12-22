@@ -8,6 +8,7 @@ import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
 import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, svgTree, type Primitives } from "../analysis/primitives";
 import { Plane } from "../generate/plane";
+import { isTileFile, TileEditor, type TileTool } from "../generate/tiles";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
 import { hasSketch, isConstructionFile, readSketch, restyledSvg, sketchName, sketchSvg } from "../construct/files";
 import { tagsOf, type Sketch } from "../core/construct";
@@ -199,7 +200,8 @@ function setAidMode(m: AidMode): void {
 }
 
 type Drag =
-  | { type: "pan"; start: Point; startView: View }
+  /** `click`: in the Parkettierung, released without moving it is a click for the tiles. */
+  | { type: "pan"; start: Point; startView: View; click?: boolean }
   /**
    * The selection tool pressed on elements (`ids`, in pick order): a click picks one of them,
    * dragging moves the handle `ref` if there is one. `moved`: false while it is still a click.
@@ -633,7 +635,36 @@ function syncGeneration(): void {
   generated = m;
   plane.show(m.group ? { patch: m.group.patch, picture: m.motif, strokes: m.strokes } : null);
   gen.show(m.group?.patch ?? null);
+  tileEditor.setOrbifold(m.group?.patch ?? null, motifPrimitives(m));
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
+}
+
+/** The tiles of the Parkettierung, drawn on the orbifold spread over the plane. */
+const tileEditor = new TileEditor($("#tile-panel"), () => requestRender());
+
+/**
+ * The corners, edges and circles of the orbifold's motif in pattern coordinates, where it is a vector image (an SVG, also
+ * a construction); null for a photo or no motif.
+ */
+function motifPrimitives(m: AppOrbifold): Primitives | null {
+  const motif = m.motif;
+  if (!motif || motif.image.kind !== "svg") return null;
+  const url = motif.image.url();
+  try {
+    const tree = svgTree(new DOMParser().parseFromString(decodeURIComponent(url.slice(url.indexOf(",") + 1)), "image/svg+xml"));
+    if (!tree) return null;
+    const { width, height } = motif.image;
+    const p = primitivesOf(tree, width, height);
+    const [kx, ky] = [motif.rect.w / width, motif.rect.h / height];
+    const at = (q: Point): Point => ({ x: motif.rect.x + q.x * kx, y: motif.rect.y + q.y * ky });
+    return {
+      corners: p.corners.map(at),
+      edges: p.edges.map(([a, b]): [Point, Point] => [at(a), at(b)]),
+      circles: (p.circles ?? []).map((c) => ({ center: at(c.center), radius: c.radius * kx })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Short name of the body shown for a group (explanations belong in the help, L3). */
@@ -887,8 +918,10 @@ function render(): void {
     syncGeneration();
     plane.setView(view, size.width, size.height);
     gen.draw(ctx, view, size.width, size.height, size.dpr);
+    tileEditor.draw(ctx, view, size.dpr, altDown);
+    tileEditor.renderPanel();
     gen.renderPanel(size.width, size.height);
-    status.textContent = gen.STATUS;
+    status.textContent = tileEditor.status(altDown);
     return;
   }
   let ghost: { center: Point; order: RotationOrder } | null = null;
@@ -962,6 +995,7 @@ function renderStatus(): void {
 let constructTools: ToolList | null = null;
 let analysisTools: ToolList | null = null;
 let orbifoldTools: ToolList | null = null;
+let generateTools: ToolList | null = null;
 /** The brush, shared by the 3D body and the plane of the generation. */
 let brushOn = false;
 
@@ -981,6 +1015,7 @@ function renderToolbar(): void {
   constructTools?.render();
   analysisTools?.render();
   orbifoldTools?.render();
+  generateTools?.render();
   canvas.style.cursor = mode === "generate" ? "grab" : tool === "select" ? "default" : "crosshair";
 }
 
@@ -1103,6 +1138,9 @@ function undoInView(redo: boolean): void {
     else construct.undo();
   } else if (mode === "analyse") {
     if (!redo) undo();
+  } else if (mode === "generate") {
+    if (redo) tileEditor.redo();
+    else tileEditor.undo();
   } else if (redo) orbifold.redo();
   else orbifold.undo();
   requestRender();
@@ -1133,8 +1171,8 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (e.button !== 0) return;
   if (mode === "generate") {
-    // Dragging moves the plane (the orbifold is painted in its own view).
-    drag = { type: "pan", start: s, startView: view };
+    // Dragging moves the plane; a click without moving goes to the tiles (pointerup).
+    drag = { type: "pan", start: s, startView: view, click: true };
     requestRender();
     return;
   }
@@ -1177,9 +1215,13 @@ canvas.addEventListener("pointermove", (e) => {
   pointer = s;
   shiftDown = e.shiftKey;
   altDown = e.altKey;
+  if (mode === "generate") tileEditor.move(toWorld(view, s), view.scale);
   if (drag?.type === "pan") {
+    if (drag.click && dist(s, drag.start) < 4) return requestRender();
+    if (drag.click) drag.click = false;
     view = { ...drag.startView, ox: drag.startView.ox + s.x - drag.start.x, oy: drag.startView.oy + s.y - drag.start.y };
   } else if (mode === "generate") {
+    requestRender();
     return;
   } else if (drag?.type === "handle") {
     drag.moved ||= dist(s, drag.start) >= 4;
@@ -1198,7 +1240,8 @@ canvas.addEventListener("pointermove", (e) => {
   requestRender();
 });
 
-canvas.addEventListener("pointerup", () => {
+canvas.addEventListener("pointerup", (e) => {
+  if (drag?.type === "pan" && drag.click && mode === "generate") tileEditor.click(toWorld(view, screenPos(e)), view.scale, e.shiftKey, e.altKey);
   if (drag?.type === "create") finishCreate(drag);
   if (drag?.type === "handle") {
     const d = drag;
@@ -1253,18 +1296,21 @@ window.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     if (mode === "construct") void saveConstruction();
+    else if (mode === "generate") void saveTiles();
     else if (orbifold.current.group) void saveOrbifold();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") {
     e.preventDefault();
     if (mode === "construct") $<HTMLInputElement>("#construction-file").click();
+    else if (mode === "generate") $<HTMLInputElement>("#tile-file").click();
     else openPhoto();
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && (mode === "analyse" || mode === "construct")) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && (mode === "analyse" || mode === "construct" || mode === "generate")) {
     e.preventDefault();
     if (mode === "construct") construct.selectAll();
+    else if (mode === "generate") tileEditor.selectAll();
     else setSelection(scene.elements.map((x) => x.id));
     return;
   }
@@ -1293,6 +1339,10 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (mode === "generate") {
+    if (generateTools?.handleKey(e) || tileEditor.key(e)) {
+      requestRender();
+      return;
+    }
     if (e.key === "f" || e.key === "F") fitView();
     else if (e.key === "+" || e.key === "=") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 1.25);
     else if (e.key === "-") view = zoomAt(view, { x: size.width / 2, y: size.height / 2 }, 0.8);
@@ -1332,6 +1382,7 @@ window.addEventListener("keyup", (e) => {
       if (!constructTools?.handleKey(e)) construct.handleKey(e);
     } else if (mode === "analyse") analysisTools?.handleKey(e);
     else if (mode === "orbifold") orbifoldTools?.handleKey(e);
+    else if (mode === "generate") generateTools?.handleKey(e);
   }
   if (e.key === " ") {
     spaceDown = false;
@@ -1363,6 +1414,7 @@ stage.addEventListener("drop", (e) => {
   // A construction dropped onto the analysis is its picture there.
   if (isConstructionFile(file.name) && mode !== "analyse") void openConstruction(file);
   else if (isOrbifoldFile(file)) void openOrbifold(file);
+  else if (isTileFile(file.name)) void openTiles(file);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
     loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
@@ -1378,6 +1430,27 @@ async function openOrbifold(file: File): Promise<void> {
     orb?.resetCamera();
   } catch (err) {
     showMessage(`${err instanceof Error ? err.message : String(err)} Der bisherige Orbifold bleibt unverändert – eine andere Datei öffnen: Datei → Orbifold öffnen ….`);
+  }
+}
+
+/** Save the tiles of the Parkettierung as a set. */
+async function saveTiles(): Promise<void> {
+  try {
+    await tileEditor.save();
+    showMessage(null);
+  } catch (err) {
+    showMessage(`Speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** Open a set of tiles: it replaces the tiles of the Parkettierung, which it shows. */
+async function openTiles(file: File): Promise<void> {
+  try {
+    await tileEditor.open(file);
+    showMessage(null);
+    if (mode !== "generate") setMode("generate");
+  } catch (err) {
+    showMessage(`${err instanceof Error ? err.message : String(err)} Die bisherigen Kacheln bleiben.`);
   }
 }
 
@@ -1553,10 +1626,20 @@ const menubar = createMenubar($("#menubar"), [
       {
         label: "Orbifold speichern",
         shown: only(...ORBIFOLD_MODES),
-        shortcut: "⌘S",
+        shortcut: () => (mode === "generate" ? "" : "⌘S"),
         hint: "Als »name.symbol.orbifold.svg« speichern: der Orbifold mit Motiv und Malerei als Zeichnung, Gruppe und Patch in der Datei",
         unavailable: () => (orbifold.current.group ? null : "Der Orbifold ist noch leer: erst eine Symmetriegruppe wählen oder bestimmen."),
         action: () => void saveOrbifold(),
+      },
+      SEPARATOR,
+      { label: "Kacheln öffnen …", shown: only("generate"), shortcut: "⌘O", hint: "Einen gespeicherten Kachelsatz öffnen (».tile.svg«); er ersetzt die Kacheln hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#tile-file").click() },
+      {
+        label: "Kacheln speichern",
+        shown: only("generate"),
+        shortcut: "⌘S",
+        hint: "Die Kacheln als Satz »name.tile.svg« speichern: eine Zeichnung der Kacheln, mit ihren genauen Umrissen und Farben in der Datei – das Baumaterial für das Mosaik",
+        unavailable: () => (tileEditor.tiles.length ? null : "Noch keine Kacheln: mit dem Werkzeug »Kachel« (M) welche zeichnen."),
+        action: () => void saveTiles(),
       },
       SEPARATOR,
       ...(["png", "svg"] as const).map((format) => ({
@@ -1607,19 +1690,19 @@ const menubar = createMenubar($("#menubar"), [
       SEPARATOR,
       {
         label: "Alle auswählen",
-        shown: only("construct", "analyse"),
+        shown: only("construct", "analyse", "generate"),
         shortcut: "⌘A",
-        hint: "Alle Elemente auswählen (in der Symmetrie bestimmen sie dann den Orbifold)",
-        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
-        action: () => (mode === "construct" ? construct.selectAll() : setSelection(scene.elements.map((x) => x.id))),
+        hint: "Alle Elemente oder Kacheln auswählen (in der Symmetrie bestimmen die Elemente dann den Orbifold)",
+        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : mode === "generate" ? (tileEditor.tiles.length ? null : "Noch keine Kacheln.") : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        action: () => (mode === "construct" ? construct.selectAll() : mode === "generate" ? tileEditor.selectAll() : setSelection(scene.elements.map((x) => x.id))),
       },
       {
         label: "Auswahl löschen",
-        shown: only("analyse"),
+        shown: only("analyse", "generate"),
         shortcut: "Entf",
-        hint: "Die ausgewählten Elemente löschen",
-        unavailable: () => (scene.selected?.length ? null : "Nichts ausgewählt."),
-        action: deleteSelected,
+        hint: "Die ausgewählten Elemente bzw. Kacheln löschen",
+        unavailable: () => ((mode === "generate" ? tileEditor.selectedCount : scene.selected?.length) ? null : "Nichts ausgewählt."),
+        action: () => (mode === "generate" ? tileEditor.deleteSelected() : deleteSelected()),
       },
       SEPARATOR,
       {
@@ -1837,6 +1920,23 @@ orbifoldTools = createToolList(
 );
 
 
+generateTools = createToolList(
+  $("#tools-generate"),
+  [
+    { id: "select", label: "Auswahl", icon: ICONS.select, key: "V", hint: "Kacheln auswählen (Klick, Shift-Klick); ihre Farben stehen rechts unter »Kacheln«; Ziehen verschiebt die Ansicht" },
+    {
+      id: "tile",
+      label: "Kachel",
+      icon: ICONS.tile,
+      key: "M",
+      hint: "eine Kachel: reihum ihre Ecken anklicken, sie rasten am Motiv und am Orbifold ein (in jeder Kopie); für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
+      unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
+    },
+  ],
+  () => tileEditor.tool,
+  (id) => tileEditor.setTool((id ?? "select") as TileTool),
+);
+
 // Canvas size follows its container, at device resolution.
 new ResizeObserver(() => {
   const rect = stage.getBoundingClientRect();
@@ -1879,7 +1979,7 @@ function setMode(m: Mode): void {
   construct.visible = m === "construct";
   $("#tools-analyse").hidden = m !== "analyse";
   $("#tools-orbifold").hidden = m !== "orbifold";
-  $("#tools-generate").hidden = true; // the tiling has no tools yet
+  $("#tools-generate").hidden = m !== "generate";
   // The brush panel, under the brush of the orbifold.
   if (m === "orbifold") document.querySelector(`#tools-orbifold .tool-options`)?.append($("#brush-options"));
   $("#panel").hidden = m === "analyse" || m === "construct"; // the analysis has nothing beside the orbifold panel, the construction its own sidebars
@@ -1926,6 +2026,12 @@ $<HTMLInputElement>("#orbifold-file").addEventListener("change", (e) => {
   const file = input.files?.[0];
   input.value = ""; // the same file can be opened again
   if (file) void openOrbifold(file);
+});
+$<HTMLInputElement>("#tile-file").addEventListener("change", (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) void openTiles(file);
 });
 $<HTMLInputElement>("#construction-file").addEventListener("change", (e) => {
   const input = e.target as HTMLInputElement;

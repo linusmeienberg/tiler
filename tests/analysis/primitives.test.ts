@@ -82,3 +82,20 @@ describe("snapping", async () => {
     expect(edgeAlong(prims, { x: 300, y: 300 }, { x: 400, y: 400 }, 3)).toBeNull(); // on its line, far from the edge
   });
 });
+
+describe("circles and hidden classes", () => {
+  it("circles where they stay circles; what the CSS hides is left out", () => {
+    const doc = el(
+      "svg",
+      { width: "100", height: "100" },
+      el("style", { "#text": ".tag-helper, .other { display: none }\n.x { fill: red }" }),
+      el("g", { transform: "translate(10 0) scale(2)" }, el("circle", { cx: "5", cy: "5", r: "3" })),
+      el("g", { transform: "scale(2 1)" }, el("circle", { cx: "5", cy: "5", r: "3" })),
+      el("line", { class: "curve tag-helper", x1: "0", y1: "0", x2: "50", y2: "50" }),
+      el("line", { class: "curve x", x1: "0", y1: "10", x2: "50", y2: "10" }),
+    );
+    const p = primitivesOf(doc, 100, 100);
+    expect(round(p.circles)).toEqual([{ center: { x: 20, y: 10 }, radius: 6 }]);
+    expect(round(p.edges)).toEqual([[{ x: 0, y: 10 }, { x: 50, y: 10 }]]);
+  });
+});

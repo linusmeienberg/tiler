@@ -79,7 +79,8 @@ export function svgPart(text: string, W: number, H: number, part: Rect): string 
   root.removeAttribute("x");
   root.removeAttribute("y");
   const inner = new XMLSerializer().serializeToString(root);
-  const n = (v: number) => String(Math.round(v * 1000) / 1000);
+  // Unrounded: the part is the motif of an orbifold, and its geometry is taken exactly from here (tiles snap to it).
+  const n = (v: number) => String(v);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
     `width="${n(part.w)}" height="${n(part.h)}" viewBox="${n(part.x)} ${n(part.y)} ${n(part.w)} ${n(part.h)}">${inner}</svg>`

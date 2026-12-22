@@ -37,6 +37,7 @@
     <input type="file" id="file" accept="image/*" hidden />
     <input type="file" id="orbifold-file" accept=".svg,image/svg+xml" hidden />
     <input type="file" id="construction-file" accept=".svg,image/svg+xml" hidden />
+    <input type="file" id="tile-file" accept=".svg,image/svg+xml" hidden />
     <main id="stage">
       <canvas id="canvas"></canvas>
       <!-- Empty state of the analysis (8.1): only the two ways in. -->
@@ -79,6 +80,7 @@
         </div>
 
         <div id="side-generate">
+          <div id="tile-panel"></div>
           <h2>Export</h2>
           <label class="row">Auflösung
             <select id="gen-resolution" title="Ausgabepixel pro Bildschirmpixel (PNG)">
