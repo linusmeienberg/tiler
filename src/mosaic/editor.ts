@@ -11,8 +11,9 @@
  * The mosaic has its own history, is kept in the browser and saved as a
  * ».mosaic.svg« file.
  */
+import type { Rapport } from "../core/mosaic";
 import {
-  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared, translationSnap,
+  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared, translationSnap,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
 import { bandBounds, bandDistance, bandPath, type BandGroup, type BandLine, type BandLook } from "../core/band";
@@ -37,6 +38,17 @@ type Drag =
   /** The rapport fitted: its origin (the cell moved along) or the end of one of its translations dragged. */
   | { type: "rapport"; part: "origin" | "a" | "b"; moved: boolean };
 
+/** Whether `at` lies in the cell of the rapport (`reach` beyond its border too); without a rapport everywhere. */
+function inCell(r: Rapport | undefined, at: Vec, reach: number): boolean {
+  if (!r) return true;
+  const det = r.a.x * r.b.y - r.a.y * r.b.x;
+  const [x, y] = [at.x - r.origin.x, at.y - r.origin.y];
+  const s = (x * r.b.y - y * r.b.x) / det;
+  const t = (r.a.x * y - r.a.y * x) / det;
+  const [ds, dt] = [reach / Math.hypot(r.a.x, r.a.y), reach / Math.hypot(r.b.x, r.b.y)];
+  return s >= -ds && s <= 1 + ds && t >= -dt && t <= 1 + dt;
+}
+
 /** Two translations that span no cell. */
 const parallel = (a: Vec, b: Vec): boolean => Math.abs(a.x * b.y - a.y * b.x) <= 1e-9 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y);
 
@@ -51,6 +63,8 @@ export class MosaicEditor {
   private preview: MosaicDoc | null = null;
   private pointer: Vec | null = null;
   private alt = false;
+  /** The bands of the mosaic as last drawn: computed again only when it changes. */
+  private bandCache: { doc: MosaicDoc; copies: boolean; bands: ReturnType<typeof mosaicBands> } | null = null;
   private scale = 1;
   /** Corners of the rapport given so far. */
   private rapport: Vec[] = [];
@@ -170,9 +184,10 @@ export class MosaicEditor {
       this.changed();
       return true;
     }
-    // A crossing of the bands: the other one goes over, at every copy of it.
+    // A crossing of the bands: the other one goes over, at every copy of it – clicked in the original, the cell of the
+    // rapport (the copies around are pictures only).
     const now = this.history.current;
-    const turnedDoc = withCrossingTurned(now, at, this.radius());
+    const turnedDoc = inCell(now.rapport, at, this.radius()) ? withCrossingTurned(now, at, this.radius()) : now;
     if (turnedDoc !== now) {
       this.history.apply(turnedDoc);
       return true;
@@ -366,31 +381,39 @@ export class MosaicEditor {
       }
       ctx.globalAlpha = 1;
     };
-    // The copies of the rapport, faint, around the mosaic.
-    if (doc.rapport && this.showCopies) {
-      const { a, b } = doc.rapport;
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-        if (!i && !j) continue;
-        const by = { x: i * a.x + j * b.x, y: i * a.y + j * b.y };
-        const shift = { ...identityMotion(), e: by.x, f: by.y };
-        for (const t of tiles) paint(movedTile(t, shift), 0.45);
-      }
+    // The copies of the rapport are pictures only, faint around the original: the same paths moved – nothing in them is
+    // computed again, nor edited.
+    const copies = !!doc.rapport && this.showCopies;
+    const shifts: Vec[] = [];
+    if (copies) {
+      const { a, b } = doc.rapport!;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i || j) shifts.push({ x: i * a.x + j * b.x, y: i * a.y + j * b.y });
+    }
+    for (const by of shifts) {
+      ctx.save();
+      ctx.translate(by.x, by.y);
+      for (const t of tiles) paint(t, 0.45);
+      ctx.restore();
     }
     for (const t of tiles) paint(t, 1);
-    // The bands: strands over the whole shown part (with the copies, so that strands are joined across the rapport) –
-    // found a step further round and cut to the cells shown, so that they are joined at the border as inside.
-    const copies = doc.rapport && this.showCopies;
-    const { strands, crossings } = mosaicBands(doc, copies ? 3 : 0);
-    ctx.save();
+    // The bands: with copies, the strands of the cell of the rapport – found with the cells next to it, so that they are
+    // joined across its border – cut to the cell; that cell drawn, and moved, as each copy.
+    const cache = this.bandCache;
+    const bands = cache && cache.doc === doc && cache.copies === copies ? cache.bands : mosaicBands(doc, copies ? 1 : 0);
+    this.bandCache = { doc, copies, bands };
+    const look = bandLookOf(doc);
     if (copies) {
-      const region = cellsRegion(doc.rapport!, 2);
-      ctx.beginPath();
-      region.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.closePath();
-      ctx.clip();
-    }
-    drawStrands(ctx, strands, crossings, bandLookOf(doc));
-    ctx.restore();
+      const cell = new Path2D();
+      cellsRegion(doc.rapport!, 0).forEach((p, i) => (i ? cell.lineTo(p.x, p.y) : cell.moveTo(p.x, p.y)));
+      cell.closePath();
+      for (const [by, alpha] of [...shifts.map((s): [Vec, number] => [s, 0.45]), [{ x: 0, y: 0 }, 1] as [Vec, number]]) {
+        ctx.save();
+        ctx.translate(by.x, by.y);
+        ctx.clip(cell);
+        drawStrands(ctx, bands.strands, bands.crossings, look, alpha);
+        ctx.restore();
+      }
+    } else drawStrands(ctx, bands.strands, bands.crossings, look);
     const carried = this.drag?.type === "new" ? [this.drag.placement.id] : [];
     drawLines(ctx, placedBands(doc).filter((b) => this.selected.includes(b.id) || carried.includes(b.id)), px, [...this.selected, ...carried]);
     for (const t of tiles) {

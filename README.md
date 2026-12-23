@@ -319,7 +319,9 @@ S spiegelt sie, ⌘D verdoppelt, Entf löscht.
 
 Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Punkten fest: den Ursprung
 und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt. Seine Kopien
-erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). Die Punkte müssen nicht
+erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). Sie sind nur Bilder der
+Zelle des Rapports, nicht neu berechnet: Bearbeitet wird das Original – Kreuzungen
+dreht man in der Zelle um, die Kopien folgen. Die Punkte müssen nicht
 auf dem Motiv liegen: Sie rasten an Ecken ein, die Enden der Verschiebungen auch dort,
 wo die Kopie eine Ecke genau auf eine Ecke des Mosaiks legt – etwa das Ende eines
 Bandes auf den Anfang seiner Fortsetzung. Sonst (und mit Alt) liegen sie frei. Für die
