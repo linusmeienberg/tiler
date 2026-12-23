@@ -53,7 +53,7 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
 **[Tutorial](docs/tutorial.md)**.
 
-1. In der Ansicht **Symmetrie** ein Foto laden (»Foto öffnen …« oder Datei
+1. In der Ansicht **Symmetrie** ein Foto laden (»Bild öffnen …« oder Datei
    hineinziehen). Das Menü **Beispiele** lädt
    - »Die 17 Ornamentgruppen«, ein Blatt mit einem Muster zu jeder Gruppe
      (`public/beispiele/ornamentgruppen.svg`, von tiler selbst gezeichnet,
@@ -131,7 +131,7 @@ es vorübergehend um.
 
 **Konstruktionen annotieren.** »Datei → Symmetrie bestimmen« gibt die
 Konstruktion als Bild in die Ansicht Symmetrie, so wie ihre Datei sie zeigt; eine
-gespeicherte `.construction.svg` lässt sich dort auch mit »Foto öffnen« laden oder
+gespeicherte `.construction.svg` lässt sich dort auch mit »Bild öffnen …« laden oder
 hineinziehen. Eingerastet wird dann nicht an der Zeichnung, sondern an der
 Konstruktion selbst, die in den Metadaten der Datei steckt: an ihren Punkten (auch
 Schnittpunkten) und Kreismittelpunkten genau so, wie tiler sie berechnet, und an
@@ -270,8 +270,9 @@ es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mos
 **Zusammengesetzte Kacheln und Bänder.** Kacheln und Bandlinien werden nicht von
 selbst über die Ebene ausgebreitet: Eine Kachel kann über mehrere Kopien des Orbifolds
 reichen, ihre Bilder würden sich dann überschneiden. Oft gehören aber mehrere Bilder
-einer Kachel zusammen, etwa die um ein Drehzentrum. Dafür klickt man mit dem Werkzeug
-Kachel (bzw. Band) vor der ersten Ecke auf eine schon gezeichnete Kachel (Bandlinie),
+einer Kachel zusammen, etwa die um ein Drehzentrum. Dafür klickt man in der Liste rechts bei
+einer Kachel (Bandlinie) auf »Zusammensetzen …«, oder mit dem Werkzeug Kachel (bzw.
+Band) vor der ersten Ecke auf eine schon gezeichnete: mit Shift oder Alt überall, ohne
 dort, wo nichts einrastet. Ihre Bilder unter der Symmetriegruppe erscheinen
 gestrichelt; ein Klick auf ein Bild nimmt es dazu, ein Klick auf einen gewählten Teil
 nimmt ihn wieder heraus. Ein Klick auf eine andere Kachel nimmt auch sie mit ihren
@@ -285,9 +286,9 @@ zusammengesetzten Bandes verbinden sich zu Strängen wie alle anderen.
 
 ### 7. Ein Mosaik zusammensetzen
 
-Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder
-laden …« (oder Hineinziehen) bringt Kachel- und Bändersätze aus der Parkettierung in
-die **Bibliothek** rechts; von dort zieht man sie ins Bild, so oft man will. Bandlinien
+Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder der
+Parkettierung übernehmen« legt die dort gezeichneten in die **Bibliothek** rechts,
+»Kacheln und Bänder laden …« (oder Hineinziehen) gespeicherte Sätze; von dort zieht man sie ins Bild, so oft man will. Bandlinien
 rasten ein wie Kacheln, mit ihren Ecken und Kanten.
 
 Erst hier werden aus Bandlinien **Bänder**: Linien, deren Enden exakt aneinanderliegen –

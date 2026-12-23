@@ -1271,3 +1271,10 @@ footer {
   background: #1c1917;
   color: white;
 }
+
+/* In the list of tiles and band lines: compose from one. */
+.tile-list button.compose {
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+}

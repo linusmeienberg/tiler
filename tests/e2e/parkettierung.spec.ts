@@ -46,7 +46,21 @@ test.describe("Parkettierung", () => {
     expect(await hover(page, on(a + dir * 0.3))).toContain("nur einer der markierten Punkte");
     await expect(page.locator("#status")).toContainText("Bogen");
     await clickAt(page, C, { x: 3, y: 2 });
-    await clickAt(page, A, { x: 1, y: 1 });
+    // a circle chosen again (through C, around A), then Enter: it closes with a segment all the same (found in the user test)
+    const rc = Math.hypot(C.x - A.x, C.y - A.y);
+    const ac = Math.atan2(C.y - A.y, C.x - A.x);
+    let picked = false;
+    for (const da of [0.25, -0.25, 0.4, -0.4, 0.6, -0.6]) {
+      const q = { x: A.x + rc * Math.cos(ac + da), y: A.y + rc * Math.sin(ac + da) };
+      if ((await hover(page, q)).includes("Kreis:")) {
+        await clickAt(page, q);
+        picked = true;
+        break;
+      }
+    }
+    expect(picked).toBe(true);
+    await expect(page.locator("#status")).toContainText("Bogen:");
+    await page.keyboard.press("Enter");
     await expect.poll(async () => (await tiles(page)).length).toBe(1);
     const t = (await tiles(page))[0];
     expect(t.edges.map((e: { kind: string }) => e.kind)).toEqual(["segment", "arc", "segment"]);
@@ -219,6 +233,11 @@ test.describe("Parkettierung", () => {
     const file = await saved(page, info, () => menu(page, "Datei", "Kacheln speichern …"));
     expect(file.text).toContain('<g id="KG1" class="tile-group">');
     await view(page, "mosaic");
+    // straight from the Parkettierung, or from the file
+    await menu(page, "Datei", "Kacheln und Bänder der Parkettierung übernehmen");
+    await expect(page.locator(".library-tile")).toHaveCount(2);
+    await page.keyboard.press("Meta+z");
+    await expect(page.locator(".library-tile")).toHaveCount(0);
     await page.setInputFiles("#mosaic-tiles-file", file.path);
     await expect(page.locator(".library-tile")).toHaveCount(2);
     const item = page.locator(".library-tile").nth(1);
@@ -238,9 +257,15 @@ test.describe("Parkettierung", () => {
     await clickAt(page, D[3], { x: 2, y: -2 });
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await lines(page)).length).toBe(1);
-    // on the line, between its ends (nothing snaps there)
+    // from the list: its button »Zusammensetzen …«
+    await page.locator(".tile-list li", { hasText: "B1" }).locator("button.compose").click();
+    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
+    await page.keyboard.press("Escape");
+    // on the line with Alt held: also where something snaps (found in the user test)
     const on = { x: D[1].x + 0.3 * (D[3].x - D[1].x), y: D[1].y + 0.3 * (D[3].y - D[1].y) };
+    await page.keyboard.down("Alt");
     await clickAt(page, on);
+    await page.keyboard.up("Alt");
     await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
     // its image turned by 60° about the 6-center D[0]
     const [c, s] = [Math.cos(Math.PI / 3), Math.sin(Math.PI / 3)];

@@ -1253,7 +1253,7 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     syncOrbifoldFromAnalysis(); // a new photo with the elements already drawn
   };
   img.onerror = () => {
-    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
+    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Bild öffnen … (⌘O).");
   };
   img.src = svg ? svgDataUrl(svg) : url!;
 }
@@ -1817,7 +1817,7 @@ const menubar = createMenubar($("#menubar"), [
         action: annotateConstruction,
       },
       SEPARATOR,
-      { label: "Foto öffnen …", shown: only("analyse"), shortcut: "⌘O", hint: "Ein Foto eines Musters oder eine Zeichnung als SVG (auch eine Konstruktion) öffnen, um ihre Symmetrie zu bestimmen", action: openPhoto },
+      { label: "Bild öffnen …", shown: only("analyse"), shortcut: "⌘O", hint: "Ein Bild öffnen, um seine Symmetrie zu bestimmen: ein Foto, eine Zeichnung als SVG oder eine gespeicherte Konstruktion (».construction.svg«)", action: openPhoto },
       { label: "Orbifold öffnen …", shown: only(...ORBIFOLD_MODES), hint: "Einen gespeicherten Orbifold öffnen (».orbifold.svg«): er gilt dann in Symmetrie, Orbifold und Parkettierung", action: () => $<HTMLInputElement>("#orbifold-file").click() },
       {
         label: "Orbifold speichern …",
@@ -1836,6 +1836,13 @@ const menubar = createMenubar($("#menubar"), [
         hint: "Als »name.mosaic.svg« speichern: eine Zeichnung des Mosaiks, mit Bibliothek, Platzierungen und Rapport in der Datei",
         unavailable: () => (mosaicEditor.history.current.placements.length ? null : "Das Mosaik ist noch leer."),
         action: () => void mosaicFile(() => mosaicEditor.save()),
+      },
+      {
+        label: "Kacheln und Bänder der Parkettierung übernehmen",
+        shown: only("mosaic"),
+        hint: "Die Kacheln und Bandlinien, die jetzt in der Parkettierung gezeichnet sind (auch zusammengesetzte), in die Bibliothek legen – ohne sie erst zu speichern",
+        unavailable: () => (tileEditor.hasTiles || tileEditor.hasBands ? null : "In der Parkettierung ist noch nichts gezeichnet."),
+        action: () => mosaicEditor.takeIn({ tiles: tileEditor.tiles, bands: tileEditor.bands, tileGroups: tileEditor.tileGroups, bandGroups: tileEditor.bandGroups }),
       },
       { label: "Kacheln und Bänder laden …", shown: only("mosaic"), hint: "Kachel- und Bändersätze (».tile.svg«, ».band.svg« aus der Parkettierung) in die Bibliothek laden; auch mehrere", action: () => $<HTMLInputElement>("#mosaic-tiles-file").click() },
       SEPARATOR,
@@ -2031,7 +2038,7 @@ const menubar = createMenubar($("#menubar"), [
   },
 ]);
 // Tool lists (L2, L7).
-const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
+const NEEDS_PHOTO = () => (image ? null : "Erst ein Bild öffnen: Datei → Bild öffnen … (⌘O) oder Beispiele.");
 /** What can be done with the selected elements of the construction. */
 const CONSTRUCT_ACTIONS: { id: ConstructAction; label: string; shortcut: string; hint: string }[] = [
   { id: "prune", label: "Löschen", shortcut: "Entf", hint: "Die ausgewählten Elemente löschen, mit allem, was davon abhängt" },

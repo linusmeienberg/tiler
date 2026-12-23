@@ -15,9 +15,9 @@ import {
   bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
-import { bandBounds, bandDistance, bandPath, type BandLine, type BandLook } from "../core/band";
+import { bandBounds, bandDistance, bandPath, type BandGroup, type BandLine, type BandLook } from "../core/band";
 import { drawLines, drawStrands } from "../generate/banddraw";
-import { tileBounds, tilePath, type Tile, type Vec } from "../core/tile";
+import { tileBounds, tilePath, type Tile, type TileGroup, type Vec } from "../core/tile";
 import { History } from "../shared/history";
 import { saveFile } from "../shared/savefile";
 import { isBandFile, readBands, readTiles } from "../generate/tiles";
@@ -445,7 +445,7 @@ export class MosaicEditor {
     const len = (v: Vec): string => Math.hypot(v.x, v.y).toFixed(1);
     this.panel.replaceChildren(
       Object.assign(document.createElement("h2"), { textContent: "Bibliothek" }),
-      items.length ? library : Object.assign(document.createElement("p"), { className: "info", textContent: "Noch nichts: Datei → Kacheln und Bänder laden … (».tile.svg«, ».band.svg« aus der Parkettierung)." }),
+      items.length ? library : Object.assign(document.createElement("p"), { className: "info", textContent: "Noch nichts: Datei → »Kacheln und Bänder der Parkettierung übernehmen«, oder gespeicherte laden (».tile.svg«, ».band.svg«)." }),
       ...this.bandPanel(doc),
       Object.assign(document.createElement("h2"), { textContent: "Rapport" }),
       Object.assign(document.createElement("p"), {
@@ -498,6 +498,11 @@ export class MosaicEditor {
   // --- files -------------------------------------------------------------------------
 
   /** Add the tiles of a ».tile.svg«, or the bands of a ».band.svg«, to the library. */
+  /** Add tiles and bands (as the Parkettierung has them now) to the library; undoable. */
+  takeIn(items: { tiles: Tile[]; bands: BandLine[]; tileGroups: TileGroup[]; bandGroups: BandGroup[] }): void {
+    this.history.apply(withLibrary(this.history.current, items).mosaic);
+  }
+
   async loadTiles(file: File): Promise<void> {
     const text = await file.text();
     const items = isBandFile(file.name) || /id=["']tiler-bands["']/.test(text) ? (({ lines, groups }) => ({ bands: lines, bandGroups: groups }))(readBands(text)) : (({ tiles, groups }) => ({ tiles, tileGroups: groups }))(readTiles(text));

@@ -122,6 +122,7 @@ export class TileEditor {
     this.geo = patch ? motifGeometry(patch, motif) : null;
     this.chain = null;
     this.composing = null;
+    this.listed = null; // the buttons »Zusammensetzen« need a patch
   }
 
   get tiles(): Tile[] {
@@ -188,7 +189,11 @@ export class TileEditor {
     if (chain.via) {
       let best: Point | null = null;
       let reach = this.radius();
-      for (const q of this.onCircle(chain.via.circle)) {
+      // The first corner too, where it lies on the circle: the arc can close the tile.
+      const { circle } = chain.via;
+      const first = chain.corners[0];
+      const closing = first && Math.abs(dist(circle.center, first) - circle.radius) <= 1e-6 * circle.radius ? [first] : [];
+      for (const q of [...this.onCircle(circle), ...closing]) {
         const d = dist(q, at);
         if (d <= reach) [best, reach] = [q, d];
       }
@@ -329,6 +334,21 @@ export class TileEditor {
     if (other && !c.chosen.some((u) => samePlace(u, other.unit, tol))) this.composing = { ...c, sources: [...c.sources, other.unit], chosen: [...c.chosen, other.unit] };
   }
 
+  /** Begin a composite from the tile or band line (or composite) `id`, as from the list: the tool of its kind taken up. */
+  composeFrom(id: string): void {
+    const tile = this.tiles.find((t) => t.id === id);
+    const tg = this.tileGroups.find((g) => g.id === id);
+    const band = this.bands.find((b) => b.id === id);
+    const bg = this.bandGroups.find((g) => g.id === id);
+    const unit: (Tile | BandLine)[] | undefined = tile ? [tile] : tg?.tiles ?? (band ? [band] : bg?.lines);
+    if (!unit || !this.patch) return;
+    const kind = tile || tg ? "tile" : "band";
+    this.tool = kind;
+    this.chain = null;
+    this.composing = { kind, sources: [unit], chosen: [unit] };
+    this.changed();
+  }
+
   /** The composite tile (band) of the parts chosen; at least two. */
   private finishComposing(): void {
     const c = this.composing;
@@ -360,8 +380,9 @@ export class TileEditor {
       this.composeClick(at);
     } else {
       const a = this.aim(at, alt);
-      // Before the first corner, on a tile (band line) made, where nothing snaps: compose from it and its images.
-      if (!this.chain && !alt && !a.snapped && this.patch) {
+      // Before the first corner, on a tile (band line) made – where nothing snaps, or with Shift or Alt held: compose from
+      // it and its images.
+      if (!this.chain && (shift || alt || !a.snapped) && this.patch) {
         const unit = this.tool === "tile" ? this.tileUnitAt(at) : this.bandUnitAt(at);
         if (unit) {
           this.composing = { kind: this.tool, sources: [unit.unit], chosen: [unit.unit] };
@@ -404,12 +425,17 @@ export class TileEditor {
       this.chain = null;
       this.addBand({ corners, edges }, false);
     } else if (e.key === "Enter" && this.chain && this.chain.corners.length > 1) {
-      // Close it with a segment back to the first corner.
-      const closing = this.aim(this.chain.corners[0], true);
+      // Close it back to the first corner: on the circle chosen, if it lies on it; else with a segment (the circle let go).
+      const before = this.chain;
+      let closing = this.aim(before.corners[0], true);
+      if (!(closing.closed && closing.next) && before.via) {
+        this.chain = { corners: before.corners, edges: before.edges };
+        closing = this.aim(before.corners[0], true);
+      }
       if (closing.closed && closing.next) {
         this.chain = null;
         this.addTile(closing.next);
-      }
+      } else this.chain = before;
     } else if (e.key === "Backspace" && this.chain) {
       const { corners, edges, via } = this.chain;
       this.chain = via ? { corners, edges } : corners.length > 1 ? { corners: corners.slice(0, -1), edges: edges.slice(0, -1) } : null;
@@ -591,7 +617,7 @@ export class TileEditor {
     const what = this.tool === "band" ? "Band" : "Kachel";
     if (!this.chain) {
       const made = this.tool === "band" ? this.hasBands : this.hasTiles;
-      const compose = made ? ` · Klick auf ${this.tool === "band" ? "eine Bandlinie" : "eine Kachel"} (wo nichts einrastet): aus ihr und ihren Bildern unter der Symmetrie eine zusammengesetzte machen` : "";
+      const compose = made ? ` · Shift-Klick auf ${this.tool === "band" ? "eine Bandlinie" : "eine Kachel"} (ohne Shift: wo nichts einrastet): aus ihr und ihren Bildern unter der Symmetrie eine zusammengesetzte machen` : "";
       return `${what}: erste Ecke anklicken (${where})${compose} · Alt: ohne Einrasten · Esc legt das Werkzeug weg`;
     }
     const n = this.chain.corners.length;
@@ -653,7 +679,7 @@ export class TileEditor {
         colour(t.look.stroke, usual.stroke!, "Umriss", (stroke) => restyle(t.id, (l) => ({ ...l, stroke }))),
         line,
       );
-      li.append(look);
+      li.append(look, this.composeButton(t.id, "Kachel"));
       li.addEventListener("click", (e) => {
         if ((e.target as Element).closest("input, select, button")) return;
         this.selected = e.shiftKey ? (this.selected.includes(t.id) ? this.selected.filter((x) => x !== t.id) : [...this.selected, t.id]) : [t.id];
@@ -674,7 +700,7 @@ export class TileEditor {
       const li = document.createElement("li");
       li.dataset.id = b.id;
       li.classList.toggle("selected", this.selected.includes(b.id));
-      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text);
+      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text, this.composeButton(b.id, "Bandlinie"));
       li.addEventListener("click", (e) => {
         this.selected = e.shiftKey ? (this.selected.includes(b.id) ? this.selected.filter((x) => x !== b.id) : [...this.selected, b.id]) : [b.id];
         this.changed();
@@ -689,6 +715,21 @@ export class TileEditor {
       Object.assign(document.createElement("h2"), { textContent: "Bandlinien" }),
       ...(bandRows.length ? [bandList] : [Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) reihum Ecken anklicken. Breite und Flechtung bekommen die Bänder im Mosaik." })]),
     );
+  }
+
+  /** A button in the list: compose from this item and its images. */
+  private composeButton(id: string, what: string): HTMLButtonElement {
+    const b = Object.assign(document.createElement("button"), {
+      className: "compose",
+      textContent: "Zusammensetzen …",
+      title: this.patch ? `Aus ${id} und ihren Bildern unter der Symmetrie eine zusammengesetzte ${what} machen: Bilder anklicken, Eingabetaste (sie heisst dann KG…, ein Band BG…)` : "Noch kein Orbifold: ohne Symmetrie keine Bilder",
+      disabled: !this.patch,
+    });
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.composeFrom(id);
+    });
+    return b;
   }
 
   // --- files -------------------------------------------------------------------------
