@@ -112,3 +112,13 @@ describe("a construction inside a document", async () => {
     expect(sketchMatrix(el("svg", {}), 10, 10)).toBeNull();
   });
 });
+
+describe("the size of an SVG as it says itself", async () => {
+  const { svgSize } = await import("../../src/analysis/primitives");
+  it("width and height unrounded, or the viewBox; none in %", () => {
+    expect(svgSize(el("svg", { width: "424.64", height: "447.85" }))).toEqual({ w: 424.64, h: 447.85 });
+    expect(svgSize(el("svg", { width: "12px", height: "8" }))).toEqual({ w: 12, h: 8 });
+    expect(svgSize(el("svg", { viewBox: "-1 -2 30.5 40.25" }))).toEqual({ w: 30.5, h: 40.25 });
+    expect(svgSize(el("svg", { width: "100%", height: "100%" }))).toBeNull();
+  });
+});

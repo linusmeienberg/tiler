@@ -49,9 +49,10 @@ export function rasterPicture(canvas: HTMLCanvasElement): Picture {
  * the same paths, cut out by a viewBox – so that a pattern does not render a
  * whole sheet for every tile.
  */
-export function svgPicture(img: HTMLImageElement, text: string, part?: Rect): Picture {
-  const W = img.naturalWidth || 300;
-  const H = img.naturalHeight || 150;
+export function svgPicture(img: HTMLImageElement, text: string, part?: Rect, size?: { w: number; h: number } | null): Picture {
+  // `size`: the SVG's own size, unrounded (analysis/primitives svgSize); the picture's pixels are those.
+  const W = size?.w ?? (img.naturalWidth || 300);
+  const H = size?.h ?? (img.naturalHeight || 150);
   const p = part ?? { x: 0, y: 0, w: W, h: H };
   let url: string | null = null;
   return {

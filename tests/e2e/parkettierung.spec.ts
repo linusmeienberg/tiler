@@ -1,4 +1,4 @@
-import { clickAt, expect, fitted632, fromMotif, hover, key, menu, menuItems, saved, status, stored, test, view, type Pt } from "./helpers";
+import { clickAt, expect, fitted632, fromMotif, fromSketch, hover, key, menu, menuItems, saved, sketch, start, status, stored, test, view, type Pt } from "./helpers";
 import type { Page } from "@playwright/test";
 
 const near = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6;
@@ -110,5 +110,52 @@ test.describe("Parkettierung", () => {
     expect(m.r * s).toBeCloseTo(2.5, 6);
     expect(m.w * s).toBeCloseTo(1, 6);
     expect(await status(page)).toBeTruthy();
+  });
+
+  test("ein Bogen in einer Konstruktion, deren Datei eine gebrochene Grösse hat (Fund aus dem Nutzertest)", async ({ page }) => {
+    // The hexagon of the first user test: its file is 424.64 × 447.85 big; rounded to whole pixels, its circles became
+    // ellipses and every corner on them was refused.
+    const c = (id: string, center: string, through: string) => ({ id, op: "circle", center, through });
+    const x = (id: string, of: [string, string], pick: 0 | 1) => ({ id, op: "intersect", of, pick });
+    const steps = [
+      { id: "A", op: "point" }, { id: "B", op: "point" }, c("k1", "A", "B"), c("k2", "B", "A"), x("C", ["k1", "k2"], 0), x("D", ["k1", "k2"], 1),
+      c("k3", "D", "A"), c("k4", "C", "A"), x("E", ["k3", "k1"], 0), x("F", ["k4", "k1"], 1), c("k5", "E", "A"), x("G", ["k5", "k1"], 0),
+    ];
+    const A = { x: 2, y: -6.5 }, B = { x: 102, y: -6.5 };
+    await start(page, "construct", { "tiler.construction": sketch(steps, { A, B }) });
+    await menu(page, "Datei", "Symmetrie bestimmen");
+    await page.waitForFunction(() => (window as any).__tiler.fromSketch({ x: 0, y: 0 }) !== null);
+    await key(page, "d");
+    await page.keyboard.press("6");
+    await clickAt(page, await fromSketch(page, A), { x: 1, y: 1 });
+    await page.keyboard.press("3");
+    await clickAt(page, await fromSketch(page, B), { x: 1, y: 1 });
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Meta+a");
+    await page.click('#orbifold-groups button:text-is("632")');
+    await expect(page.locator("#template-info")).toContainText("Eingepasst");
+    await expect.poll(async () => !!(await stored(page, "tiler.orbifold"))?.motif).toBe(true);
+    await view(page, "generate");
+    const [a, b] = [await fromMotif(page, A), await fromMotif(page, B)];
+    const D: Pt[] = (await stored(page, "tiler.orbifold")).group.patch.polygon;
+    // the patch and the construction agree: the 3-center is B
+    expect(D.some((q) => near(q, b))).toBe(true);
+    const r = Math.hypot(b.x - a.x, b.y - a.y);
+    const t0 = Math.atan2(b.y - a.y, b.x - a.x);
+    const on = (t: number) => ({ x: a.x + r * Math.cos(t), y: a.y + r * Math.sin(t) });
+    await key(page, "m");
+    await clickAt(page, b, { x: 2, y: 1 });
+    expect(await hover(page, on(t0 + 0.3))).toContain("Kreis");
+    await clickAt(page, on(t0 + 0.3));
+    // the corner of the hexagon 60° on: on k1, taken
+    const next = on(t0 + Math.PI / 3);
+    expect(await hover(page, next, { x: 2, y: 2 })).not.toContain("nur einer der markierten Punkte");
+    await clickAt(page, next, { x: 2, y: 2 });
+    await clickAt(page, a, { x: 1, y: 1 });
+    await clickAt(page, b, { x: 2, y: 1 });
+    await expect.poll(async () => (await tiles(page)).length).toBe(1);
+    const t = (await tiles(page))[0];
+    expect(t.edges.map((e: { kind: string }) => e.kind)).toEqual(["arc", "segment", "segment"]);
+    expect(near(t.corners[1], next)).toBe(true);
   });
 });

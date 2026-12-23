@@ -7,7 +7,7 @@ import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
 import { movedMarks, sketchMarks, strippedSvg, type SketchMarks } from "../construct/overlay";
-import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, sketchMatrix, svgTree, type Primitives } from "../analysis/primitives";
+import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, sketchMatrix, svgSize, svgTree, type Primitives } from "../analysis/primitives";
 import { Plane, type PlaneSketch } from "../generate/plane";
 import { isBandFile, isTileFile, TileEditor, type TileTool } from "../generate/tiles";
 import { isMosaicFile, MosaicEditor, type MosaicTool } from "../mosaic/editor";
@@ -111,6 +111,17 @@ let primitives: Primitives | null = null;
 let imageSketch: Sketch | null = null;
 /** For a construction: the image without its own elements, and those as marks drawn at a fixed size (construct/overlay). */
 let imagePicture: HTMLImageElement | null = null;
+/** An SVG's own size, unrounded (its pixels are the picture's coordinates); null: a photo, or an SVG without a size. */
+let imageSize: { w: number; h: number } | null = null;
+
+function svgSizeOf(text: string): { w: number; h: number } | null {
+  try {
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+    return tree ? svgSize(tree) : null;
+  } catch {
+    return null;
+  }
+}
 let imageMarks: SketchMarks | null = null;
 /** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
 let snapping = loadSnapping();
@@ -627,7 +638,7 @@ function analysisToOrbifold(): AppOrbifold | null {
   // Around the patch: an SVG stays a vector image (its part there), a photo is cut out at its own resolution (1 pixel per unit).
   const rect = contentRectOf(patch);
   const content = imageSvg
-    ? { image: svgPicture(img, imageSvg, rect), rect }
+    ? { image: svgPicture(img, imageSvg, rect, imageSize), rect }
     : pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, 1);
   // Where the orbifold lay in the photo is not part of the orbifold (placedOrbifold: normal form).
   return placedOrbifold(patch, "analyse", content);
@@ -1012,6 +1023,7 @@ function render(): void {
     view,
     ...size,
     image,
+    imageSize,
     picture: imagePicture,
     marks: imageMarks,
     scene,
@@ -1137,7 +1149,7 @@ function fitView(): void {
     view = b ? fitRect(b.w * 1.4, b.h * 1.4, size.width, size.height) : { scale: 1, ox: size.width / 2, oy: size.height / 2 };
     if (b) view = { ...view, ox: view.ox - (b.x - 0.2 * b.w) * view.scale, oy: view.oy - (b.y - 0.2 * b.h) * view.scale };
   }
-  else if (image) view = fitRect(image.naturalWidth, image.naturalHeight, size.width, size.height);
+  else if (image) view = fitRect(imageSize?.w ?? image.naturalWidth, imageSize?.h ?? image.naturalHeight, size.width, size.height);
   requestRender();
 }
 
@@ -1180,7 +1192,10 @@ function showImage(svg: string | null, url: string | null, credit: string | null
   img.onload = () => {
     imageSvg = svg;
     imageSketch = sketch;
-    const [w, h] = [img.naturalWidth || 300, img.naturalHeight || 150];
+    // The SVG's own size, unrounded: the picture's pixels (see svgSize).
+    const own = svg ? svgSizeOf(svg) : null;
+    imageSize = own;
+    const [w, h] = own ? [own.w, own.h] : [img.naturalWidth || 300, img.naturalHeight || 150];
     primitives = svg ? primitivesFromSvg(svg, w, h, sketch) : null;
     imageMarks = null;
     if (sketch && svg) {
@@ -2323,7 +2338,7 @@ if (import.meta.env.DEV) {
     fromSketch(p: Point): Point | null {
       if (!imageSvg || !image) return null;
       const tree = svgTree(new DOMParser().parseFromString(imageSvg, "image/svg+xml"));
-      const m = tree && sketchMatrix(tree, image.naturalWidth || 300, image.naturalHeight || 150);
+      const m = tree && sketchMatrix(tree, imageSize?.w ?? (image.naturalWidth || 300), imageSize?.h ?? (image.naturalHeight || 150));
       return m ? { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f } : null;
     },
     /** Parkettierung, Mosaik: a point of the construction that is the orbifold's motif, in pattern coordinates. */

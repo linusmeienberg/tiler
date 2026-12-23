@@ -51,6 +51,8 @@ export interface DrawState {
   height: number;
   dpr: number;
   image: HTMLImageElement | null;
+  /** An SVG's own size, unrounded: the image is drawn so (not at its whole-pixel natural size); null: natural size. */
+  imageSize: { w: number; h: number } | null;
   /** What is shown of the image: for a construction the image without its own elements (they are `marks`); null: the image. */
   picture: HTMLImageElement | null;
   /** The construction the image carries, drawn at a fixed size on the screen (image coordinates); null: none. */
@@ -75,6 +77,7 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   ctx.fillStyle = "#e7e5e4";
   ctx.fillRect(0, 0, width, height);
 
+  const drawAt = (img: HTMLImageElement): void => (st.imageSize ? ctx.drawImage(img, 0, 0, st.imageSize.w, st.imageSize.h) : ctx.drawImage(img, 0, 0));
   if (st.image) {
     ctx.save();
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
@@ -83,12 +86,12 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     if (overlay) {
       // Faded original underneath, so uncovered parts stay recognizable.
       ctx.globalAlpha = overlay.mode === "difference" ? 0.35 : 0.25;
-      ctx.drawImage(st.picture ?? st.image, 0, 0);
+      drawAt(st.picture ?? st.image);
       ctx.globalAlpha = 1;
       const layer = overlay.mode === "reconstruction" ? overlay.result.reconstruction : overlay.result.difference;
       ctx.drawImage(layer, 0, 0, layer.width / overlay.result.scale, layer.height / overlay.result.scale);
     } else {
-      ctx.drawImage(st.picture ?? st.image, 0, 0);
+      drawAt(st.picture ?? st.image);
     }
     ctx.restore();
   }

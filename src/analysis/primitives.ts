@@ -296,6 +296,18 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
   return { ...unique({ corners, edges }, Math.max(width, height)), circles };
 }
 
+/**
+ * The size of an SVG document as it says itself (its root's width and height in pixels, or else its viewBox), unrounded.
+ * A browser gives the picture whole pixels (naturalWidth); taking those would stretch it a little, differently across and
+ * down, and turn its circles into ellipses. null: the document gives no size of its own (or one in % or other units).
+ */
+export function svgSize(root: SvgNode): { w: number; h: number } | null {
+  const v = numbers(root.attributes.viewBox ?? "");
+  const w = length(root.attributes.width, NaN) ?? (v.length === 4 ? v[2] : null);
+  const h = length(root.attributes.height, NaN) ?? (v.length === 4 ? v[3] : null);
+  return w && h && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? { w, h } : null;
+}
+
 /** From the coordinates of the document's root to the pixels of the picture it is shown as (width × height). */
 export function rootMatrix(root: SvgNode, width: number, height: number): Matrix {
   const w = length(root.attributes.width, width) ?? width;
