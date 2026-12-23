@@ -288,6 +288,28 @@ export function translationSnap(corners: Vec[], base: Vec, at: Vec, reach: numbe
   return best;
 }
 
+/** A loose end of the placed band lines, and whether a copy of the rapport continues it there. */
+export interface SeamEnd {
+  at: Vec;
+  joined: boolean;
+}
+
+/**
+ * The seam of the rapport: the loose ends of the placed band lines – ends of open lines no other placed end meets – each
+ * with whether the end of a copy (moved by a, b or both, forwards or back) lies exactly on it, so that the band goes on
+ * there. Without a rapport none is joined.
+ */
+export function seamOf(doc: MosaicDoc): SeamEnd[] {
+  const ends = placedBands(doc).filter((b) => !b.closed && b.corners.length >= 2).flatMap((b) => [b.corners[0], b.corners[b.corners.length - 1]]);
+  const size = Math.max(1, ...ends.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y))));
+  const tol = 1e-6 * size;
+  const loose = ends.filter((p, i) => !ends.some((q, j) => j !== i && distance(p, q) <= tol));
+  const r = doc.rapport;
+  const shifts: Vec[] = [];
+  if (r) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) shifts.push({ x: i * r.a.x + j * r.b.x, y: i * r.a.y + j * r.b.y });
+  return loose.map((p) => ({ at: p, joined: shifts.some((d) => loose.some((q) => distance({ x: q.x + d.x, y: q.y + d.y }, p) <= tol)) }));
+}
+
 /**
  * The library without the items no placement uses: tiles, bands and composite ones. Those placed stay, so that the
  * mosaic stays as it is.

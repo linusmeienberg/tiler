@@ -97,3 +97,21 @@ describe("the rapport fitted where its copy joins the mosaic", async () => {
     expect(translationSnap(corners, { x: 7, y: 3 }, { x: 30, y: 20 }, 3)).toBeNull();
   });
 });
+
+describe("the seam of the rapport", async () => {
+  const { seamOf } = await import("../../src/core/mosaic");
+  const seg = { kind: "segment" as const };
+  const diag = (id: string, a: { x: number; y: number }, b: { x: number; y: number }) => ({ id, corners: [a, b], edges: [seg], closed: false });
+  const doc = {
+    ...emptyMosaic(),
+    bands: [diag("B1", { x: 0, y: 0 }, { x: 40, y: 40 }), diag("B2", { x: 40, y: 0 }, { x: 0, y: 40 })],
+    placements: [{ id: "P1", item: "B1", motion: identityMotion() }, { id: "P2", item: "B2", motion: identityMotion() }],
+  };
+  it("loose ends go on where a copy's end lies on them", () => {
+    const fits = seamOf({ ...doc, rapport: { origin: { x: 0, y: 0 }, a: { x: 40, y: 0 }, b: { x: 0, y: 40 } } });
+    expect(fits.map((e) => e.joined)).toEqual([true, true, true, true]);
+    const wide = seamOf({ ...doc, rapport: { origin: { x: 0, y: 0 }, a: { x: 50, y: 0 }, b: { x: 0, y: 50 } } });
+    expect(wide.map((e) => e.joined)).toEqual([false, false, false, false]);
+    expect(seamOf(doc).every((e) => !e.joined)).toBe(true);
+  });
+});

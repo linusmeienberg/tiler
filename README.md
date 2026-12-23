@@ -326,9 +326,14 @@ auf dem Motiv liegen: Sie rasten an Ecken ein, die Enden der Verschiebungen auch
 wo die Kopie eine Ecke genau auf eine Ecke des Mosaiks legt – etwa das Ende eines
 Bandes auf den Anfang seiner Fortsetzung. Sonst (und mit Alt) liegen sie frei. Für die
 Wiederholung zählen nur die Verschiebungen; der Ursprung legt bloss die Zelle für den
-Export fest. Einen festgelegten Rapport passt man im selben Werkzeug ein: Ursprung
-und die Enden der Verschiebungen (violette Punkte) ziehen, die Kopien folgen; ⌘Z nimmt
-es zurück. »Rapport als SVG/PNG
+Export fest. Einen festgelegten Rapport passt man im selben Werkzeug ein, als Parallelogramm: Ursprung
+und die Enden der Verschiebungen (violette Punkte) ziehen, oder eine Seite – sie
+verschiebt sich parallel und rastet ein, wo sie durch eine Ecke oder ein Bandende geht.
+Die Kopien folgen; ⌘Z nimmt es zurück.
+
+Die **Naht** zeigt, ob der Rapport stimmt: Jedes lose Ende eines Bandes ist grün
+markiert, wenn dort das Ende einer Kopie liegt und das Band weitergeht, sonst rot.
+Die Statuszeile zählt sie. »Rapport als SVG/PNG
 exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei einem
 rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
 das Mosaik, wie es ist.
@@ -422,7 +427,7 @@ Zeichnung übrig.
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
 | Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
-| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Punkte; ziehen passt ihn ein), ⌘Z / ⇧⌘Z |
+| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Punkte; Ecken und Seiten ziehen passt ihn ein, die Naht grün/rot), ⌘Z / ⇧⌘Z |
 | Parkettierung | V Auswahl, M Kachel, N Bandlinie (Alt: ohne Einrasten, Eingabetaste schliesst die Kachel bzw. beendet die Linie, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alles, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für Kacheln und Bandlinien |
 
 ## Hintergrund

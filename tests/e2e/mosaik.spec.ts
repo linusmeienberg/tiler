@@ -123,6 +123,44 @@ test.describe("Mosaik", () => {
     await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 0 });
   });
 
+  test("den Rapport an seinen Seiten einpassen: die Seite rastet durch ein Bandende ein; die Naht zeigt, ob die Bänder weitergehen", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 1, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    await dragIn(page, 2, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(2);
+    const m = (await placements(page))[0].motion;
+    const o = { x: m.e, y: m.f };
+    await key(page, "t");
+    for (const q of [o, { x: o.x + 40, y: o.y }, { x: o.x, y: o.y + 40 }]) await clickAt(page, q, { x: 2, y: 1 });
+    await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 0 });
+    await page.mouse.move(5, 5);
+    await expect(page.locator("#status")).toContainText("alle 4 losen Enden setzen sich fort");
+    // the right side and the lower one, from their middles, 10 further – free, with Alt: the bands end in the void
+    const k = await scale(page);
+    const pull = async (from: Pt, by: Pt) => {
+      const p = await toPage(page, from);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(p.x + by.x * k, p.y + by.y * k, { steps: 5 });
+      await page.mouse.up();
+    };
+    await page.keyboard.down("Alt");
+    await pull({ x: o.x + 40, y: o.y + 25 }, { x: 10, y: 0 });
+    await pull({ x: o.x + 15, y: o.y + 40 }, { x: 0, y: 10 });
+    await page.keyboard.up("Alt");
+    await expect.poll(async () => (await doc(page)).rapport.a.x).toBeCloseTo(50, 0);
+    expect((await doc(page)).rapport.b.y).toBeCloseTo(50, 0);
+    await page.mouse.move(5, 5);
+    await expect(page.locator("#status")).toContainText("4 von 4 losen Enden ohne Fortsetzung");
+    // the right side back near the ends: it snaps through them, and the bands go on across it
+    await pull({ x: o.x + 50, y: o.y + 25 }, { x: -10 + 3 / k, y: 0 });
+    await expect.poll(async () => (await doc(page)).rapport.a.x).toBeCloseTo(40, 9);
+    expect((await doc(page)).rapport.a.y).toBe(0);
+    await page.mouse.move(5, 5);
+    await expect(page.locator("#status")).toContainText("alle 4 losen Enden setzen sich fort");
+  });
+
   test("Bänder: Linien verbinden sich über den Rapport; eine Kreuzung umdrehen gilt für alle Kopien; abwechselnd flechten; Breite", async ({ page }, info) => {
     await mosaik(page, info);
     await dragIn(page, 1, { x: 600, y: 400 });
