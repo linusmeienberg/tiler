@@ -329,6 +329,9 @@ Wiederholung zählen nur die Verschiebungen; der Ursprung legt bloss die Zelle f
 Export fest. Einen festgelegten Rapport passt man im selben Werkzeug ein, als Parallelogramm: Ursprung
 und die Enden der Verschiebungen (violette Punkte) ziehen, oder eine Seite – sie
 verschiebt sich parallel und rastet ein, wo sie durch eine Ecke oder ein Bandende geht.
+Eine gezogene Ecke rastet an Ecken ein, sonst dort, wo eine Seite, die sie mitbewegt,
+durch ein loses Bandende läuft, oder auf einer geraden Kachelkante; wo zwei solche
+Linien sich schneiden, am Schnittpunkt. Die Linien erscheinen dabei gestrichelt orange.
 Die Kopien folgen; ⌘Z nimmt es zurück.
 
 Die **Naht** zeigt, ob der Rapport stimmt: Jedes lose Ende eines Bandes ist grün

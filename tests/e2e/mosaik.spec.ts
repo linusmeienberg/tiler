@@ -159,6 +159,11 @@ test.describe("Mosaik", () => {
     expect((await doc(page)).rapport.a.y).toBe(0);
     await page.mouse.move(5, 5);
     await expect(page.locator("#status")).toContainText("alle 4 losen Enden setzen sich fort");
+    // a corner dragged, away from any corner: it snaps where its side passes through a loose end – the lower side
+    // through the end at o + (40, 0) stays level
+    await pull({ x: o.x + 40, y: o.y }, { x: 20, y: 0.4 });
+    await expect.poll(async () => (await doc(page)).rapport.a.x).toBeCloseTo(60, 0);
+    expect((await doc(page)).rapport.a.y).toBe(0);
   });
 
   test("Bänder: Linien verbinden sich über den Rapport; eine Kreuzung umdrehen gilt für alle Kopien; abwechselnd flechten; Breite", async ({ page }, info) => {

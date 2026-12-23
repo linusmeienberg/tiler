@@ -36,7 +36,15 @@ type Drag =
   /** A tile of the library carried in from the panel; its placement under the pointer. */
   | { type: "new"; placement: Placement; offset: Vec }
   /** The rapport fitted: its origin (the cell moved along) or the end of one of its translations dragged. */
-  | { type: "rapport"; part: RapportPart; moved: boolean; snapped: Vec | null };
+  | { type: "rapport"; part: RapportPart; moved: boolean; snapped: Vec | null; guides: Guide[] };
+
+/** A line a corner of the rapport snaps onto: infinite (through a loose end), or a straight edge of a tile. */
+interface Guide {
+  p: Vec;
+  d: Vec;
+  /** A segment from p to p + d, else the whole line. */
+  segment: boolean;
+}
 
 /**
  * A handle of the rapport: its origin, the ends of its translations a and b, or a side of its cell – »s0« the side through
@@ -57,6 +65,30 @@ function cellCoords(r: Rapport, p: Vec): [number, number] {
 function sideOf(r: Rapport, side: Side): [Vec, Vec] {
   const at = (s: number, t: number): Vec => ({ x: r.origin.x + s * r.a.x + t * r.b.x, y: r.origin.y + s * r.a.y + t * r.b.y });
   return side === "s0" ? [at(0, 0), at(0, 1)] : side === "s1" ? [at(1, 0), at(1, 1)] : side === "t0" ? [at(0, 0), at(1, 0)] : [at(0, 1), at(1, 1)];
+}
+
+/** The foot of `p` on a guide (on a segment: within it). */
+function guideFoot(g: Guide, p: Vec): Vec {
+  let k = ((p.x - g.p.x) * g.d.x + (p.y - g.p.y) * g.d.y) / (g.d.x * g.d.x + g.d.y * g.d.y);
+  if (g.segment) k = Math.max(0, Math.min(1, k));
+  return { x: g.p.x + k * g.d.x, y: g.p.y + k * g.d.y };
+}
+
+function guideDistance(g: Guide, p: Vec): number {
+  const f = guideFoot(g, p);
+  return Math.hypot(f.x - p.x, f.y - p.y);
+}
+
+/** Where two guides cross (on segments: within them); null if parallel or outside. */
+function crossing(g: Guide, h: Guide): Vec | null {
+  const den = g.d.x * h.d.y - g.d.y * h.d.x;
+  if (Math.abs(den) <= 1e-12 * Math.hypot(g.d.x, g.d.y) * Math.hypot(h.d.x, h.d.y)) return null;
+  const [x, y] = [h.p.x - g.p.x, h.p.y - g.p.y];
+  const k = (x * h.d.y - y * h.d.x) / den;
+  const m = (x * g.d.y - y * g.d.x) / den;
+  const eps = 1e-9;
+  if ((g.segment && (k < -eps || k > 1 + eps)) || (h.segment && (m < -eps || m > 1 + eps))) return null;
+  return { x: g.p.x + k * g.d.x, y: g.p.y + k * g.d.y };
 }
 
 function segmentDistance(p: Vec, a: Vec, b: Vec): number {
@@ -183,6 +215,60 @@ export class MosaicEditor {
   }
 
   /**
+   * Where a corner of the rapport goes, dragged to `at`: the origin (the cell moved along) or the end of a or b. Unless
+   * `alt`, it snaps: first onto a point (rapportPoint: a corner, or where the copy puts a corner onto another); else where
+   * two guides cross, else onto the nearest guide – a guide is a line on which a side of the cell, moved by this corner,
+   * passes through a loose end of a band, or a straight edge of a tile (the corner on it).
+   */
+  private cornerMoved(r: Rapport, part: "origin" | "a" | "b", at: Vec, alt: boolean): { at: Vec; snapped: boolean; guides: Guide[] } {
+    if (alt) return { at, snapped: false, guides: [] };
+    const point = this.rapportPoint(at, false, part === "origin" ? undefined : r.origin);
+    if (point.snapped) return { ...point, guides: [] };
+    const doc = this.history.current;
+    const sub = (p: Vec, q: Vec): Vec => ({ x: p.x - q.x, y: p.y - q.y });
+    const guides: Guide[] = [];
+    for (const { at: e } of seamOf(doc)) {
+      if (part === "origin") {
+        // the cell moved: a side through e – the origin on a line along a or b through e, or e less the other one
+        for (const [dir, other] of [[r.a, r.b], [r.b, r.a]] as const) {
+          guides.push({ p: e, d: dir, segment: false }, { p: sub(e, other), d: dir, segment: false });
+        }
+      } else {
+        const other = part === "a" ? r.b : r.a;
+        // the side from the origin to this corner through e; the opposite one (shifted by the other translation) through e;
+        // the side from this corner along the other translation through e
+        guides.push({ p: r.origin, d: sub(e, r.origin), segment: false });
+        guides.push({ p: r.origin, d: sub(sub(e, other), r.origin), segment: false });
+        guides.push({ p: e, d: other, segment: false });
+      }
+    }
+    for (const t of placedTiles(doc))
+      t.edges.forEach((edge, i) => {
+        if (edge.kind !== "segment") return;
+        const [p, q] = [t.corners[i], t.corners[(i + 1) % t.corners.length]];
+        guides.push({ p, d: sub(q, p), segment: true });
+      });
+    const reach = this.radius();
+    const usable = guides.filter((g) => Math.hypot(g.d.x, g.d.y) > 1e-12 && guideDistance(g, at) <= reach);
+    // where two guides cross, near
+    let best: { at: Vec; d: number; guides: Guide[] } | null = null;
+    for (let i = 0; i < usable.length; i++)
+      for (let j = i + 1; j < usable.length; j++) {
+        const x = crossing(usable[i], usable[j]);
+        const dist = x ? Math.hypot(x.x - at.x, x.y - at.y) : Infinity;
+        if (x && dist <= reach && (!best || dist < best.d)) best = { at: x, d: dist, guides: [usable[i], usable[j]] };
+      }
+    if (best) return { at: best.at, snapped: true, guides: best.guides };
+    let one: { at: Vec; d: number; g: Guide } | null = null;
+    for (const g of usable) {
+      const p = guideFoot(g, at);
+      const dist = Math.hypot(p.x - at.x, p.y - at.y);
+      if (!one || dist < one.d) one = { at: p, d: dist, g };
+    }
+    return one ? { at: one.at, snapped: true, guides: [one.g] } : { at, snapped: false, guides: [] };
+  }
+
+  /**
    * The rapport with `side` moved parallel so that it passes through `at` – or, unless `alt`, through the corner of the
    * mosaic (a corner of a tile, an end of a band line) nearest to that line within reach; the sides next to it stay on their
    * lines. Null where the cell would fold up.
@@ -233,7 +319,7 @@ export class MosaicEditor {
       // On a handle of the rapport there is: fit it.
       const handle = this.rapport.length ? null : this.rapportHandleAt(at);
       if (handle) {
-        this.drag = { type: "rapport", part: handle, moved: false, snapped: null };
+        this.drag = { type: "rapport", part: handle, moved: false, snapped: null, guides: [] };
         this.changed();
         return true;
       }
@@ -282,16 +368,17 @@ export class MosaicEditor {
     if (d.type === "rapport") {
       const r = doc.rapport!;
       d.moved = true;
-      if (d.part === "origin") this.preview = { ...doc, rapport: { ...r, origin: this.rapportPoint(at, alt).at } };
-      else if (d.part !== "a" && d.part !== "b") {
+      if (d.part === "origin" || d.part === "a" || d.part === "b") {
+        const point = this.cornerMoved(r, d.part, at, alt);
+        d.snapped = point.snapped ? point.at : null;
+        d.guides = point.guides;
+        const next =
+          d.part === "origin" ? { ...r, origin: point.at } : { ...r, [d.part]: { x: point.at.x - r.origin.x, y: point.at.y - r.origin.y } };
+        if (!parallel(next.a, next.b)) this.preview = { ...doc, rapport: next };
+      } else {
         const next = this.sideMoved(r, d.part, at, alt);
         d.snapped = next?.snapped ?? null;
         if (next) this.preview = { ...doc, rapport: next.r };
-      } else {
-        const end = this.rapportPoint(at, alt, r.origin).at;
-        const v = { x: end.x - r.origin.x, y: end.y - r.origin.y };
-        const next = d.part === "a" ? { ...r, a: v } : { ...r, b: v };
-        if (!parallel(next.a, next.b)) this.preview = { ...doc, rapport: next };
       }
     } else if (d.type === "move") {
       d.moved ||= Math.hypot(at.x - d.start.x, at.y - d.start.y) * scale >= 3;
@@ -541,8 +628,22 @@ export class MosaicEditor {
         ctx.lineTo(q.x, q.y);
         ctx.stroke();
       }
-      if (side && this.drag?.type === "rapport" && this.drag.snapped) ring(this.drag.snapped, "#f59e0b");
-      else if (!side) {
+      if (this.drag?.type === "rapport" && handle) {
+        // what it snaps onto: the point, and the guides through it
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.9)";
+        ctx.lineWidth = 1.5 * px;
+        ctx.setLineDash([5 * px, 4 * px]);
+        for (const g of this.drag.guides) {
+          const k = g.segment ? 1 : 1e4 / Math.max(1e-9, Math.hypot(g.d.x, g.d.y)) * px;
+          const from = g.segment ? g.p : { x: g.p.x - k * g.d.x, y: g.p.y - k * g.d.y };
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y);
+          ctx.lineTo(g.p.x + k * g.d.x, g.p.y + k * g.d.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        if (this.drag.snapped) ring(this.drag.snapped, "#f59e0b");
+      } else if (!side) {
         const base = handle === "a" || handle === "b" ? r?.origin : handle ? undefined : this.rapport[0];
         const near = this.pointer && this.rapportPoint(this.pointer, this.alt, base);
         if (near?.snapped && (handle || !hover || this.rapport.length)) ring(near.at, "#f59e0b");
@@ -566,7 +667,7 @@ export class MosaicEditor {
       const seamText = seam.length ? ` · Naht: ${open ? `${open} von ${seam.length} losen Enden ohne Fortsetzung (rot)` : `alle ${seam.length} losen Enden setzen sich fort (grün)`}` : "";
       if (this.drag?.type === "rapport") {
         const side = (SIDES as readonly string[]).includes(this.drag.part);
-        return `Rapport einpassen: ${side ? "die Seite verschiebt sich parallel und rastet ein, wo sie durch eine Ecke oder ein Bandende geht (orange)" : "rastet ein an Ecken und wo eine Ecke der Kopie genau auf eine des Mosaiks fällt (orange)"} · die Kopien folgen · Alt: frei${seamText}`;
+        return `Rapport einpassen: ${side ? "die Seite verschiebt sich parallel und rastet ein, wo sie durch eine Ecke oder ein Bandende geht (orange)" : "rastet ein an Ecken, wo die Kopie eine Ecke genau auf eine des Mosaiks legt, wo eine Seite durch ein loses Bandende läuft und auf Kachelkanten (orange)"} · die Kopien folgen · Alt: frei${seamText}`;
       }
       const step = ["den Ursprung", "das Ende der ersten Verschiebung", "das Ende der zweiten Verschiebung"][this.rapport.length];
       const fit = this.history.current.rapport && !this.rapport.length ? `Ecken und Seiten des Rapports ziehen passt ihn ein${seamText} · oder neu: ` : "";

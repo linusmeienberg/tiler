@@ -2244,7 +2244,7 @@ mosaicTools = createToolList(
   $("#tools-mosaic"),
   [
     { id: "select", label: "Auswahl", icon: ICONS.select, key: "V", hint: "Kacheln auswählen und ziehen; nahe an einer anderen rasten sie ein, Ecke auf Ecke und Kante an Kante; R dreht, S spiegelt" },
-    { id: "rapport", label: "Rapport", icon: ICONS.translation, key: "T", hint: "den Rapport festlegen: drei Punkte anklicken – den Ursprung und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt; sie rasten an Ecken ein und dort, wo die Kopie eine Ecke genau auf eine des Mosaiks legt. Einen festgelegten passt Ziehen an seinen Ecken und Seiten ein; lose Bandenden zeigen grün, wo eine Kopie das Band fortsetzt, rot, wo nicht" },
+    { id: "rapport", label: "Rapport", icon: ICONS.translation, key: "T", hint: "den Rapport festlegen: drei Punkte anklicken – den Ursprung und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt; sie rasten an Ecken ein und dort, wo die Kopie eine Ecke genau auf eine des Mosaiks legt. Einen festgelegten passt Ziehen an seinen Ecken und Seiten ein – eine Ecke rastet auch ein, wo eine Seite durch ein loses Bandende läuft oder die Ecke auf einer Kachelkante liegt; lose Bandenden zeigen grün, wo eine Kopie das Band fortsetzt, rot, wo nicht" },
   ],
   () => mosaicEditor.tool,
   (id) => mosaicEditor.setTool((id ?? "select") as MosaicTool),
