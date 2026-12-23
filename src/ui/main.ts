@@ -2216,7 +2216,7 @@ generateTools = createToolList(
       label: "Kachel",
       icon: ICONS.tile,
       key: "M",
-      hint: "eine Kachel: reihum ihre Ecken anklicken; sie rasten am Motiv und am Orbifold ein, in jeder seiner Kopien. Die Kachel selbst gibt es einmal; ein Klick auf eine gezeichnete zeigt ihre Bilder unter der Symmetrie, aus denen eine zusammengesetzte Kachel wird. Für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
+      hint: "eine Kachel: reihum ihre Ecken anklicken; sie rasten am Motiv und am Orbifold ein, in jeder seiner Kopien. Die Kachel selbst gibt es einmal; mit ihren Kopien zusammensetzen lässt sie sich mit dem Werkzeug Zusammensetzen. Für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
     },
     {
@@ -2226,6 +2226,14 @@ generateTools = createToolList(
       key: "N",
       hint: "eine Bandlinie, flach: reihum ihre Ecken anklicken, sie rasten ein wie bei der Kachel; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen. Erst im Mosaik werden Linien, die aneinanderstossen, zu Bändern verbunden, mit Breite und Flechtung",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
+    },
+    {
+      id: "compose",
+      label: "Zusammensetzen",
+      icon: ICONS.compose,
+      key: "G",
+      hint: "Kacheln (oder Bandlinien) mit Kopien unter der Symmetrie zu einem Stück zusammensetzen: eine anklicken, ihre Kopien erscheinen gestrichelt und lassen sich anklicken; auch andere Kacheln und ihre Kopien. Eingabetaste: fertig",
+      unavailable: () => (!orbifold.current.group ? "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen." : tileEditor.hasTiles || tileEditor.hasBands ? null : "Noch nichts zum Zusammensetzen: erst Kacheln (M) oder Bandlinien (N) zeichnen."),
     },
   ],
   () => tileEditor.tool,

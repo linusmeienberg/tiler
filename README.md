@@ -271,20 +271,26 @@ es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mos
 
 **Zusammengesetzte Kacheln und Bänder.** Kacheln und Bandlinien werden nicht von
 selbst über die Ebene ausgebreitet: Eine Kachel kann über mehrere Kopien des Orbifolds
-reichen, ihre Bilder würden sich dann überschneiden. Oft gehören aber mehrere Bilder
-einer Kachel zusammen, etwa die um ein Drehzentrum. Dafür klickt man in der Liste rechts bei
-einer Kachel (Bandlinie) auf »Zusammensetzen …«, oder mit dem Werkzeug Kachel (bzw.
-Band) vor der ersten Ecke auf eine schon gezeichnete: mit Shift oder Alt überall, ohne
-dort, wo nichts einrastet. Ihre Bilder unter der Symmetriegruppe erscheinen
-gestrichelt; ein Klick auf ein Bild nimmt es dazu, ein Klick auf einen gewählten Teil
-nimmt ihn wieder heraus. Ein Klick auf eine andere Kachel nimmt auch sie mit ihren
-Bildern dazu. Die Eingabetaste macht daraus eine zusammengesetzte Kachel `KG1`
-(ein Band `BG1`), ab zwei Teilen; Esc bricht ab. Jeder Teil behält sein Aussehen,
-eine Farbänderung in der Liste gilt für alle Teile. Die ursprüngliche Kachel bleibt.
-Im Satz stehen zusammengesetzte Kacheln als `<g id="KG1" class="tile-group">` mit
-einem Pfad je Teil (`#KG1-1`, …), Bänder ebenso. Im Mosaik sind sie ein Stück der
-Bibliothek und werden als eines platziert, gedreht und gespiegelt; die Linien eines
-zusammengesetzten Bandes verbinden sich zu Strängen wie alle anderen.
+reichen, ihre Kopien würden sich dann überschneiden. Oft gehören aber Kopien
+zusammen, etwa die um ein Drehzentrum, auch von verschiedenen Kacheln. Das Werkzeug
+**Zusammensetzen** (G) macht daraus ein Stück:
+
+1. Eine Kachel (oder Bandlinie) anklicken: Sie ist der erste Teil und ausgewählt;
+   ihre Kopien unter der Symmetriegruppe erscheinen gestrichelt.
+2. Ein Klick auf eine Kopie nimmt sie dazu. Ein Klick auf eine andere Kachel nimmt
+   auch sie dazu und wählt sie aus: Jetzt erscheinen ihre Kopien. Ein Klick auf einen
+   Teil wählt ihn aus, ⌫ nimmt den ausgewählten heraus.
+3. Die Eingabetaste macht ab zwei Teilen eine zusammengesetzte Kachel `KG1` (ein Band
+   `BG1`); Esc bricht ab.
+
+Kacheln und Bänder bleiben dabei getrennt: Der erste Teil entscheidet, was entsteht.
+In der Liste rechts beginnt »Zusammensetzen …« mit dem Eintrag. Jeder Teil behält
+sein Aussehen, eine Farbänderung in der Liste gilt für alle Teile; die Kacheln, aus
+denen es entstand, bleiben. Im Satz stehen zusammengesetzte Kacheln als
+`<g id="KG1" class="tile-group">` mit einem Pfad je Teil (`#KG1-1`, …), Bänder
+ebenso. Im Mosaik sind sie ein Stück der Bibliothek und werden als eines platziert,
+gedreht und gespiegelt; die Linien eines zusammengesetzten Bandes verbinden sich zu
+Strängen wie alle anderen.
 
 ### 7. Ein Mosaik zusammensetzen
 

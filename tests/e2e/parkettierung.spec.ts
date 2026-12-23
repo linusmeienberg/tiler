@@ -202,9 +202,10 @@ test.describe("Parkettierung", () => {
     await key(page, "m");
     for (const q of [D[0], D[1], D[2], D[0]]) await clickAt(page, q, { x: 3, y: -2 });
     await expect.poll(async () => (await tiles(page)).length).toBe(1);
-    // still the tile tool: a click into the tile, where nothing snaps
+    // the tool Zusammensetzen: a click into the tile
     const mid = { x: (D[0].x + D[1].x + D[2].x) / 3, y: (D[0].y + D[1].y + D[2].y) / 3 };
-    await expect(page.locator("#status")).toContainText("zusammengesetzte machen");
+    await expect(page.locator("#status")).toContainText("Werkzeug Zusammensetzen (G)");
+    await key(page, "g");
     await clickAt(page, mid);
     await expect(page.locator("#status")).toContainText("Zusammengesetzte Kachel: 1 Teil");
     // its image turned by 60° about the 6-center D[0]
@@ -215,8 +216,9 @@ test.describe("Parkettierung", () => {
     };
     await clickAt(page, turn(mid));
     await expect(page.locator("#status")).toContainText("2 Teile");
-    // a part chosen comes out again on a click, ⌫ too; Enter wants two
+    // a click on a part selects it, ⌫ takes the one selected out; Enter wants two
     await clickAt(page, turn(mid));
+    await page.keyboard.press("Backspace");
     await expect(page.locator("#status")).toContainText("1 Teil");
     await page.keyboard.press("Enter");
     await expect(page.locator("#status")).toContainText("1 Teil");
@@ -250,30 +252,42 @@ test.describe("Parkettierung", () => {
     await expect.poll(async () => (await stored(page, "tiler.mosaic"))?.placements?.map((p: { item: string }) => p.item)).toEqual(["KG1"]);
   });
 
-  test("ein zusammengesetztes Band: eine Bandlinie und ihr Bild", async ({ page }) => {
+  test("ein zusammengesetztes Band aus zwei Bandlinien und Kopien von beiden", async ({ page }) => {
     const { D } = await parkett(page);
+    const turn = (p: Pt, k = 1) => {
+      const [c, s] = [Math.cos((k * Math.PI) / 3), Math.sin((k * Math.PI) / 3)];
+      const [x, y] = [p.x - D[0].x, p.y - D[0].y];
+      return { x: D[0].x + c * x - s * y, y: D[0].y + s * x + c * y };
+    };
+    const along = (p: Pt, q: Pt, t: number) => ({ x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) });
     await key(page, "n");
+    // A: from a 2-center to the other, B: from the 6-center to the 3-center
     await clickAt(page, D[1], { x: 2, y: 2 });
     await clickAt(page, D[3], { x: 2, y: -2 });
     await page.keyboard.press("Enter");
-    await expect.poll(async () => (await lines(page)).length).toBe(1);
-    // from the list: its button »Zusammensetzen …«
-    await page.locator(".tile-list li", { hasText: "B1" }).locator("button.compose").click();
-    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
-    await page.keyboard.press("Escape");
-    // on the line with Alt held: also where something snaps (found in the user test)
-    const on = { x: D[1].x + 0.3 * (D[3].x - D[1].x), y: D[1].y + 0.3 * (D[3].y - D[1].y) };
-    await page.keyboard.down("Alt");
-    await clickAt(page, on);
-    await page.keyboard.up("Alt");
-    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
-    // its image turned by 60° about the 6-center D[0]
-    const [c, s] = [Math.cos(Math.PI / 3), Math.sin(Math.PI / 3)];
-    const turned = { x: D[0].x + c * (on.x - D[0].x) - s * (on.y - D[0].y), y: D[0].y + s * (on.x - D[0].x) + c * (on.y - D[0].y) };
-    await clickAt(page, turned);
-    await expect(page.locator("#status")).toContainText("2 Teile");
+    await clickAt(page, D[0], { x: 2, y: 2 });
+    await clickAt(page, D[2], { x: -2, y: 2 });
     await page.keyboard.press("Enter");
-    await expect.poll(async () => (await stored(page, "tiler.bands"))?.groups?.[0]?.lines?.length ?? 0).toBe(2);
-    await expect(page.locator(".tile-list li", { hasText: "BG1" })).toContainText("zusammengesetzt aus 2 Linien");
+    await expect.poll(async () => (await lines(page)).length).toBe(2);
+    await key(page, "g");
+    // on A (even where the motif snaps), then a copy of A
+    const onA = along(D[1], D[3], 0.3);
+    const onB = along(D[0], D[2], 0.6);
+    await clickAt(page, onA);
+    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
+    await clickAt(page, turn(onA));
+    await expect(page.locator("#status")).toContainText("2 Teile");
+    // B goes in and is selected: now its copies are offered
+    await clickAt(page, onB);
+    await expect(page.locator("#status")).toContainText("3 Teile");
+    await clickAt(page, turn(onB, 2));
+    await expect(page.locator("#status")).toContainText("4 Teile");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await stored(page, "tiler.bands"))?.groups?.[0]?.lines?.length ?? 0).toBe(4);
+    await expect(page.locator(".tile-list li", { hasText: "BG1" })).toContainText("zusammengesetzt aus 4 Linien");
+    // from the list too
+    await page.locator(".tile-list li", { hasText: "B1" }).first().locator("button.compose").click();
+    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
   });
+
 });
