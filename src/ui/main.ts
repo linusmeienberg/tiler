@@ -2303,3 +2303,47 @@ $<HTMLInputElement>("#orb-inflate").addEventListener("input", (e) => {
 renderToolbar();
 setImageMode("original");
 setMode(mode);
+
+// A handle for the browser tests (tests/e2e), in development only: where things are on the screen, so that the tests need no
+// pixel positions of their own. Not part of the built app.
+if (import.meta.env.DEV) {
+  const onPage = (el: Element, x: number, y: number) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + x, y: r.top + y };
+  };
+  (window as unknown as { __tiler: unknown }).__tiler = {
+    /** The view's coordinates (construction, image pixels, pattern, mosaic) → page coordinates. */
+    toPage(p: Point): Point {
+      const v = mode === "construct" ? construct.shownView : view;
+      if (!v) throw new Error("no view yet");
+      const stage = mode === "construct" ? document.querySelector("svg.construction") ?? canvas : canvas;
+      return onPage(stage, p.x * v.scale + v.ox, p.y * v.scale + v.oy);
+    },
+    /** Symmetrie, for a construction as the picture: its coordinates → the picture's pixels (the view's coordinates there). */
+    fromSketch(p: Point): Point | null {
+      if (!imageSvg || !image) return null;
+      const tree = svgTree(new DOMParser().parseFromString(imageSvg, "image/svg+xml"));
+      const m = tree && sketchMatrix(tree, image.naturalWidth || 300, image.naturalHeight || 150);
+      return m ? { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f } : null;
+    },
+    /** Parkettierung, Mosaik: a point of the construction that is the orbifold's motif, in pattern coordinates. */
+    fromMotif(p: Point): Point | null {
+      const motif = orbifold.current.motif;
+      if (!motif || motif.image.kind !== "svg") return null;
+      const url = motif.image.url();
+      const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+      const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+      const m = tree && sketchMatrix(tree, motif.image.width, motif.image.height);
+      if (!m) return null;
+      const q = { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+      return { x: motif.rect.x + (q.x * motif.rect.w) / motif.image.width, y: motif.rect.y + (q.y * motif.rect.h) / motif.image.height };
+    },
+    /** The view's scale: screen pixels per unit. */
+    scale: (): number => (mode === "construct" ? construct.shownView?.scale : view.scale) ?? 0,
+    /** Where a chip of the orbifold template (Symmetrie) is on the page: A, B, … for centers, a, b, … for mirrors. */
+    chip(label: string): Point | null {
+      const h = templateHits.find((t) => t.f.label === label);
+      return h ? onPage($("#template-canvas"), h.x, h.y) : null;
+    },
+  };
+}

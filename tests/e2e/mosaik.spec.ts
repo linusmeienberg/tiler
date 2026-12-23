@@ -1,0 +1,159 @@
+import fs from "node:fs";
+import type { Page, TestInfo } from "@playwright/test";
+import { clickAt, expect, key, menu, menuItems, saved, start, stored, test, toPage, scale, type Pt } from "./helpers";
+
+type Motion = { a: number; b: number; c: number; d: number; e: number; f: number };
+type Placement = { id: string; item: string; motion: Motion };
+const doc = async (page: Page) => (await stored(page, "tiler.mosaic")) ?? { placements: [] };
+const placements = async (page: Page): Promise<Placement[]> => (await doc(page)).placements;
+
+/** A tile set (a square K1, 40 wide) and a band set (the diagonals B1, B2 of that square) as files, made by the core. */
+async function files(page: Page, info: TestInfo): Promise<{ tiles: string; bands: string }> {
+  const { tiles, bands } = await page.evaluate(async () => {
+    const [tile, band] = ["/src/core/tile/index.ts", "/src/core/band/index.ts"];
+    const { tilesSvg } = await import(/* @vite-ignore */ tile);
+    const { bandsSvg } = await import(/* @vite-ignore */ band);
+    const seg = { kind: "segment" };
+    const square = { id: "K1", corners: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }], edges: [seg, seg, seg, seg], look: { fill: "#fde9c3", stroke: "#1c1917", line: "solid" } };
+    const line = (id: string, a: Pt, b: Pt) => ({ id, corners: [a, b], edges: [seg], closed: false });
+    return {
+      tiles: tilesSvg({ format: "tiler-tiles", version: 1, tiles: [square] }, "quadrat"),
+      bands: bandsSvg({ format: "tiler-bands", version: 1, lines: [line("B1", { x: 0, y: 0 }, { x: 40, y: 40 }), line("B2", { x: 40, y: 0 }, { x: 0, y: 40 })] }, "diagonalen"),
+    };
+  });
+  const out = { tiles: info.outputPath("quadrat.tile.svg"), bands: info.outputPath("diagonalen.band.svg") };
+  fs.writeFileSync(out.tiles, tiles);
+  fs.writeFileSync(out.bands, bands);
+  return out;
+}
+
+/** The Mosaik with both sets in its library. */
+async function mosaik(page: Page, info: TestInfo) {
+  await start(page, "mosaic");
+  const f = await files(page, info);
+  await page.setInputFiles("#mosaic-tiles-file", [f.tiles, f.bands]);
+  await expect(page.locator(".library-tile")).toHaveCount(3);
+}
+
+/** Drag the n-th item of the library to a page point. */
+async function dragIn(page: Page, n: number, to: Pt): Promise<void> {
+  // the library is drawn anew after each drop: wait until the item stands again
+  const item = page.locator(".library-tile").nth(n);
+  let box: { x: number; y: number; width: number; height: number } | null = null;
+  await expect.poll(async () => (box = await item.boundingBox()) !== null).toBe(true);
+  box = box!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+}
+
+const det = (m: Motion) => m.a * m.d - m.b * m.c;
+
+test.describe("Mosaik", () => {
+  test("Kacheln aus der Bibliothek ziehen; sie rasten exakt aneinander; drehen, spiegeln, verdoppeln, löschen, ⌘Z", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 0, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    const m1 = (await placements(page))[0].motion;
+    // the second a little beside the right edge of the first: it snaps edge to edge
+    const k = await scale(page);
+    await dragIn(page, 0, { x: 600 + 40 * k + 4, y: 403 });
+    await expect.poll(async () => (await placements(page)).length).toBe(2);
+    const m2 = (await placements(page))[1].motion;
+    expect([m2.e - m1.e, m2.f - m1.f]).toEqual([40, 0]);
+    // the second is selected after the drop: turn, back, mirror
+    await key(page, "r");
+    await expect.poll(async () => Math.atan2((await placements(page))[1].motion.b, (await placements(page))[1].motion.a)).toBeCloseTo(Math.PI / 12, 9);
+    await key(page, "Shift+R");
+    await expect.poll(async () => (await placements(page))[1].motion.b).toBeCloseTo(0, 9);
+    await key(page, "s");
+    await expect.poll(async () => det((await placements(page))[1].motion)).toBeLessThan(0);
+    await page.keyboard.press("Meta+d");
+    await expect.poll(async () => (await placements(page)).length).toBe(3);
+    await page.keyboard.press("Delete");
+    await expect.poll(async () => (await placements(page)).length).toBe(2);
+    await page.keyboard.press("Meta+z");
+    await expect.poll(async () => (await placements(page)).length).toBe(3);
+  });
+
+  test("der Rapport: drei Ecken; Kopien zeigen und verbergen; Rapport löschen", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 0, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    const { e, f } = (await placements(page))[0].motion;
+    await key(page, "t");
+    for (const q of [{ x: e, y: f }, { x: e + 40, y: f }, { x: e, y: f + 40 }]) await clickAt(page, q, { x: 2, y: 1 });
+    await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 0 });
+    expect((await doc(page)).rapport.b).toEqual({ x: 0, y: 40 });
+    const items = await menuItems(page, "Ansicht");
+    expect(items.map((i) => i.label.replace(/^\W+/, "").trim())).toContain("Kopien des Rapports");
+    await menu(page, "Bearbeiten", "Rapport löschen");
+    await expect.poll(async () => (await doc(page)).rapport ?? null).toBeNull();
+  });
+
+  test("Bänder: Linien verbinden sich über den Rapport; eine Kreuzung umdrehen gilt für alle Kopien; abwechselnd flechten; Breite", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 1, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    await dragIn(page, 2, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(2);
+    const [p1, p2] = await placements(page);
+    expect([p2.motion.e, p2.motion.f]).toEqual([p1.motion.e, p1.motion.f]);
+    const o = { x: p1.motion.e, y: p1.motion.f };
+    await key(page, "t");
+    for (const q of [o, { x: o.x + 40, y: o.y }, { x: o.x, y: o.y + 40 }]) await clickAt(page, q, { x: 2, y: 1 });
+    await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 0 });
+    const bands = async () =>
+      page.evaluate(async (d) => {
+        const mosaic = "/src/core/mosaic/index.ts";
+        const { mosaicBands } = await import(/* @vite-ignore */ mosaic);
+        const { strands, crossings } = mosaicBands(d, 1);
+        const s = d.rapport.a.x;
+        const mid = { x: d.rapport.origin.x + s / 2, y: d.rapport.origin.y + s / 2 };
+        const inMiddle = crossings.filter((c: { at: Pt }) => [(c.at.x - mid.x) / s, (c.at.y - mid.y) / s].every((u) => Math.abs(u - Math.round(u)) < 1e-6));
+        return { longest: Math.max(...strands.map((x: { corners: Pt[] }) => x.corners.length)), crossings: crossings.length, overMiddle: inMiddle.map((c: { directions: number[]; over: number }) => +c.directions[c.over].toFixed(6)) };
+      }, await doc(page));
+    const before = await bands();
+    expect(before.longest).toBeGreaterThanOrEqual(4); // joined across the cells
+    expect(before.crossings).toBeGreaterThanOrEqual(13);
+    // turn the crossing in the middle of the cell
+    await key(page, "v");
+    await clickAt(page, { x: o.x + 20, y: o.y + 20 });
+    await expect.poll(async () => (await doc(page)).choices.length).toBe(1);
+    const after = await bands();
+    expect(new Set(after.overMiddle).size).toBe(1);
+    expect(after.overMiddle[0]).not.toBe(before.overMiddle[0]);
+    await page.click('button:text-is("Abwechselnd flechten")');
+    await expect.poll(async () => (await doc(page)).choices.length).toBe(2);
+    // the panel is drawn anew with the next frame: then type
+    await expect(page.locator("#side-mosaic")).toContainText("2 Kreuzungen entschieden");
+    const width = page.locator("#side-mosaic input.band-number").first();
+    await width.fill("6");
+    await width.blur();
+    await expect.poll(async () => (await doc(page)).bandLook?.width).toBe(6);
+  });
+
+  test("speichern und öffnen; Rapport und Mosaik exportieren", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 0, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    const { e, f } = (await placements(page))[0].motion;
+    await key(page, "t");
+    for (const q of [{ x: e, y: f }, { x: e + 40, y: f }, { x: e, y: f + 40 }]) await clickAt(page, q, { x: 2, y: 1 });
+    await expect.poll(async () => (await doc(page)).rapport).toBeTruthy();
+    const file = await saved(page, info, () => page.keyboard.press("Meta+s"));
+    expect(file.name).toMatch(/\.mosaic\.svg$/);
+    expect(file.text).toMatch(/<metadata id="tiler-mosaic">[\s\S]*<g id="mosaic">/);
+    const svg = await saved(page, info, () => menu(page, "Datei", "Rapport als SVG exportieren"));
+    expect(svg.text).toContain("<svg");
+    const png = await saved(page, info, () => menu(page, "Datei", "Mosaik als PNG exportieren"));
+    expect(fs.readFileSync(png.path).subarray(1, 4).toString()).toBe("PNG");
+    await menu(page, "Datei", "Neu");
+    await expect.poll(async () => (await placements(page)).length).toBe(0);
+    await page.setInputFiles("#mosaic-file", file.path);
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    expect((await doc(page)).rapport.a).toEqual({ x: 40, y: 0 });
+    void toPage;
+  });
+});

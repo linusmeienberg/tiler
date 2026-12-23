@@ -382,6 +382,11 @@ export class ConstructEditor {
     this.fit();
   }
 
+  /** The view as shown (construction coordinates → stage pixels); null before the first frame. */
+  get shownView(): View | null {
+    return this.view;
+  }
+
   /** All of the construction in view. */
   fit(): void {
     const { width, height } = this.size;

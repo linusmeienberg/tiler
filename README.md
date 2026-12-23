@@ -510,6 +510,7 @@ Gebraucht wird [Node.js](https://nodejs.org) (Version in `.nvmrc`).
 npm install
 npm run dev       # http://localhost:5173
 npm test          # Vitest
+npm run e2e       # Browsertests (Playwright), startet einen eigenen Server auf Port 5198
 npm run typecheck
 npm run build     # statische Dateien nach dist/
 npm run preview   # den Build lokal ansehen
@@ -517,6 +518,17 @@ npm run beispiele # Beispielblatt der 17 Gruppen und Testdaten neu zeichnen
 ```
 
 Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
+
+**Browsertests.** `tests/e2e/` bedient tiler wie ein Mensch – Klicks, Tasten,
+Ziehen, Dateien – und prüft, was dabei entsteht: je Ansicht die Kernabläufe
+(Konstruktion bauen und speichern; Übergabe an die Symmetrie, Einrasten, Einpassen,
+Widersprüche; Orbifold speichern und öffnen; Kacheln und Bandlinien in der
+Parkettierung; Mosaik mit Einrasten, Rapport und Flechtung; die Menüs je Ansicht).
+Jeder Test scheitert auch, wenn der Browser einen Fehler meldet. Beim ersten Mal
+`npx playwright install chromium`. Sie greifen über `window.__tiler` auf Lagen in
+der Ansicht zu, eine kleine Schnittstelle, die es nur im Entwicklungsserver gibt,
+nicht im Build. Ob etwas *gut aussieht*, prüfen sie nicht; Fehlerbilder und ein
+Mitschnitt jedes gescheiterten Tests liegen in `test-results/`.
 
 Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
 `groups` → `analysis`, `orbifold`, `generate` → `space` → `ui`. Bis
@@ -563,6 +575,8 @@ die Kommentare direkt aus dem Quelltext.
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
 | `docs/tutorial.md` | Tutorial: Symmetrie von pg und pgg Schritt für Schritt |
 | `tests/` | Tests (Vitest) |
+| `tests/e2e/`, `playwright.config.ts` | Browsertests (Playwright): Kernabläufe je Ansicht; `helpers.ts` für Ansichten, Menüs, Dateien und Lagen |
+| `docs/nutzertest.md` | wie ein Agent ohne Kenntnis des Codes tiler ausprobiert, als Ersatz für Rückmeldungen von Nutzern |
 
 ## Lizenz
 
