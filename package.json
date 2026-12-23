@@ -13,7 +13,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/core",
     "beispiele": "node scripts/run.mjs scripts/ornamentgruppen.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "doku-bilder": "playwright test -c playwright.doku.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

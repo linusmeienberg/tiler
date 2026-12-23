@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="453.2050807568878" viewBox="-239.99999999999997 -226.6025403784439 480 453.2050807568878">
+<title>konstruktion</title>
+<metadata id="tiler-construction">{&quot;format&quot;:&quot;tiler-construction&quot;,&quot;version&quot;:1,&quot;steps&quot;:[{&quot;id&quot;:&quot;A&quot;,&quot;op&quot;:&quot;point&quot;},{&quot;id&quot;:&quot;B&quot;,&quot;op&quot;:&quot;point&quot;},{&quot;id&quot;:&quot;k1&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;A&quot;,&quot;through&quot;:&quot;B&quot;},{&quot;id&quot;:&quot;k2&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;B&quot;,&quot;through&quot;:&quot;A&quot;},{&quot;id&quot;:&quot;C&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;k1&quot;,&quot;k2&quot;],&quot;pick&quot;:1},{&quot;id&quot;:&quot;k3&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;C&quot;,&quot;through&quot;:&quot;A&quot;},{&quot;id&quot;:&quot;D&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;k1&quot;,&quot;k3&quot;],&quot;pick&quot;:1},{&quot;id&quot;:&quot;k4&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;D&quot;,&quot;through&quot;:&quot;A&quot;},{&quot;id&quot;:&quot;E&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;k1&quot;,&quot;k4&quot;],&quot;pick&quot;:1},{&quot;id&quot;:&quot;k5&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;E&quot;,&quot;through&quot;:&quot;A&quot;},{&quot;id&quot;:&quot;F&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;k1&quot;,&quot;k5&quot;],&quot;pick&quot;:1},{&quot;id&quot;:&quot;k6&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;F&quot;,&quot;through&quot;:&quot;A&quot;},{&quot;id&quot;:&quot;G&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;k1&quot;,&quot;k2&quot;],&quot;pick&quot;:0},{&quot;id&quot;:&quot;k7&quot;,&quot;op&quot;:&quot;circle&quot;,&quot;center&quot;:&quot;G&quot;,&quot;through&quot;:&quot;A&quot;},{&quot;id&quot;:&quot;g&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;B&quot;,&quot;C&quot;]},{&quot;id&quot;:&quot;h&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;C&quot;,&quot;D&quot;]},{&quot;id&quot;:&quot;i&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;D&quot;,&quot;E&quot;]},{&quot;id&quot;:&quot;j&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;E&quot;,&quot;F&quot;]},{&quot;id&quot;:&quot;k&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;F&quot;,&quot;G&quot;]},{&quot;id&quot;:&quot;l&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;G&quot;,&quot;B&quot;]},{&quot;id&quot;:&quot;m&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;A&quot;,&quot;B&quot;]},{&quot;id&quot;:&quot;n&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;C&quot;,&quot;G&quot;]},{&quot;id&quot;:&quot;H&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;k2&quot;,&quot;k3&quot;],&quot;pick&quot;:0},{&quot;id&quot;:&quot;o&quot;,&quot;op&quot;:&quot;line&quot;,&quot;through&quot;:[&quot;A&quot;,&quot;H&quot;]},{&quot;id&quot;:&quot;I&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;m&quot;,&quot;n&quot;],&quot;pick&quot;:0},{&quot;id&quot;:&quot;J&quot;,&quot;op&quot;:&quot;intersect&quot;,&quot;of&quot;:[&quot;n&quot;,&quot;o&quot;],&quot;pick&quot;:0}]}</metadata>
+<style>
+.tag-konstruktionshelfer { display: none }
+</style>
+<g fill="none" stroke="#57534e" stroke-width="1.2">
+<circle id="k1" data-op="circle" class="curve" cx="0" cy="0" r="100"/>
+<circle id="k2" data-op="circle" class="curve" cx="100" cy="0" r="100"/>
+<circle id="k3" data-op="circle" class="curve" cx="50" cy="-86.60254037844386" r="99.99999999999999"/>
+<circle id="k4" data-op="circle" class="curve" cx="-49.999999999999986" cy="-86.60254037844388" r="100.00000000000001"/>
+<circle id="k5" data-op="circle" class="curve" cx="-99.99999999999999" cy="-7.105427357601002e-15" r="99.99999999999999"/>
+<circle id="k6" data-op="circle" class="curve" cx="-50.000000000000014" cy="86.60254037844386" r="100.00000000000001"/>
+<circle id="k7" data-op="circle" class="curve" cx="50" cy="86.60254037844386" r="99.99999999999999"/>
+<line id="g" data-op="line" class="curve" x1="230.82903768654762" y1="226.6025403784439" x2="-30.829037686547622" y2="-226.6025403784439"/>
+<line id="h" data-op="line" class="curve" x1="240.00000000000003" y1="-86.60254037844383" x2="-240" y2="-86.6025403784439"/>
+<line id="i" data-op="line" class="curve" x1="30.829037686547622" y1="-226.6025403784439" x2="-230.82903768654762" y2="226.60254037844393"/>
+<line id="j" data-op="line" class="curve" x1="-230.8290376865475" y1="-226.6025403784439" x2="30.82903768654755" y2="226.6025403784439"/>
+<line id="k" data-op="line" class="curve" x1="-239.99999999999994" y1="86.60254037844386" x2="240.00000000000006" y2="86.60254037844386"/>
+<line id="l" data-op="line" class="curve" x1="-30.82903768654765" y1="226.6025403784439" x2="230.82903768654762" y2="-226.6025403784439"/>
+<line id="m" data-op="line" class="curve" x1="-240" y1="0" x2="240.00000000000003" y2="0"/>
+<line id="n" data-op="line" class="curve" x1="50" y1="-226.6025403784439" x2="50" y2="226.6025403784439"/>
+<line id="o" data-op="line" class="curve" x1="-239.99999999999997" y1="138.5640646055102" x2="240" y2="-138.5640646055102"/>
+</g>
+<g font-family="Georgia, serif" font-size="16.8" fill="#1c1917">
+<circle id="A" data-op="point" class="point" cx="0" cy="0" r="4.2" fill="#2563eb"/>
+<text class="name" x="7.199999999999999" y="-7.199999999999999">A</text>
+<circle id="B" data-op="point" class="point" cx="100" cy="0" r="4.2" fill="#2563eb"/>
+<text class="name" x="107.2" y="-7.199999999999999">B</text>
+<circle id="C" data-op="intersect" class="point" cx="50" cy="-86.60254037844386" r="4.2" fill="#1c1917"/>
+<text class="name" x="57.2" y="-93.80254037844387">C</text>
+<circle id="D" data-op="intersect" class="point" cx="-49.999999999999986" cy="-86.60254037844388" r="4.2" fill="#1c1917"/>
+<text class="name" x="-42.79999999999998" y="-93.80254037844388">D</text>
+<circle id="E" data-op="intersect" class="point" cx="-99.99999999999999" cy="-7.105427357601002e-15" r="4.2" fill="#1c1917"/>
+<text class="name" x="-92.79999999999998" y="-7.200000000000006">E</text>
+<circle id="F" data-op="intersect" class="point" cx="-50.000000000000014" cy="86.60254037844386" r="4.2" fill="#1c1917"/>
+<text class="name" x="-42.80000000000001" y="79.40254037844386">F</text>
+<circle id="G" data-op="intersect" class="point" cx="50" cy="86.60254037844386" r="4.2" fill="#1c1917"/>
+<text class="name" x="57.2" y="79.40254037844386">G</text>
+<circle id="H" data-op="intersect" class="point" cx="150" cy="-86.60254037844388" r="4.2" fill="#1c1917"/>
+<text class="name" x="157.2" y="-93.80254037844388">H</text>
+<circle id="I" data-op="intersect" class="point" cx="50" cy="0" r="4.2" fill="#1c1917"/>
+<text class="name" x="57.2" y="-7.199999999999999">I</text>
+<circle id="J" data-op="intersect" class="point" cx="50" cy="-28.8675134594813" r="4.2" fill="#1c1917"/>
+<text class="name" x="57.2" y="-36.067513459481304">J</text>
+</g>
+</svg>
