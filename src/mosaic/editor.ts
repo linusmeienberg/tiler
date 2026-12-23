@@ -545,13 +545,6 @@ export class MosaicEditor {
       const { a, b } = doc.rapport!;
       for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i || j) shifts.push({ x: i * a.x + j * b.x, y: i * a.y + j * b.y });
     }
-    for (const by of shifts) {
-      ctx.save();
-      ctx.translate(by.x, by.y);
-      for (const t of tiles) paint(t, 0.45);
-      ctx.restore();
-    }
-    for (const t of tiles) paint(t, 1);
     // The bands: with copies, the strands of the cell of the rapport – found with the cells next to it, so that they are
     // joined across its border – cut to the cell; that cell drawn, and moved, as each copy.
     const cache = this.bandCache;
@@ -562,14 +555,36 @@ export class MosaicEditor {
       const cell = new Path2D();
       cellsRegion(doc.rapport!, 0).forEach((p, i) => (i ? cell.lineTo(p.x, p.y) : cell.moveTo(p.x, p.y)));
       cell.closePath();
-      for (const [by, alpha] of [...shifts.map((s): [Vec, number] => [s, 0.45]), [{ x: 0, y: 0 }, 1] as [Vec, number]]) {
+      // the copies drawn as they are, then made faint by a veil of the background over all but the cell – so that where
+      // things lie over each other (a band over another at a crossing) nothing gets darker
+      for (const by of shifts) {
+        ctx.save();
+        ctx.translate(by.x, by.y);
+        for (const t of tiles) paint(t, 1);
+        ctx.restore();
+      }
+      for (const by of shifts) {
         ctx.save();
         ctx.translate(by.x, by.y);
         ctx.clip(cell);
-        drawStrands(ctx, bands.strands, bands.crossings, look, alpha);
+        drawStrands(ctx, bands.strands, bands.crossings, look);
         ctx.restore();
       }
-    } else drawStrands(ctx, bands.strands, bands.crossings, look);
+      // all that is shown, but the cell
+      const veil = new Path2D();
+      veil.rect(-view.ox / view.scale, -view.oy / view.scale, width / view.scale, height / view.scale);
+      veil.addPath(cell);
+      ctx.fillStyle = "rgba(250, 250, 249, 0.55)";
+      ctx.fill(veil, "evenodd");
+      for (const t of tiles) paint(t, 1);
+      ctx.save();
+      ctx.clip(cell);
+      drawStrands(ctx, bands.strands, bands.crossings, look);
+      ctx.restore();
+    } else {
+      for (const t of tiles) paint(t, 1);
+      drawStrands(ctx, bands.strands, bands.crossings, look);
+    }
     const carried = this.drag?.type === "new" ? [this.drag.placement.id] : [];
     drawLines(ctx, placedBands(doc).filter((b) => this.selected.includes(b.id) || carried.includes(b.id)), px, [...this.selected, ...carried]);
     for (const t of tiles) {
@@ -778,7 +793,7 @@ export class MosaicEditor {
       row,
       number(look.width, "Breite", (width) => width > 0 && set((l) => ({ ...l, width }))),
       number(look.edgeWidth, "Rand", (edgeWidth) => set((l) => ({ ...l, edgeWidth }))),
-      Object.assign(document.createElement("p"), { className: "info", textContent: `${doc.choices.length} Kreuzungen entschieden; ein Klick auf eine Kreuzung legt das andere Band oben, an allen ihren Kopien.` }),
+      Object.assign(document.createElement("p"), { className: "info", textContent: `Wo Bänder sich kreuzen, liegt eines oben. ${doc.choices.length === 0 ? "Noch überall nach der Grundregel" : doc.choices.length === 1 ? "An 1 Kreuzung von Hand gewählt" : `An ${doc.choices.length} Kreuzungen von Hand gewählt`}; ein Klick auf eine Kreuzung legt das andere Band oben, an allen ihren Kopien.` }),
       alternate,
     ];
   }

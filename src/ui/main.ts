@@ -1426,6 +1426,8 @@ canvas.addEventListener(
 window.addEventListener("keydown", (e) => {
   // Shortcuts work everywhere except in text fields (checkboxes and sliders keep focus after a click).
   if (e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type)) return;
+  // nor while a dialog is open: what is typed is for it
+  if (document.querySelector("dialog[open]")) return;
   if (e.key === "Shift") {
     shiftDown = true;
     requestRender();

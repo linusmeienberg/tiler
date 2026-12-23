@@ -201,7 +201,7 @@ test.describe("Mosaik", () => {
     await page.click('button:text-is("Abwechselnd flechten")');
     await expect.poll(async () => (await doc(page)).choices.length).toBe(2);
     // the panel is drawn anew with the next frame: then type
-    await expect(page.locator("#side-mosaic")).toContainText("2 Kreuzungen entschieden");
+    await expect(page.locator("#side-mosaic")).toContainText("An 2 Kreuzungen von Hand gewählt");
     const width = page.locator("#side-mosaic input.band-number").first();
     await width.fill("6");
     await width.blur();
@@ -229,6 +229,27 @@ test.describe("Mosaik", () => {
     await expect.poll(async () => (await placements(page)).length).toBe(1);
     expect((await doc(page)).rapport.a).toEqual({ x: 40, y: 0 });
     void toPage;
+  });
+
+  test("im Speicherdialog geht, was man tippt, in den Namen – nicht ans Mosaik dahinter", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 0, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    const before = (await placements(page))[0].motion;
+    const ask = page.locator("dialog.save-dialog");
+    const [dl] = await Promise.all([
+      page.waitForEvent("download"),
+      (async () => {
+        await menu(page, "Datei", "Mosaik als SVG exportieren …");
+        await ask.waitFor();
+        // ⌘A and letters that are shortcuts of the Mosaik (r turns, s mirrors)
+        await page.keyboard.press("Meta+a");
+        await page.keyboard.type("rosen-ss", { delay: 20 });
+        await page.keyboard.press("Enter");
+      })(),
+    ]);
+    expect(dl.suggestedFilename()).toMatch(/^rosen-ss\./);
+    expect((await placements(page))[0].motion).toEqual(before);
   });
 
   test("die Bibliothek leeren: was im Mosaik liegt, bleibt; ⌘Z holt den Rest zurück", async ({ page }, info) => {
