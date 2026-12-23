@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="526.922947519" viewBox="-143.333333333 -86.980035892 220 193.205080757">
+<title>Kacheln kacheln</title>
+<metadata id="tiler-tiles">{&quot;format&quot;:&quot;tiler-tiles&quot;,&quot;version&quot;:1,&quot;tiles&quot;:[{&quot;id&quot;:&quot;K1&quot;,&quot;corners&quot;:[{&quot;x&quot;:66.66666666666544,&quot;y&quot;:9.622504486505907},{&quot;x&quot;:16.666666666680822,&quot;y&quot;:-76.98003589194622},{&quot;x&quot;:-83.3333333333185,&quot;y&quot;:-76.98003589196355},{&quot;x&quot;:-133.33333333333314,&quot;y&quot;:9.622504486471087},{&quot;x&quot;:-83.33333333334873,&quot;y&quot;:96.22504486492282},{&quot;x&quot;:16.666666666650563,&quot;y&quot;:96.22504486494041}],&quot;edges&quot;:[{&quot;kind&quot;:&quot;segment&quot;},{&quot;kind&quot;:&quot;segment&quot;},{&quot;kind&quot;:&quot;segment&quot;},{&quot;kind&quot;:&quot;segment&quot;},{&quot;kind&quot;:&quot;segment&quot;},{&quot;kind&quot;:&quot;segment&quot;}],&quot;look&quot;:{&quot;fill&quot;:&quot;#fde9c3&quot;,&quot;stroke&quot;:&quot;#1c1917&quot;,&quot;line&quot;:&quot;solid&quot;}}]}</metadata>
+<style>
+.tile { stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round }
+#K1 { fill: #fde9c3; stroke: #1c1917; stroke-dasharray: none }
+</style>
+<g id="tiles">
+<path id="K1" class="tile" d="M66.666666667 9.622504487L16.666666667 -76.980035892L-83.333333333 -76.980035892L-133.333333333 9.622504486L-83.333333333 96.225044865L16.666666667 96.225044865L66.666666667 9.622504487Z"/>
+</g>
+</svg>

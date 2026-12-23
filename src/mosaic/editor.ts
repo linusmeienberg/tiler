@@ -539,8 +539,23 @@ export class MosaicEditor {
     const copies = !!doc.rapport && this.showCopies;
     const shifts: Vec[] = [];
     if (copies) {
-      const { a, b } = doc.rapport!;
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i || j) shifts.push({ x: i * a.x + j * b.x, y: i * a.y + j * b.y });
+      // as many as cover what is shown (at most 40 cells each way): the corners of the view in steps of a and b
+      const { origin: o, a, b } = doc.rapport!;
+      const det = a.x * b.y - a.y * b.x;
+      const [x0, y0] = [-view.ox / view.scale, -view.oy / view.scale];
+      const [x1, y1] = [x0 + width / view.scale, y0 + height / view.scale];
+      const steps = [
+        [x0, y0],
+        [x1, y0],
+        [x0, y1],
+        [x1, y1],
+      ].map(([x, y]) => [((x - o.x) * b.y - (y - o.y) * b.x) / det, ((y - o.y) * a.x - (x - o.x) * a.y) / det]);
+      const span = (k: number) => {
+        const v = steps.map((s) => s[k]);
+        return [Math.max(-40, Math.floor(Math.min(...v)) - 1), Math.min(40, Math.ceil(Math.max(...v)) + 1)];
+      };
+      const [[i0, i1], [j0, j1]] = [span(0), span(1)];
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (i || j) shifts.push({ x: i * a.x + j * b.x, y: i * a.y + j * b.y });
     }
     // The bands: with copies, the strands of the cell of the rapport – found with the cells next to it, so that they are
     // joined across its border – cut to the cell; that cell drawn, and moved, as each copy.

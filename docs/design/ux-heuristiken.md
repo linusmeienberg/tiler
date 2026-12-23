@@ -174,9 +174,8 @@ anzufassen.
 Grundlage für die Beobachtungen unten: frischer Start ohne gespeicherte Daten,
 1280 × 800 und 900 × 640 Pixel.
 
-| Erster Start | Nach dem ersten Drehzentrum | Kleines Fenster |
-|---|---|---|
-| ![Erster Start](img/01-erster-start.jpg) | ![Ein Drehzentrum](img/03-ein-drehzentrum.jpg) | ![Kleines Fenster](img/06-kleines-fenster.jpg) |
+Die Bildschirmfotos dieses Rundgangs zeigten eine frühere Oberfläche und sind entfernt; aktuelle Bilder stehen in
+der [Dokumentation](../README.md).
 
 ---
 

@@ -1756,7 +1756,15 @@ async function exportTiling(format: "png" | "svg" = "png", resolution = 2): Prom
   await saveFile(out.blob, { name: out.filename.replace(/\.(svg|png)$/, ""), ending: `.${format}`, description: `Parkettierung als ${format.toUpperCase()}` });
 }
 
-const README = "https://github.com/linusmeienberg/tiler#readme";
+/** The documentation on GitHub (docs/): its start, and the page of each view. */
+const DOCS = "https://github.com/linusmeienberg/tiler/blob/main/docs";
+const VIEW_DOCS: Record<Mode, [string, string]> = {
+  construct: ["konstruktion", "Konstruktion"],
+  analyse: ["symmetrie", "Symmetrie"],
+  orbifold: ["orbifold", "Orbifold"],
+  generate: ["parkettierung", "Parkettierung"],
+  mosaic: ["mosaik", "Mosaik"],
+};
 const CREDITS = "https://github.com/linusmeienberg/tiler/blob/main/public/beispiele/NACHWEIS.md";
 
 /** Datei → Neu, in the construction: an empty one (undoable). Elsewhere: no photo, no elements, an empty orbifold (the orbifold's undo keeps the old one). */
@@ -2063,7 +2071,14 @@ const menubar = createMenubar($("#menubar"), [
   },
   {
     label: "Hilfe",
-    items: [{ label: "Anleitung (öffnet GitHub)", hint: "Anwendungsbeispiele und Hintergrund im README", action: () => window.open(README, "_blank", "noopener") }],
+    items: () => [
+      {
+        label: `Die Ansicht ${VIEW_DOCS[mode][1]} (öffnet GitHub)`,
+        hint: "Was diese Ansicht kann: ihre Werkzeuge, Menüs und die Seitenleiste, mit Bildern",
+        action: () => window.open(`${DOCS}/ansichten/${VIEW_DOCS[mode][0]}.md`, "_blank", "noopener"),
+      },
+      { label: "Dokumentation (öffnet GitHub)", hint: "Ansichten, durchgerechnete Beispiele, Dateiformate und die Begriffe dahinter", action: () => window.open(`${DOCS}/README.md`, "_blank", "noopener") },
+    ],
   },
 ]);
 // Tool lists (L2, L7).
