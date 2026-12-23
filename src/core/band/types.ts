@@ -19,11 +19,21 @@ export interface BandLine {
   closed: boolean;
 }
 
-/** A set of band lines, as a file holds it. */
+/**
+ * A composite band: band lines that belong together and are placed as one – in the Parkettierung typically a line and some
+ * of its images under the symmetry there. The ids of its lines are unique in the set (`<group id>-1`, …), as is its own.
+ */
+export interface BandGroup {
+  id: string;
+  lines: BandLine[];
+}
+
+/** A set of band lines, as a file holds it; with its composite bands (absent: none). */
 export interface BandSet {
   format: "tiler-bands";
   version: 1;
   lines: BandLine[];
+  groups?: BandGroup[];
 }
 
 /** How bands are drawn: their width, the colour inside and of their two edges (`null`: none), and the width of each edge. */
@@ -60,10 +70,14 @@ export interface CrossingChoice {
   over: number;
 }
 
-/** What is wrong with a band line (by its index), or with the set as a whole (index −1). */
+/**
+ * What is wrong with a band line (by its index), or with the set as a whole (index −1). In a composite band: `group` is its
+ * index, `band` that of the line (−1: the group itself).
+ */
 export interface BandProblem {
-  code: "not-a-band-set" | "bad-band" | "bad-id" | "duplicate-id" | "too-few-corners" | "edge-count" | "same-corners" | "not-on-arc";
+  code: "not-a-band-set" | "bad-band" | "bad-id" | "duplicate-id" | "too-few-corners" | "edge-count" | "same-corners" | "not-on-arc" | "too-few-parts";
   band: number;
+  group?: number;
 }
 
 /** A band set read from JSON, or the problems that prevent it. */

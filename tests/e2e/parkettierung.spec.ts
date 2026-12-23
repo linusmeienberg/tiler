@@ -182,4 +182,73 @@ test.describe("Parkettierung", () => {
     expect(t.edges.map((e: { kind: string }) => e.kind)).toEqual(["arc", "segment", "segment"]);
     expect(near(t.corners[1], next)).toBe(true);
   });
+
+  test("eine zusammengesetzte Kachel aus einer Kachel und ihrem Bild unter der Symmetrie; im Mosaik ein Stück", async ({ page }, info) => {
+    const { D } = await parkett(page);
+    await key(page, "m");
+    for (const q of [D[0], D[1], D[2], D[0]]) await clickAt(page, q, { x: 3, y: -2 });
+    await expect.poll(async () => (await tiles(page)).length).toBe(1);
+    // still the tile tool: a click into the tile, where nothing snaps
+    const mid = { x: (D[0].x + D[1].x + D[2].x) / 3, y: (D[0].y + D[1].y + D[2].y) / 3 };
+    await expect(page.locator("#status")).toContainText("zusammengesetzte machen");
+    await clickAt(page, mid);
+    await expect(page.locator("#status")).toContainText("Zusammengesetzte Kachel: 1 Teil");
+    // its image turned by 60° about the 6-center D[0]
+    const turn = (p: Pt) => {
+      const [c, s] = [Math.cos(Math.PI / 3), Math.sin(Math.PI / 3)];
+      const [x, y] = [p.x - D[0].x, p.y - D[0].y];
+      return { x: D[0].x + c * x - s * y, y: D[0].y + s * x + c * y };
+    };
+    await clickAt(page, turn(mid));
+    await expect(page.locator("#status")).toContainText("2 Teile");
+    // a part chosen comes out again on a click, ⌫ too; Enter wants two
+    await clickAt(page, turn(mid));
+    await expect(page.locator("#status")).toContainText("1 Teil");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#status")).toContainText("1 Teil");
+    await clickAt(page, turn(mid));
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await stored(page, "tiler.tiles"))?.groups?.length ?? 0).toBe(1);
+    const g = (await stored(page, "tiler.tiles")).groups[0];
+    expect(g.id).toBe("KG1");
+    expect(g.tiles.map((t: { id: string }) => t.id)).toEqual(["KG1-1", "KG1-2"]);
+    const corners: Pt[] = g.tiles[1].corners;
+    expect([D[0], D[1], D[2]].map(turn).every((q) => corners.some((p) => near(p, q)))).toBe(true);
+    await expect(page.locator(".tile-list li", { hasText: "KG1" })).toContainText("zusammengesetzt aus 2 Kacheln");
+    // saved with the set; in the Mosaik's library one item, placed as one
+    const file = await saved(page, info, () => menu(page, "Datei", "Kacheln speichern …"));
+    expect(file.text).toContain('<g id="KG1" class="tile-group">');
+    await view(page, "mosaic");
+    await page.setInputFiles("#mosaic-tiles-file", file.path);
+    await expect(page.locator(".library-tile")).toHaveCount(2);
+    const item = page.locator(".library-tile").nth(1);
+    await expect(item).toContainText("KG1");
+    const box = (await item.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(700, 450, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => (await stored(page, "tiler.mosaic"))?.placements?.map((p: { item: string }) => p.item)).toEqual(["KG1"]);
+  });
+
+  test("ein zusammengesetztes Band: eine Bandlinie und ihr Bild", async ({ page }) => {
+    const { D } = await parkett(page);
+    await key(page, "n");
+    await clickAt(page, D[1], { x: 2, y: 2 });
+    await clickAt(page, D[3], { x: 2, y: -2 });
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await lines(page)).length).toBe(1);
+    // on the line, between its ends (nothing snaps there)
+    const on = { x: D[1].x + 0.3 * (D[3].x - D[1].x), y: D[1].y + 0.3 * (D[3].y - D[1].y) };
+    await clickAt(page, on);
+    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
+    // its image turned by 60° about the 6-center D[0]
+    const [c, s] = [Math.cos(Math.PI / 3), Math.sin(Math.PI / 3)];
+    const turned = { x: D[0].x + c * (on.x - D[0].x) - s * (on.y - D[0].y), y: D[0].y + s * (on.x - D[0].x) + c * (on.y - D[0].y) };
+    await clickAt(page, turned);
+    await expect(page.locator("#status")).toContainText("2 Teile");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await stored(page, "tiler.bands"))?.groups?.[0]?.lines?.length ?? 0).toBe(2);
+    await expect(page.locator(".tile-list li", { hasText: "BG1" })).toContainText("zusammengesetzt aus 2 Linien");
+  });
 });

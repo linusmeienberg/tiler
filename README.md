@@ -267,6 +267,22 @@ es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mos
 `<metadata id="tiler-bands">`, gezeichnet als `<path class="band-line">` in
 `<g id="bands">`, mit echten Bögen.
 
+**Zusammengesetzte Kacheln und Bänder.** Kacheln und Bandlinien werden nicht von
+selbst über die Ebene ausgebreitet: Eine Kachel kann über mehrere Kopien des Orbifolds
+reichen, ihre Bilder würden sich dann überschneiden. Oft gehören aber mehrere Bilder
+einer Kachel zusammen, etwa die um ein Drehzentrum. Dafür klickt man mit dem Werkzeug
+Kachel (bzw. Band) vor der ersten Ecke auf eine schon gezeichnete Kachel (Bandlinie),
+dort, wo nichts einrastet. Ihre Bilder unter der Symmetriegruppe erscheinen
+gestrichelt; ein Klick auf ein Bild nimmt es dazu, ein Klick auf einen gewählten Teil
+nimmt ihn wieder heraus. Ein Klick auf eine andere Kachel nimmt auch sie mit ihren
+Bildern dazu. Die Eingabetaste macht daraus eine zusammengesetzte Kachel `KG1`
+(ein Band `BG1`), ab zwei Teilen; Esc bricht ab. Jeder Teil behält sein Aussehen,
+eine Farbänderung in der Liste gilt für alle Teile. Die ursprüngliche Kachel bleibt.
+Im Satz stehen zusammengesetzte Kacheln als `<g id="KG1" class="tile-group">` mit
+einem Pfad je Teil (`#KG1-1`, …), Bänder ebenso. Im Mosaik sind sie ein Stück der
+Bibliothek und werden als eines platziert, gedreht und gespiegelt; die Linien eines
+zusammengesetzten Bandes verbinden sich zu Strängen wie alle anderen.
+
 ### 7. Ein Mosaik zusammensetzen
 
 Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder

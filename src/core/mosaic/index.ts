@@ -9,9 +9,9 @@
  */
 import type { Motion, MosaicDoc, MosaicParseResult, MosaicProblem, Placement, Rapport } from "./types";
 import { parseTiles, tileBounds, tilePath, validateTiles } from "../tile/index";
-import type { Frame, Tile, TileEdge, Vec } from "../tile/types";
+import type { Frame, Tile, TileEdge, TileGroup, Vec } from "../tile/types";
 import { alternated, bandBounds, bandDrawing, crossingsOf, defaultBandLook, joinStrands, parseBands, validateBands } from "../band/index";
-import type { BandLine, BandLook, Crossing, CrossingChoice } from "../band/types";
+import type { BandGroup, BandLine, BandLook, Crossing, CrossingChoice } from "../band/types";
 
 export type * from "./types";
 
@@ -87,26 +87,21 @@ export function movedBand(band: BandLine, m: Motion, id = band.id): BandLine {
 
 /** The tiles of a mosaic where they are placed, each with the id of its placement (and the look of its library tile). */
 export function placedTiles(doc: MosaicDoc): Tile[] {
-  const lib = new Map(doc.library.map((t) => [t.id, t]));
-  return doc.placements.flatMap((p) => {
-    const t = lib.get(p.item);
-    return t ? [movedTile(t, p.motion, p.id)] : [];
-  });
+  const lib = new Map<string, Tile[]>([...doc.library.map((t): [string, Tile[]] => [t.id, [t]]), ...(doc.tileGroups ?? []).map((g): [string, Tile[]] => [g.id, g.tiles])]);
+  // The parts of a composite tile all have the id of its placement: they are picked, moved and turned together.
+  return doc.placements.flatMap((p) => (lib.get(p.item) ?? []).map((t) => movedTile(t, p.motion, p.id)));
 }
 
 /** The band lines of a mosaic where they are placed, each with the id of its placement. */
 export function placedBands(doc: MosaicDoc): BandLine[] {
-  const lib = new Map(doc.bands.map((b) => [b.id, b]));
-  return doc.placements.flatMap((p) => {
-    const b = lib.get(p.item);
-    return b ? [movedBand(b, p.motion, p.id)] : [];
-  });
+  const lib = new Map<string, BandLine[]>([...doc.bands.map((b): [string, BandLine[]] => [b.id, [b]]), ...(doc.bandGroups ?? []).map((g): [string, BandLine[]] => [g.id, g.lines])]);
+  return doc.placements.flatMap((p) => (lib.get(p.item) ?? []).map((b) => movedBand(b, p.motion, p.id)));
 }
 
 /** The look of the mosaic's bands: its own, or the default with a width of 3 % of the mosaic's larger side. */
 export function bandLookOf(doc: MosaicDoc): BandLook {
   if (doc.bandLook) return doc.bandLook;
-  const b = mosaicBounds(doc) ?? bandBounds(doc.bands) ?? { x: 0, y: 0, w: 100, h: 100 };
+  const b = mosaicBounds(doc) ?? bandBounds([...doc.bands, ...(doc.bandGroups ?? []).flatMap((g) => g.lines)]) ?? { x: 0, y: 0, w: 100, h: 100 };
   return defaultBandLook(0.03 * Math.max(b.w, b.h));
 }
 
@@ -211,24 +206,54 @@ export function nextPlacementId(doc: MosaicDoc): string {
   for (let n = 1; ; n++) if (!used.has(`P${n}`)) return `P${n}`;
 }
 
+/** The ids taken in a mosaic's library: of its tiles, bands, composite ones and their parts. */
+function libraryIds(doc: MosaicDoc): Set<string> {
+  const groups = [...(doc.tileGroups ?? []), ...(doc.bandGroups ?? [])];
+  return new Set([...doc.library, ...doc.bands, ...groups, ...(doc.tileGroups ?? []).flatMap((g) => g.tiles), ...(doc.bandGroups ?? []).flatMap((g) => g.lines)].map((t) => t.id));
+}
+
 /**
- * Add tiles and bands to the library, each as an item of its own (also one that looks the same as one there). Where an id
- * is taken (by a tile or a band), the item gets the next free one with a suffix (K1-2, …). `ids` says which id each added
- * item has now, tiles first.
+ * Add tiles, bands and composite ones to the library, each as an item of its own (also one that looks the same as one
+ * there). Where an id is taken, the item gets the next free one with a suffix (K1-2, …); the parts of a composite one are
+ * named after it anew (KG1-2-1, …). `ids` says which id each added item has now: tiles, bands, composite tiles, composite
+ * bands.
  */
-export function withLibrary(doc: MosaicDoc, items: { tiles?: Tile[]; bands?: BandLine[] }): { mosaic: MosaicDoc; ids: string[] } {
-  const used = new Set([...doc.library, ...doc.bands].map((t) => t.id));
+export function withLibrary(doc: MosaicDoc, items: { tiles?: Tile[]; bands?: BandLine[]; tileGroups?: TileGroup[]; bandGroups?: BandGroup[] }): { mosaic: MosaicDoc; ids: string[] } {
+  const used = libraryIds(doc);
   const ids: string[] = [];
-  const named = <T extends { id: string }>(t: T): T => {
-    let id = t.id;
-    for (let n = 2; used.has(id); n++) id = `${t.id}-${n}`;
+  const free = (base: string, parts = 0): string => {
+    let id = base;
+    const taken = (x: string): boolean => used.has(x) || Array.from({ length: parts }, (_, i) => `${x}-${i + 1}`).some((q) => used.has(q));
+    for (let n = 2; taken(id); n++) id = `${base}-${n}`;
     used.add(id);
     ids.push(id);
-    return { ...t, id };
+    return id;
   };
+  const named = <T extends { id: string }>(t: T): T => ({ ...t, id: free(t.id) });
   const tiles = (items.tiles ?? []).map(named);
   const bands = (items.bands ?? []).map(named);
-  return { mosaic: { ...doc, library: [...doc.library, ...tiles], bands: [...doc.bands, ...bands] }, ids };
+  const partsNamed = <T extends { id: string }>(id: string, parts: T[]): T[] => parts.map((t, i) => {
+    used.add(`${id}-${i + 1}`);
+    return { ...t, id: `${id}-${i + 1}` };
+  });
+  const tileGroups = (items.tileGroups ?? []).map((g) => {
+    const id = free(g.id, g.tiles.length);
+    return { id, tiles: partsNamed(id, g.tiles) };
+  });
+  const bandGroups = (items.bandGroups ?? []).map((g) => {
+    const id = free(g.id, g.lines.length);
+    return { id, lines: partsNamed(id, g.lines) };
+  });
+  return {
+    mosaic: {
+      ...doc,
+      library: [...doc.library, ...tiles],
+      bands: [...doc.bands, ...bands],
+      ...(doc.tileGroups?.length || tileGroups.length ? { tileGroups: [...(doc.tileGroups ?? []), ...tileGroups] } : {}),
+      ...(doc.bandGroups?.length || bandGroups.length ? { bandGroups: [...(doc.bandGroups ?? []), ...bandGroups] } : {}),
+    },
+    ids,
+  };
 }
 
 const distance = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
@@ -310,17 +335,20 @@ const vec = (p: unknown): Vec | null => (isObject(p) && isNum(p.x) && isNum(p.y)
  */
 export function validateMosaic(doc: MosaicDoc): MosaicProblem[] {
   const problems: MosaicProblem[] = [];
-  for (const p of validateTiles({ format: "tiler-tiles", version: 1, tiles: doc.library })) {
-    const item = doc.library[p.tile]?.id;
+  const tileGroups = doc.tileGroups ?? [];
+  const bandGroups = doc.bandGroups ?? [];
+  for (const p of validateTiles({ format: "tiler-tiles", version: 1, tiles: doc.library, groups: tileGroups })) {
+    const item = p.group === undefined ? doc.library[p.tile]?.id : tileGroups[p.group]?.id;
     problems.push({ code: p.code === "duplicate-id" ? "duplicate-item" : "bad-tile", placement: -1, ...(item ? { item } : {}) });
   }
-  for (const p of validateBands({ format: "tiler-bands", version: 1, lines: doc.bands })) {
-    const item = doc.bands[p.band]?.id;
+  for (const p of validateBands({ format: "tiler-bands", version: 1, lines: doc.bands, groups: bandGroups })) {
+    const item = p.group === undefined ? doc.bands[p.band]?.id : bandGroups[p.group]?.id;
     problems.push({ code: p.code === "duplicate-id" ? "duplicate-item" : "bad-band", placement: -1, ...(item ? { item } : {}) });
   }
-  const tileIds = new Set(doc.library.map((t) => t.id));
-  for (const b of doc.bands) if (tileIds.has(b.id)) problems.push({ code: "duplicate-item", placement: -1, item: b.id });
-  const lib = new Set([...doc.library, ...doc.bands].map((t) => t.id));
+  // ids unique across tiles and bands too
+  const tileIds = new Set([...doc.library, ...tileGroups, ...tileGroups.flatMap((g) => g.tiles)].map((t) => t.id));
+  for (const b of [...doc.bands, ...bandGroups, ...bandGroups.flatMap((g) => g.lines)]) if (tileIds.has(b.id)) problems.push({ code: "duplicate-item", placement: -1, item: b.id });
+  const lib = new Set([...doc.library, ...doc.bands, ...tileGroups, ...bandGroups].map((t) => t.id));
   const seen = new Set<string>();
   doc.placements.forEach((p, i) => {
     if (seen.has(p.id)) problems.push({ code: "duplicate-placement", placement: i });
@@ -344,9 +372,10 @@ export function parseMosaic(data: unknown): MosaicParseResult {
   if (!isObject(data) || data.format !== "tiler-mosaic" || data.version !== 1 || !Array.isArray(data.library) || !Array.isArray(data.bands) || !Array.isArray(data.placements) || !Array.isArray(data.choices)) {
     return { ok: false, problems: [{ code: "not-a-mosaic", placement: -1 }] };
   }
-  const lib = parseTiles({ format: "tiler-tiles", version: 1, tiles: data.library });
+  // Composite tiles and bands checked with the others (their ids unique among them), as the sets of files are.
+  const lib = parseTiles({ format: "tiler-tiles", version: 1, tiles: data.library, groups: data.tileGroups ?? [] });
   if (!lib.ok) return { ok: false, problems: [{ code: "bad-tile", placement: -1 }] };
-  const bands = parseBands({ format: "tiler-bands", version: 1, lines: data.bands });
+  const bands = parseBands({ format: "tiler-bands", version: 1, lines: data.bands, groups: data.bandGroups ?? [] });
   if (!bands.ok) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
   if (!data.choices.every((c) => isObject(c) && !!vec(c.at) && isNum(c.over))) return { ok: false, problems: [{ code: "bad-band", placement: -1 }] };
   let bandLook: BandLook | undefined;
@@ -371,6 +400,8 @@ export function parseMosaic(data: unknown): MosaicParseResult {
     version: 1,
     library: lib.set.tiles,
     bands: bands.set.lines,
+    ...(lib.set.groups?.length ? { tileGroups: lib.set.groups } : {}),
+    ...(bands.set.groups?.length ? { bandGroups: bands.set.groups } : {}),
     placements: placements as Placement[],
     ...(bandLook ? { bandLook } : {}),
     choices: (data.choices as CrossingChoice[]).map((c) => ({ at: { x: c.at.x, y: c.at.y }, over: c.over })),
@@ -400,8 +431,10 @@ export interface MosaicSvgOptions {
  *
  * - `<title>` (if given), `<metadata id="tiler-mosaic">` with the mosaic as JSON (what tiler reads back),
  * - `<style>` with the look of each library tile as a rule for its class (`.tile-K1 { fill: …; stroke: … }`),
- * - `<defs>` with each library tile once, as `<path id="tile-K1">` where it was made,
- * - `<g id="mosaic">` with one `<use id="P1" href="#tile-K1" class="tile tile-K1" transform="matrix(…)">` per placed tile,
+ * - `<defs>` with each library tile once, as `<path id="tile-K1">` where it was made, and each composite tile as
+ *   `<g id="tile-KG1">` with a `<path class="tile tile-KG1-1">` for each part,
+ * - `<g id="mosaic">` with one `<use id="P1" href="#tile-K1" class="tile tile-K1" transform="matrix(…)">` per placed tile
+ *   (`<use id="P2" href="#tile-KG1" transform="…">` for a composite one),
  * - with a rapport and `repeat` > 0: `<g id="rapport-copies">` with the copies of `#mosaic` around it,
  * - `<g id="bands">` over all that: the strands of `mosaicBands` (with the copies, if any) as `bandDrawing` (core/band)
  *   draws them – their center lines in `<defs>` (S1, S2, …), the bands, and `<g id="band-crossings">` with the crossings.
@@ -423,6 +456,7 @@ export function mosaicSvg(doc: MosaicDoc, options: MosaicSvgOptions = {}): strin
   const bands = bandDrawing(strands, crossings, bandLookOf(doc));
   const region = doc.rapport && repeat ? cellsRegion(doc.rapport, repeat) : null;
   const tileIds = new Set(doc.library.map((t) => t.id));
+  const groupIds = new Set((doc.tileGroups ?? []).map((g) => g.id));
   const m = 0.03 * Math.max(b.w, b.h, 1e-9);
   const frame = options.frame ?? { x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m };
   const unit = Math.max(frame.w, frame.h) / 600;
@@ -430,7 +464,7 @@ export function mosaicSvg(doc: MosaicDoc, options: MosaicSvgOptions = {}): strin
   const dash = { solid: "none", dashed: `${n9(6 * unit)} ${n9(4 * unit)}`, dotted: `0 ${n9(4 * unit)}` };
   const rules = [
     `.tile { stroke-width: ${n9(1.5 * unit)}; stroke-linejoin: round; stroke-linecap: round }`,
-    ...doc.library.map((t) => `.tile-${t.id} { fill: ${color(t.look.fill)}; stroke: ${color(t.look.stroke)}; stroke-dasharray: ${dash[t.look.line]} }`),
+    ...[...doc.library, ...(doc.tileGroups ?? []).flatMap((g) => g.tiles)].map((t) => `.tile-${t.id} { fill: ${color(t.look.fill)}; stroke: ${color(t.look.stroke)}; stroke-dasharray: ${dash[t.look.line]} }`),
   ];
   const motion = (q: Motion): string => `matrix(${n9(q.a)} ${n9(q.b)} ${n9(q.c)} ${n9(q.d)} ${n9(q.e)} ${n9(q.f)})`;
   const scale = 800 / Math.max(frame.w, frame.h);
@@ -444,13 +478,18 @@ export function mosaicSvg(doc: MosaicDoc, options: MosaicSvgOptions = {}): strin
     `</style>`,
     `<defs>`,
     ...doc.library.map((t) => `<path id="tile-${escape(t.id)}" d="${tilePath(t)}"/>`),
+    ...(doc.tileGroups ?? []).map((g) => `<g id="tile-${escape(g.id)}">${g.tiles.map((t) => `<path class="tile tile-${escape(t.id)}" d="${tilePath(t)}"/>`).join("")}</g>`),
     ...bands.defs,
     ...(region ? [`<clipPath id="band-region"><polygon points="${region.map((p) => `${n9(p.x)},${n9(p.y)}`).join(" ")}"/></clipPath>`] : []),
     `</defs>`,
     `<g id="mosaic">`,
     ...doc.placements
-      .filter((p) => tileIds.has(p.item))
-      .map((p) => `<use id="${escape(p.id)}" href="#tile-${escape(p.item)}" xlink:href="#tile-${escape(p.item)}" class="tile tile-${escape(p.item)}" transform="${motion(p.motion)}"/>`),
+      .filter((p) => tileIds.has(p.item) || groupIds.has(p.item))
+      .map((p) =>
+        groupIds.has(p.item)
+          ? `<use id="${escape(p.id)}" href="#tile-${escape(p.item)}" xlink:href="#tile-${escape(p.item)}" transform="${motion(p.motion)}"/>`
+          : `<use id="${escape(p.id)}" href="#tile-${escape(p.item)}" xlink:href="#tile-${escape(p.item)}" class="tile tile-${escape(p.item)}" transform="${motion(p.motion)}"/>`,
+      ),
     `</g>`,
     ...(shifts.length ? [`<g id="rapport-copies">`, ...shifts.map((s) => `<use href="#mosaic" xlink:href="#mosaic" transform="translate(${n9(s.x)} ${n9(s.y)})"/>`), `</g>`] : []),
     ...(strands.length ? [region ? `<g id="bands" clip-path="url(#band-region)">` : `<g id="bands">`, ...bands.bands, `<g id="band-crossings">`, ...bands.crossings, `</g>`, `</g>`] : []),

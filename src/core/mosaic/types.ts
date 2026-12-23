@@ -4,8 +4,8 @@
  *
  * All types are plain JSON data. Coordinates are those of an SVG document: x to the right, y down.
  */
-import type { Tile, Vec } from "../tile/types";
-import type { BandLine, BandLook, CrossingChoice } from "../band/types";
+import type { Tile, TileGroup, Vec } from "../tile/types";
+import type { BandGroup, BandLine, BandLook, CrossingChoice } from "../band/types";
 
 /**
  * A motion of the plane, as SVG writes it (`matrix(a b c d e f)`): (x, y) goes to (a·x + c·y + e, b·x + d·y + f).
@@ -20,10 +20,10 @@ export interface Motion {
   f: number;
 }
 
-/** A tile or band of the library put into the mosaic. Its id is unique among the placements. */
+/** A tile or band of the library – also a composite one – put into the mosaic. Its id is unique among the placements. */
 export interface Placement {
   id: string;
-  /** The id of the tile or band in the library. */
+  /** The id of the tile or band (or composite tile or band) in the library. */
   item: string;
   motion: Motion;
 }
@@ -39,7 +39,8 @@ export interface Rapport {
 }
 
 /**
- * A mosaic, as a file holds it: the tiles and band lines it is made of (each once; ids unique among both), where they are,
+ * A mosaic, as a file holds it: the tiles and band lines it is made of, and its composite tiles and bands (each once; ids
+ * unique among all of them and the parts of the composite ones), where they are,
  * the look of its bands (absent: as `defaultBandLook` with a width fitting the mosaic), the decisions at crossings of
  * its bands, and its rapport if it has one. With a rapport, a decision holds for every copy of its crossing, and its
  * place is the one in the cell of the rapport.
@@ -49,6 +50,10 @@ export interface MosaicDoc {
   version: 1;
   library: Tile[];
   bands: BandLine[];
+  /** Composite tiles: placed as one, each part drawn with its own look (absent: none). */
+  tileGroups?: TileGroup[];
+  /** Composite bands: placed as one; their lines join into strands like any others (absent: none). */
+  bandGroups?: BandGroup[];
   placements: Placement[];
   bandLook?: BandLook;
   choices: CrossingChoice[];
