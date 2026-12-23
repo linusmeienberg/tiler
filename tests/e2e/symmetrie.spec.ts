@@ -82,4 +82,41 @@ test.describe("Symmetrie", () => {
     await view(page, "analyse");
     await hover(page, { x: 10, y: 10 });
   });
+
+  test("ein neues Bild beginnt ohne die Elemente des vorigen; ⌘Z holt sie zurück (Fund aus dem Nutzertest)", async ({ page }) => {
+    await start(page, "analyse");
+    // no group seems chosen at the start
+    await expect(page.locator("#orbifold-thumb")).toContainText("noch keine Symmetriegruppe");
+    await menu(page, "Beispiele", "Testmuster (gezeichnet)");
+    await expect(page.locator(".tool-toggle input")).toBeEnabled();
+    await key(page, "d");
+    await page.keyboard.press("4");
+    await clickAt(page, { x: 400, y: 300 });
+    await expect.poll(async () => (await stored(page, "tiler.scene"))?.elements?.length).toBe(1);
+    await menu(page, "Beispiele", "Die 17 Ornamentgruppen");
+    await expect(page.locator("#message-text")).toContainText("neues Bild");
+    await expect.poll(async () => (await stored(page, "tiler.scene"))?.elements?.length).toBe(0);
+    await page.keyboard.press("Meta+z");
+    await expect.poll(async () => (await stored(page, "tiler.scene"))?.elements?.length).toBe(1);
+  });
+
+  test("Zoom mit dem Mausrad in kleinen Schritten; ist das Bild weg, sagt die Statuszeile, wie es zurückkommt", async ({ page }) => {
+    await start(page, "analyse");
+    await menu(page, "Beispiele", "Testmuster (gezeichnet)");
+    await expect(page.locator(".tool-toggle input")).toBeEnabled();
+    const s0 = await page.evaluate(() => (window as any).__tiler.scale());
+    await page.mouse.move(700, 400);
+    await page.keyboard.down("Meta");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Meta");
+    await expect.poll(() => page.evaluate(() => (window as any).__tiler.scale())).not.toBe(s0);
+    const s1 = await page.evaluate(() => (window as any).__tiler.scale());
+    expect(s1 / s0).toBeGreaterThan(1.1);
+    expect(s1 / s0).toBeLessThan(1.3);
+    await expect(page.locator("#status")).not.toContainText("ausserhalb der Ansicht");
+    for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 400);
+    await expect(page.locator("#status")).toContainText("ausserhalb der Ansicht");
+    await page.keyboard.press("f");
+    await expect(page.locator("#status")).not.toContainText("ausserhalb der Ansicht");
+  });
 });

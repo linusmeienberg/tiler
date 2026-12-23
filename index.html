@@ -105,17 +105,22 @@
           <button class="fold-title">Gruppen</button>
           <div class="fold-body">
             <h3>Gruppen</h3>
+            <p class="info">Gruppen geben Elementen einen Stil (Farbe, Strich) und lassen sich ausblenden. »konstruktionshelfer« ist für Hilfslinien da und ausgeblendet: H teilt ihr die Auswahl zu.</p>
             <div id="construct-groups" class="construct-groups"></div>
           </div>
         </section>
         <section id="construct-graph" class="fold">
           <button class="fold-title">Graph</button>
-          <div class="fold-body"><svg id="construct-graph-view" class="construct-graph"></svg></div>
+          <div class="fold-body">
+            <p class="info">Wovon jedes Element abhängt. Solange er offen ist, trägt die Zeichnung seine Farben: je später konstruiert, desto weiter auf der Farbskala.</p>
+            <svg id="construct-graph-view" class="construct-graph"></svg>
+          </div>
         </section>
         <section id="construct-list" class="fold">
           <button class="fold-title">Schritte</button>
           <div class="fold-body">
             <ol id="construct-steps" class="construct-steps"></ol>
+            <p class="info construct-legend"><span class="dot free"></span> frei, ziehbar · <span class="dot"></span> konstruiert · <span class="swatch draft"></span> entsteht gerade · dick: unter dem Zeiger · bunt: bei offenem Graph, nach der Tiefe der Konstruktion</p>
           </div>
         </section>
       </div>

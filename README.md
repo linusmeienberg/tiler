@@ -56,7 +56,9 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    - Fotos von Fliesenmosaiken der Alhambra (Bildnachweise in
      [public/beispiele/NACHWEIS.md](public/beispiele/NACHWEIS.md)).
 
-   **Datei → Neu** beginnt mit einem leeren Arbeitsbereich.
+   **Datei → Neu** beginnt mit einem leeren Arbeitsbereich. Ein anderes Bild
+   beginnt ohne die Elemente und die Gruppe des vorigen (⌘Z holt sie zurück);
+   dasselbe Bild erneut geladen behält sie.
 2. Symmetrieelemente einzeichnen, die man im Bild sieht:
    - **Drehzentrum** (Taste D): auf einen Punkt klicken, um den sich das Muster
      drehen lässt. Mit 2, 3, 4 oder 6 wählt man, wie oft es sich bei einer
@@ -79,7 +81,9 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    festlegen sollen: anklicken, mit Shift ergänzen oder ein Rechteck um sie
    aufziehen. Liegen Elemente übereinander, zeigt der Zeiger, welches ein
    Klick trifft; ein weiterer Klick auf dieselbe Stelle nimmt das nächste. Die Auswahl bestimmt den Orbifold. Die Gruppentabelle blasst alle
-   Gruppen aus, die diese Elemente nicht haben können (der Tooltip sagt, warum). Bleibt eine übrig,
+   Gruppen aus, die diese Elemente nicht haben können (der Tooltip sagt, warum). Ein Drehzentrum
+   auf einer ausgewählten Spiegelachse ist eine Spiegelecke: Ein 4-Zentrum, in dem sich Spiegel
+   treffen, lässt *442 zu, aber nicht 4*2. Bleibt eine übrig,
    ist sie gewählt, sonst wählt man eine per Klick.
 4. Unter der Tabelle erscheint der Orbifold der Gruppe mit Buchstaben: Ecken
    (A, B …) sind Drehzentren, Kanten (a, b …) Spiegel oder paarweise verklebt,

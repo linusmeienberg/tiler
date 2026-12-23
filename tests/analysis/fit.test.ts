@@ -68,6 +68,22 @@ describe("placing the orbifold by assigned elements", () => {
     expect(ok).toHaveLength(10);
   });
 
+  it("a center on a mirror is a corner: a 4-center where two mirrors meet is *442, not 4*2", () => {
+    const c: SceneElement = { id: 1, kind: "rotation", points: [{ x: 10, y: 10 }], order: 4 };
+    const m1: SceneElement = { id: 2, kind: "mirror", points: [{ x: 0, y: 10 }, { x: 50, y: 10 }] };
+    const m2: SceneElement = { id: 3, kind: "mirror", points: [{ x: 0, y: 0 }, { x: 40, y: 40 }] };
+    const fit = (els: SceneElement[]) => GROUPS.filter((g) => incompatibility(g.conway, els) === null).map((g) => g.conway);
+    expect(fit([c, m1, m2])).toEqual(["*442"]);
+    expect(incompatibility("4*2", [c, m1])).toContain("auf einer Spiegelachse");
+    // off the mirror: either group
+    const off: SceneElement = { ...c, points: [{ x: 10, y: 20 }] };
+    expect(fit([off, m1]).sort()).toEqual(["*442", "4*2"]);
+    // a 2-center on a mirror: not pmg (22*), whose 2-centers lie between its mirrors
+    const two: SceneElement = { id: 4, kind: "rotation", points: [{ x: 30, y: 10 }], order: 2 };
+    expect(incompatibility("22*", [two, m1])).not.toBeNull();
+    expect(incompatibility("2*22", [two, m1])).toBeNull();
+  });
+
   it("an element of a unique identity is assigned without asking", () => {
     const t = templateOf("4*2")!;
     const els: SceneElement[] = [{ id: 1, kind: "mirror", points: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }];

@@ -12,7 +12,7 @@ import {
   withCircle, withDependents, withIntersections, withLine, withPoint,
   type Id, type PointTarget, type Procedure, type Sketch, type Step, type Tag, type Values, type Vec,
 } from "../core/construct";
-import { toScreen, toWorld, zoomAt, type View } from "../geometry/view";
+import { toScreen, toWorld, wheelFactor, zoomAt, type View } from "../geometry/view";
 import { History } from "../shared/history";
 import { createGroups, HELPERS, hiddenIn } from "./groups";
 import { drawGraph, nodesIn, orderColor, updateGraph } from "./graphview";
@@ -630,7 +630,7 @@ export class ConstructEditor {
         e.preventDefault();
         if (!this.view || this.drag) return;
         const unit = e.deltaMode === 1 ? 16 : 1;
-        if (e.ctrlKey || e.metaKey) this.view = zoomAt(this.view, at(e), Math.exp(-e.deltaY * unit * 0.01));
+        if (e.ctrlKey || e.metaKey) this.view = zoomAt(this.view, at(e), wheelFactor(e.deltaY * unit));
         else this.view = { ...this.view, ox: this.view.ox - e.deltaX * unit, oy: this.view.oy - e.deltaY * unit };
         this.changed();
       },
@@ -761,7 +761,7 @@ export class ConstructEditor {
     const target = this.target(now, this.pointer);
     if (this.currentTool === "select" || this.adding) {
       const next = this.pickAt(this.pointer, this.adding);
-      return { sketch: now, target: target.kind === "existing" && !this.adding ? target : null, marked: next ? [next.id] : [], turn: next && next.of > 1 ? `${next.position} von ${next.of} hier, Klick wechselt` : "" };
+      return { sketch: now, target: target.kind === "existing" && !this.adding ? target : null, marked: next ? [next.id] : [], turn: next && next.of > 1 ? `hier liegen ${next.of} Elemente übereinander, dies ist das ${next.position}. – nochmals klicken wählt das nächste` : "" };
     }
     return { sketch: withPoint(now, target).sketch, target, marked: target.kind === "intersection" ? target.of : [] };
   }

@@ -57,7 +57,7 @@ import {
   handlesAt,
   elementsInRect,
 } from "../analysis/scene";
-import { fitRect, toWorld, zoomAt, type View } from "../geometry/view";
+import { fitRect, toWorld, wheelFactor, zoomAt, type View } from "../geometry/view";
 import * as gen from "../generate/generate";
 import type { TorusSettings } from "../space/orbifold3d";
 
@@ -113,6 +113,14 @@ let imageSketch: Sketch | null = null;
 let imagePicture: HTMLImageElement | null = null;
 /** An SVG's own size, unrounded (its pixels are the picture's coordinates); null: a photo, or an SVG without a size. */
 let imageSize: { w: number; h: number } | null = null;
+
+/** A fingerprint of a picture: an SVG by its text, a photo by its size (and its credit, for the examples). */
+function pictureKey(svg: string | null, img: HTMLImageElement, credit: string | null): string {
+  if (!svg) return `photo:${img.naturalWidth}x${img.naturalHeight}:${credit ?? ""}`;
+  let h = 5381;
+  for (let i = 0; i < svg.length; i++) h = ((h * 33) ^ svg.charCodeAt(i)) >>> 0;
+  return `svg:${svg.length}:${h.toString(36)}`;
+}
 
 function svgSizeOf(text: string): { w: number; h: number } | null {
   try {
@@ -323,7 +331,7 @@ function hoverPick(): { id: number; text: string; at: Point } | null {
   const { id, position, of } = pickAt(pointer, ids, shiftDown);
   const name = labels(scene).get(id) ?? "?";
   const action = shiftDown ? (isSelected(id) ? " abwählen" : " dazunehmen") : "";
-  const more = of > 1 ? ` · ${position} von ${of} hier – Klick wechselt` : "";
+  const more = of > 1 ? ` · hier liegen ${of} Elemente übereinander, dies ist das ${position}. – nochmals klicken wählt das nächste` : "";
   const pinned = scene.elements.find((x) => x.id === id)?.pinned ? " (verankert)" : "";
   return { id, text: name + pinned + action + more, at: pointer };
 }
@@ -614,7 +622,8 @@ function showMessage(text: string | null): void {
 
 // --- the orbifold: group + content of the fundamental domain (design doc L1, L6) ---------------
 
-const orbifold = new History<AppOrbifold>(withGroup(tableGroup("442")));
+// No group until one is chosen or found (the Symmetrie must not look as if one had been chosen already).
+const orbifold = new History<AppOrbifold>(withGroup(null));
 let autosaveTimer: number | undefined;
 orbifold.subscribe(() => {
   window.clearTimeout(autosaveTimer);
@@ -797,10 +806,15 @@ function renderTemplate(): void {
     shownTemplate = key;
     templateHits = drawTemplate($<HTMLCanvasElement>("#template-canvas"), t, holder);
   }
+  // Spelled out which letter went to which element: on the small canvas it is easily missed.
+  const given = t.features.filter((x) => holder.has(x.id)).map((x) => `${x.label} → ${holder.get(x.id)}`);
+  const open = t.features.filter((x) => !holder.has(x.id)).map((x) => x.label);
+  const told = given.length ? `Zugeordnet: ${given.join(", ")}${open.length && f.result?.status !== "fitted" ? ` · noch ohne Element: ${open.join(", ")}` : ""}. ` : "";
   $("#template-info").textContent =
-    f.result?.status === "fitted"
+    told +
+    (f.result?.status === "fitted"
       ? `Eingepasst: ${t.conway} liegt im Bild, die ${chosenWord()} Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Pfeile auf Gleitachsen (grün, auf der gestrichelten Achse; die Länge ist der Gleitvektor) bzw. Verschiebungen (violett, von Kante zu Partnerkante).";
+      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Pfeile auf Gleitachsen (grün, auf der gestrichelten Achse; die Länge ist der Gleitvektor) bzw. Verschiebungen (violett, von Kante zu Partnerkante).");
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
@@ -1044,6 +1058,17 @@ function render(): void {
   renderStatus();
 }
 
+/** When the picture has gone out of the view entirely (zoomed or scrolled away): how to get it back. */
+function lostHint(): string {
+  if (!image) return "";
+  const w = imageSize?.w ?? image.naturalWidth;
+  const h = imageSize?.h ?? image.naturalHeight;
+  const a = { x: view.ox, y: view.oy };
+  const b = { x: view.ox + w * view.scale, y: view.oy + h * view.scale };
+  const out = b.x < 0 || b.y < 0 || a.x > canvas.clientWidth || a.y > canvas.clientHeight;
+  return out ? "Das Bild liegt ausserhalb der Ansicht – F (Ansicht › Einpassen) holt es zurück · " : "";
+}
+
 function renderStatus(): void {
   const hints: Record<Tool, string> = {
     select: "Klick wählt aus, Shift-Klick ergänzt, nochmal klicken wechselt zum Element darunter · Leerfläche ziehen: Auswahlrechteck · die Auswahl bestimmt den Orbifold · Griffe ziehen · Entf löscht die Auswahl · Leertaste+Ziehen verschiebt",
@@ -1059,7 +1084,7 @@ function renderStatus(): void {
   }
   const snap = !primitives || tool === "select" ? "" : snapOn() ? " · rastet an Ecken und Kanten des SVG ein (verankert) – E schaltet es aus, Alt vorübergehend" : " · Einrasten aus – E schaltet es ein, Alt vorübergehend";
   status.textContent =
-    hints[tool] + snap + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
+    lostHint() + hints[tool] + snap + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
 }
 
 let constructTools: ToolList | null = null;
@@ -1211,6 +1236,15 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     $("#photo-credit").textContent = credit ?? "";
     $("#photo-credit").hidden = !credit;
     image = img;
+    // Another picture than the one the elements were drawn on: it starts without them (⌘Z brings them back).
+    const key = pictureKey(svg, img, credit);
+    if (!keepView && scene.picture !== key) {
+      if (scene.elements.length || scene.group) {
+        checkpoint();
+        scene = { ...emptyScene(), picture: key };
+        showMessage("Ein neues Bild: die Symmetrieelemente und die Gruppe des vorigen Bildes sind weggeräumt. ⌘Z holt sie zurück.");
+      } else scene.picture = key;
+    } else if (keepView) scene.picture = key; // the same picture, restyled
     if (!keepView) fitView();
     requestRender();
     applyFit(); // a restored placement: its elements are corrected as after any change
@@ -1379,7 +1413,7 @@ canvas.addEventListener(
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : 1;
     if (e.ctrlKey || e.metaKey) {
-      view = zoomAt(view, screenPos(e), Math.exp(-e.deltaY * unit * 0.01));
+      view = zoomAt(view, screenPos(e), wheelFactor(e.deltaY * unit));
     } else {
       view = { ...view, ox: view.ox - e.deltaX * unit, oy: view.oy - e.deltaY * unit };
     }
@@ -2146,7 +2180,7 @@ generateTools = createToolList(
       label: "Kachel",
       icon: ICONS.tile,
       key: "M",
-      hint: "eine Kachel: reihum ihre Ecken anklicken, sie rasten am Motiv und am Orbifold ein (in jeder Kopie); für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
+      hint: "eine Kachel: reihum ihre Ecken anklicken; sie rasten am Motiv und am Orbifold ein, in jeder seiner Kopien. Die Kachel selbst gibt es einmal – wiederholt wird sie erst im Mosaik. Für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
     },
     {
@@ -2246,10 +2280,15 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[dat
 createFold($("#construct-list"), () => requestRender());
 createFold($("#construct-collections"), () => requestRender());
 // With the graph open, the drawing takes over its colours.
-createFold($("#construct-graph"), (open) => {
-  construct.showGraph = open;
-  requestRender();
-});
+// Folded at first: the drawing gets the room, and its colours stay plain.
+createFold(
+  $("#construct-graph"),
+  (open) => {
+    construct.showGraph = open;
+    requestRender();
+  },
+  false,
+);
 gen.setupPanel(requestRender, (format) => void exportTiling(format));
 groupButtons = buildGroupGrid($("#orbifold-groups"), chooseGroup);
 // Painting on the 3D body.

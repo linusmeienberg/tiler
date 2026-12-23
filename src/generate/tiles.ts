@@ -150,7 +150,7 @@ export class TileEditor {
         const d = dist(q, at);
         if (d <= reach) [best, reach] = [q, d];
       }
-      if (!best) return { corner: at, snapped: false, circle: null, next: null, closed: false, refused: "Auf dem gewählten Kreis: nur einer der markierten Punkte darauf" };
+      if (!best) return { corner: at, snapped: false, circle: null, next: null, closed: false, refused: "auf dem gewählten Kreis geht nur einer der markierten Punkte (orange)" };
       at = best;
     }
     const snappedTo = chain.via ? at : free || !this.geo || !this.patch ? null : cornerNear(this.geo, this.patch, at, this.radius(), this.cornersOfTiles());
@@ -170,7 +170,7 @@ export class TileEditor {
       if (Math.abs(dist(circle.center, corner) - circle.radius) > 1e-6 * circle.radius) return { ...none, refused: "Die nächste Ecke muss auf dem gewählten Kreis liegen" };
       if (same(corner, last) && chain.corners.length > 1) return { ...none, refused: "Ein Bogen braucht zwei verschiedene Ecken" };
       edge = arcThrough(circle.center, last, corner, chain.via.at);
-    } else if (same(corner, last)) return { ...none, refused: "Das ist die letzte Ecke" };
+    } else if (same(corner, last)) return { ...none, refused: "hier liegt schon die zuletzt gesetzte Ecke – die nächste woanders anklicken" };
     const first = chain.corners[0];
     if (same(corner, first) && (chain.corners.length > 2 || (chain.corners.length === 2 && (edge.kind === "arc" || chain.edges[0]?.kind === "arc")))) {
       return { ...none, next: { corners: chain.corners, edges: [...chain.edges, edge] }, closed: true, refused: null };
@@ -388,10 +388,11 @@ export class TileEditor {
     const what = this.tool === "band" ? "Band" : "Kachel";
     if (!this.chain) return `${what}: erste Ecke anklicken (${where}) · Alt: ohne Einrasten · Esc legt das Werkzeug weg`;
     const n = this.chain.corners.length;
+    const corners = n === 1 ? "1 Ecke" : `${n} Ecken`;
     const via = this.chain.via ? " · Bogen: jetzt die nächste Ecke auf dem Kreis, die Seite des Klicks auf den Kreis gilt" : "";
-    if (aim?.refused) return `${what} mit ${n} Ecken · ${aim.refused}${via} · Esc bricht ab`;
-    if (this.tool === "band") return `Bandlinie mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab · Breite und Flechtung erst im Mosaik${via}`;
-    return `Kachel mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; zurück am Anfang ist sie fertig (Eingabetaste schliesst mit einer Strecke) · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab${via}`;
+    if (aim?.refused) return `${what} mit ${corners} · ${aim.refused}${via} · Esc bricht ab`;
+    if (this.tool === "band") return `Bandlinie mit ${corners} · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab · Breite und Flechtung erst im Mosaik${via}`;
+    return `Kachel mit ${corners} · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; zurück am Anfang ist sie fertig (Eingabetaste schliesst mit einer Strecke) · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab${via}`;
   }
 
   // --- panel -------------------------------------------------------------------------

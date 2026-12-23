@@ -1192,3 +1192,27 @@ footer {
 .library-tile:hover {
   border-color: #2563eb;
 }
+
+/* Legend under the steps: what the colours of the drawing mean. */
+.construct-legend .dot,
+.construct-legend .swatch {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.construct-legend .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1c1917;
+}
+
+.construct-legend .dot.free {
+  background: #2563eb;
+}
+
+.construct-legend .swatch.draft {
+  width: 14px;
+  height: 3px;
+  background: #ea580c;
+}

@@ -113,8 +113,11 @@ function drawnGlide(el: SceneElement): Point {
 
 // --- 1. narrowing by identity -------------------------------------------------------
 
-/** What a group offers, by identity: rotation orders, mirrors, glide reflections (not mirrors). */
-export function identityOf(conway: string): { orders: Set<number>; mirrors: boolean; glides: boolean } {
+/**
+ * What a group offers, by identity: rotation orders, mirrors, glide reflections (not mirrors), and the orders of its centers
+ * that lie on mirrors – the corners of its Conway symbol, the digits after the * (where k mirrors meet, a k-center).
+ */
+export function identityOf(conway: string): { orders: Set<number>; mirrors: boolean; glides: boolean; corners: Set<number> } {
   const g = groupOf(conway);
   const p = g.patch;
   const r = 2 * sizeOf(p);
@@ -122,19 +125,41 @@ export function identityOf(conway: string): { orders: Set<number>; mirrors: bool
     orders: new Set(g.elements.centers.map((c) => c.order)),
     mirrors: g.traits.mirrors,
     glides: elementsIn(p, { x0: -r, y0: -r, x1: r, y1: r }).glides.length > 0,
+    corners: new Set([...(conway.split("*")[1] ?? "")].filter((ch) => /\d/.test(ch)).map(Number)),
   };
 }
 
 const identities = new Map<string, ReturnType<typeof identityOf>>();
 
-/** null if the group has elements of the same identity as every marked one, otherwise why not. */
+/** How near a center must lie to a mirror to count as on it: a small part of the mirror as drawn. */
+const ON_MIRROR = 0.01;
+
+/** Whether the center lies on the (endless) line of the mirror, within ON_MIRROR of the mirror's drawn length. */
+function onMirror(center: { x: number; y: number }, mirror: SceneElement): boolean {
+  const [a, b] = mirror.points;
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  if (l === 0) return false;
+  const d = Math.abs((b.x - a.x) * (center.y - a.y) - (b.y - a.y) * (center.x - a.x)) / l;
+  return d <= ON_MIRROR * l;
+}
+
+/**
+ * null if the group has elements of the same identity as every marked one, otherwise why not. A marked center on a marked
+ * mirror is a corner where mirrors meet: the group must have centers of that order on its mirrors (*442 does, 4*2 not for 4).
+ */
 export function incompatibility(conway: string, marked: readonly SceneElement[]): string | null {
   if (!identities.has(conway)) identities.set(conway, identityOf(conway));
   const g = identities.get(conway)!;
+  const mirrors = marked.filter((m) => m.kind === "mirror");
   for (const el of marked) {
     if (el.kind === "rotation" && !g.orders.has(el.order ?? 2)) return `hat kein ${el.order ?? 2}-Zentrum`;
     if (el.kind === "mirror" && !g.mirrors) return "hat keine Spiegelachsen";
     if (el.kind === "glide" && !g.glides) return "hat keine Gleitachsen";
+  }
+  for (const el of marked) {
+    if (el.kind !== "rotation") continue;
+    const n = el.order ?? 2;
+    if (g.mirrors && !g.corners.has(n) && mirrors.some((m) => onMirror(el.points[0], m))) return `hat kein ${n}-Zentrum auf einer Spiegelachse`;
   }
   return null;
 }

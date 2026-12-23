@@ -1,8 +1,8 @@
 /**
  * A sidebar that folds away to a narrow strip: its title is the button. Whether
- * it is open is remembered. Host: a section whose first child is that button.
+ * it is open is remembered (until then: `open`). Host: a section whose first child is that button.
  */
-export function createFold(host: HTMLElement, changed: (open: boolean) => void): void {
+export function createFold(host: HTMLElement, changed: (open: boolean) => void, open = true): void {
   const button = host.querySelector("button")!;
   const key = `tiler.fold.${host.id}`;
   const set = (open: boolean): void => {
@@ -26,5 +26,5 @@ export function createFold(host: HTMLElement, changed: (open: boolean) => void):
   } catch {
     /* open */
   }
-  set(stored !== "folded");
+  set(stored === null ? open : stored !== "folded");
 }
