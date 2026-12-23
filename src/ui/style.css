@@ -113,7 +113,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 168px;
+  width: 184px;
 }
 
 .tool-button {
@@ -134,6 +134,13 @@ body {
 
 .tool-button span {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-button kbd {
+  flex: none;
 }
 
 .tool-button:hover:not(:disabled) {
@@ -1270,11 +1277,4 @@ footer {
 .save-buttons .primary {
   background: #1c1917;
   color: white;
-}
-
-/* In the list of tiles and band lines: compose from one. */
-.tile-list button.compose {
-  margin-left: 6px;
-  padding: 1px 7px;
-  font-size: 11px;
 }

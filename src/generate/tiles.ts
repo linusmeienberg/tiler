@@ -10,10 +10,10 @@
  * and their crossings decided.
  *
  * A tile need not lie in one copy of the orbifold, so tiles are not spread
- * over the plane by themselves. Instead, with the tool of tiles (or bands), a
- * click on one made shows its images under the symmetry group, and those
- * picked make with it a composite tile (band), placed as one in the Mosaik
- * (compose.ts).
+ * over the plane by themselves. Instead, the tool Zusammensetzen puts tiles
+ * (or band lines) and images of them under the symmetry group together into
+ * a composite tile (band), placed as one in the Mosaik (compose.ts): of the
+ * part selected, its images are offered.
  *
  * The tiles and the bands of the view form one set each (core/tile,
  * core/band), with one history for both, kept in the browser and saved as
@@ -43,7 +43,7 @@ export interface Work {
 }
 const HIT_PX = 10;
 
-export type TileTool = "select" | "tile" | "band";
+export type TileTool = "select" | "tile" | "band" | "compose";
 
 /** A tile begun: its corners so far, the edges between them, and a circle chosen for the next edge (where it was clicked). */
 interface Chain {
@@ -66,13 +66,13 @@ interface Aim {
 }
 
 /**
- * A composite tile or band being put together: the units (a tile, a band line, or the parts of a composite one) whose
- * images are offered, and the units chosen so far – the one clicked first among them.
+ * A composite tile or band being put together: the units chosen so far (a tile or band line, an image of one, or the parts
+ * of a composite one), and the one selected among them – its images under the symmetry are offered.
  */
 interface Composing {
   kind: "tile" | "band";
-  sources: (Tile | BandLine)[][];
   chosen: (Tile | BandLine)[][];
+  active: (Tile | BandLine)[] | null;
 }
 
 const LINES: [TileLook["line"], string][] = [
@@ -122,7 +122,7 @@ export class TileEditor {
     this.geo = patch ? motifGeometry(patch, motif) : null;
     this.chain = null;
     this.composing = null;
-    this.listed = null; // the buttons »Zusammensetzen« need a patch
+    this.listed = null;
   }
 
   get tiles(): Tile[] {
@@ -283,7 +283,7 @@ export class TileEditor {
     return unit.some((s) => ("closed" in s ? bandDistance(s, at) <= this.radius() : tileContains(s, at)));
   }
 
-  /** The images on offer: of the sources, in view, without those chosen (cached while nothing changes). */
+  /** The images on offer: of the part selected, in view, without those chosen (cached while nothing changes). */
   private images(): (Tile | BandLine)[][] {
     const c = this.composing;
     if (!c || !this.patch || !this.box) return [];
@@ -292,11 +292,9 @@ export class TileEditor {
     if (k && k.composing === c && k.box.x0 === box.x0 && k.box.y0 === box.y0 && k.box.x1 === box.x1 && k.box.y1 === box.y1) return k.images;
     const tol = 1e-6 * sizeOf(this.patch);
     const images: (Tile | BandLine)[][] = [];
-    for (const s of c.sources) {
-      for (const im of imagesOf(s, this.patch, box)) {
-        if (c.chosen.some((u) => samePlace(u, im, tol)) || images.some((u) => samePlace(u, im, tol))) continue;
-        images.push(im);
-      }
+    for (const im of c.active ? imagesOf(c.active, this.patch, box) : []) {
+      if (c.chosen.some((u) => samePlace(u, im, tol)) || images.some((u) => samePlace(u, im, tol))) continue;
+      images.push(im);
     }
     this.imageCache = { composing: c, box, images };
     return images;
@@ -316,13 +314,29 @@ export class TileEditor {
     return best;
   }
 
-  /** A click while composing: an image goes in, a part chosen comes out, another tile (band) goes in with its images. */
+  /** A tile or band line made (or a composite one) at `at`, of the kind given, or of either (band lines first: thin). */
+  private unitAt(at: Point, kind?: "tile" | "band"): { kind: "tile" | "band"; unit: (Tile | BandLine)[] } | null {
+    const band = kind !== "tile" ? this.bandUnitAt(at) : null;
+    if (band) return { kind: "band", unit: band.unit };
+    const tile = kind !== "band" ? this.tileUnitAt(at) : null;
+    return tile ? { kind: "tile", unit: tile.unit } : null;
+  }
+
+  /**
+   * A click of the tool Zusammensetzen: on a part chosen, it is selected (its images are offered); on an image offered, it
+   * goes in; on a tile (band line) made, it goes in and is selected – the first one decides whether a tile or a band is
+   * put together.
+   */
   private composeClick(at: Point): void {
-    const c = this.composing!;
-    const tol = this.patch ? 1e-6 * sizeOf(this.patch) : 1e-9;
+    const c = this.composing;
+    if (!c) {
+      const first = this.unitAt(at);
+      if (first) this.take(first.kind, first.unit);
+      return;
+    }
     const chosen = this.nearestHit(c.chosen, at);
     if (chosen) {
-      this.composing = { ...c, chosen: c.chosen.filter((u) => u !== chosen) };
+      this.composing = { ...c, active: chosen };
       return;
     }
     const image = this.nearestHit(this.images(), at);
@@ -330,23 +344,45 @@ export class TileEditor {
       this.composing = { ...c, chosen: [...c.chosen, image] };
       return;
     }
-    const other = c.kind === "tile" ? this.tileUnitAt(at) : this.bandUnitAt(at);
-    if (other && !c.chosen.some((u) => samePlace(u, other.unit, tol))) this.composing = { ...c, sources: [...c.sources, other.unit], chosen: [...c.chosen, other.unit] };
+    const other = this.unitAt(at, c.kind);
+    if (other) this.take(other.kind, other.unit);
   }
 
-  /** Begin a composite from the tile or band line (or composite) `id`, as from the list: the tool of its kind taken up. */
-  composeFrom(id: string): void {
+  /**
+   * A tile or band line made (or a composite one) taken into the composite and selected – the first begins it; one taken
+   * in already is only selected. One of the other kind is refused.
+   */
+  private take(kind: "tile" | "band", unit: (Tile | BandLine)[]): void {
+    const c = this.composing;
+    if (!c) {
+      this.composing = { kind, chosen: [unit], active: unit };
+      return;
+    }
+    if (kind !== c.kind) return;
+    const tol = this.patch ? 1e-6 * sizeOf(this.patch) : 1e-9;
+    const there = c.chosen.find((u) => samePlace(u, unit, tol));
+    this.composing = there ? { ...c, active: there } : { ...c, chosen: [...c.chosen, unit], active: unit };
+  }
+
+  /** A click on an entry of the list: with the tool Zusammensetzen it is taken in (as a click on it); true if so. */
+  private listClick(id: string): boolean {
+    if (this.tool !== "compose" || !this.patch) return false;
     const tile = this.tiles.find((t) => t.id === id);
     const tg = this.tileGroups.find((g) => g.id === id);
     const band = this.bands.find((b) => b.id === id);
     const bg = this.bandGroups.find((g) => g.id === id);
     const unit: (Tile | BandLine)[] | undefined = tile ? [tile] : tg?.tiles ?? (band ? [band] : bg?.lines);
-    if (!unit || !this.patch) return;
-    const kind = tile || tg ? "tile" : "band";
-    this.tool = kind;
-    this.chain = null;
-    this.composing = { kind, sources: [unit], chosen: [unit] };
+    if (unit) this.take(tile || tg ? "tile" : "band", unit);
     this.changed();
+    return true;
+  }
+
+  /** Take the part selected out again; the last one left is selected then. */
+  private dropActive(): void {
+    const c = this.composing;
+    if (!c) return;
+    const chosen = c.active ? c.chosen.filter((u) => u !== c.active) : c.chosen.slice(0, -1);
+    this.composing = chosen.length ? { ...c, chosen, active: chosen[chosen.length - 1] } : null;
   }
 
   /** The composite tile (band) of the parts chosen; at least two. */
@@ -376,20 +412,10 @@ export class TileEditor {
     if (this.tool === "select") {
       const id = this.bandAt(at) ?? this.tileAt(at);
       this.selected = id ? (shift ? (this.selected.includes(id) ? this.selected.filter((x) => x !== id) : [...this.selected, id]) : [id]) : shift ? this.selected : [];
-    } else if (this.composing) {
-      this.composeClick(at);
+    } else if (this.tool === "compose") {
+      if (this.patch) this.composeClick(at);
     } else {
       const a = this.aim(at, alt);
-      // Before the first corner, on a tile (band line) made – where nothing snaps, or with Shift or Alt held: compose from
-      // it and its images.
-      if (!this.chain && (shift || alt || !a.snapped) && this.patch) {
-        const unit = this.tool === "tile" ? this.tileUnitAt(at) : this.bandUnitAt(at);
-        if (unit) {
-          this.composing = { kind: this.tool, sources: [unit.unit], chosen: [unit.unit] };
-          this.changed();
-          return;
-        }
-      }
       if (a.refused || !a.next) return;
       if (a.closed) {
         this.chain = null;
@@ -409,7 +435,7 @@ export class TileEditor {
     if (this.composing) {
       if (e.key === "Escape") this.composing = null;
       else if (e.key === "Enter") this.finishComposing();
-      else if (e.key === "Backspace" && this.composing.chosen.length) this.composing = { ...this.composing, chosen: this.composing.chosen.slice(0, -1) };
+      else if (e.key === "Backspace" || e.key === "Delete") this.dropActive();
       else return false;
       this.changed();
       return true;
@@ -508,6 +534,7 @@ export class TileEditor {
     }
     drawLines(ctx, [...this.bands, ...this.bandGroups.flatMap((g) => g.lines.map((l) => ({ ...l, id: g.id })))], px, this.selected);
     if (this.composing) this.drawComposing(ctx, px);
+    else if (this.tool === "compose") this.drawComposeAim(ctx, px);
     else if (this.tool !== "select" && this.pointer) {
       const aim = this.aim(this.pointer, alt);
       const chain = aim.next && !aim.closed ? aim.next : this.chain;
@@ -559,7 +586,16 @@ export class TileEditor {
     ctx.restore();
   }
 
-  /** Composing: the images on offer dashed (the one under the pointer stronger), the parts chosen marked. */
+  /** The tool Zusammensetzen, nothing begun: the tile or band line under the pointer, which a click would begin with. */
+  private drawComposeAim(ctx: CanvasRenderingContext2D, px: number): void {
+    const u = this.pointer ? this.unitAt(this.pointer) : null;
+    if (!u) return;
+    ctx.strokeStyle = "rgba(37, 99, 235, 0.8)";
+    ctx.lineWidth = 3 * px;
+    for (const s of u.unit) ctx.stroke(new Path2D("closed" in s ? bandPathOf(s) : tilePath(s)));
+  }
+
+  /** Composing: the images on offer dashed (the one under the pointer stronger), the parts chosen marked, the one selected most. */
   private drawComposing(ctx: CanvasRenderingContext2D, px: number): void {
     const c = this.composing!;
     const images = this.images();
@@ -581,15 +617,15 @@ export class TileEditor {
     }
     ctx.setLineDash([]);
     for (const u of c.chosen) {
-      const hot = u === under;
+      const selected = u === c.active;
       for (const s of u) {
         const path = outline(s);
         if (!("closed" in s)) {
-          ctx.fillStyle = "rgba(37, 99, 235, 0.18)";
+          ctx.fillStyle = selected ? "rgba(37, 99, 235, 0.32)" : "rgba(37, 99, 235, 0.14)";
           ctx.fill(path);
         }
-        ctx.strokeStyle = hot ? "rgba(220, 38, 38, 0.8)" : "rgba(37, 99, 235, 0.8)";
-        ctx.lineWidth = 3.5 * px;
+        ctx.strokeStyle = selected ? "#1d4ed8" : u === under ? "rgba(37, 99, 235, 0.95)" : "rgba(37, 99, 235, 0.6)";
+        ctx.lineWidth = (selected ? 4.5 : 3) * px;
         ctx.stroke(path);
       }
     }
@@ -610,14 +646,19 @@ export class TileEditor {
       const one = c.kind === "tile" ? "Kachel" : "Bandlinie";
       const parts = n === 1 ? "1 Teil" : `${n} Teile`;
       const images = this.images().length;
-      return `${what}: ${parts} · Klick auf ein Bild (gestrichelt${images ? "" : " – hier keines in Sicht"}) nimmt es dazu, auf einen gewählten Teil nimmt ihn heraus, auf eine andere ${one} nimmt sie mit ihren Bildern dazu · Eingabetaste: ${n >= 2 ? "fertig" : "fertig ab zwei Teilen"} · ⌫ nimmt den letzten Teil zurück · Esc bricht ab`;
+      return `${what}: ${parts} · Kopien des ausgewählten Teils gestrichelt${images ? "" : " (hier keine in Sicht)"} – Klick nimmt eine dazu · Klick auf einen Teil wählt ihn aus und zeigt seine Kopien · Klick auf eine andere ${one} (auch in der Liste rechts) nimmt sie dazu · ⌫ nimmt den ausgewählten Teil heraus · Eingabetaste: ${n >= 2 ? "fertig" : "fertig ab zwei Teilen"} · Esc bricht ab`;
+    }
+    if (this.tool === "compose") {
+      return this.hasTiles || this.hasBands
+        ? "Zusammensetzen: eine Kachel oder Bandlinie anklicken (im Bild oder in der Liste rechts) – ihre Kopien unter der Symmetrie erscheinen, dazu andere Kacheln (Bandlinien) und deren Kopien; daraus wird eine zusammengesetzte Kachel (ein Band)"
+        : "Zusammensetzen: erst Kacheln (M) oder Bandlinien (N) zeichnen";
     }
     const aim = this.pointer ? this.aim(this.pointer, alt) : null;
     const where = aim?.circle ? "Kreis: die nächste Kante wird ein Bogen darauf" : aim?.snapped ? "rastet ein" : alt ? "frei (Alt)" : "frei – keine Ecke des Motivs in der Nähe";
     const what = this.tool === "band" ? "Band" : "Kachel";
     if (!this.chain) {
       const made = this.tool === "band" ? this.hasBands : this.hasTiles;
-      const compose = made ? ` · Shift-Klick auf ${this.tool === "band" ? "eine Bandlinie" : "eine Kachel"} (ohne Shift: wo nichts einrastet): aus ihr und ihren Bildern unter der Symmetrie eine zusammengesetzte machen` : "";
+      const compose = made ? " · zusammensetzen aus Gezeichnetem und seinen Kopien: Werkzeug Zusammensetzen (G)" : "";
       return `${what}: erste Ecke anklicken (${where})${compose} · Alt: ohne Einrasten · Esc legt das Werkzeug weg`;
     }
     const n = this.chain.corners.length;
@@ -679,9 +720,10 @@ export class TileEditor {
         colour(t.look.stroke, usual.stroke!, "Umriss", (stroke) => restyle(t.id, (l) => ({ ...l, stroke }))),
         line,
       );
-      li.append(look, this.composeButton(t.id, "Kachel"));
+      li.append(look);
       li.addEventListener("click", (e) => {
         if ((e.target as Element).closest("input, select, button")) return;
+        if (this.listClick(t.id)) return;
         this.selected = e.shiftKey ? (this.selected.includes(t.id) ? this.selected.filter((x) => x !== t.id) : [...this.selected, t.id]) : [t.id];
         this.changed();
       });
@@ -700,8 +742,9 @@ export class TileEditor {
       const li = document.createElement("li");
       li.dataset.id = b.id;
       li.classList.toggle("selected", this.selected.includes(b.id));
-      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text, this.composeButton(b.id, "Bandlinie"));
+      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text);
       li.addEventListener("click", (e) => {
+        if (this.listClick(b.id)) return;
         this.selected = e.shiftKey ? (this.selected.includes(b.id) ? this.selected.filter((x) => x !== b.id) : [...this.selected, b.id]) : [b.id];
         this.changed();
       });
@@ -715,21 +758,6 @@ export class TileEditor {
       Object.assign(document.createElement("h2"), { textContent: "Bandlinien" }),
       ...(bandRows.length ? [bandList] : [Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) reihum Ecken anklicken. Breite und Flechtung bekommen die Bänder im Mosaik." })]),
     );
-  }
-
-  /** A button in the list: compose from this item and its images. */
-  private composeButton(id: string, what: string): HTMLButtonElement {
-    const b = Object.assign(document.createElement("button"), {
-      className: "compose",
-      textContent: "Zusammensetzen …",
-      title: this.patch ? `Aus ${id} und ihren Bildern unter der Symmetrie eine zusammengesetzte ${what} machen: Bilder anklicken, Eingabetaste (sie heisst dann KG…, ein Band BG…)` : "Noch kein Orbifold: ohne Symmetrie keine Bilder",
-      disabled: !this.patch,
-    });
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.composeFrom(id);
-    });
-    return b;
   }
 
   // --- files -------------------------------------------------------------------------

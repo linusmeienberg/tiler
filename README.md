@@ -271,27 +271,36 @@ es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mos
 
 **Zusammengesetzte Kacheln und Bänder.** Kacheln und Bandlinien werden nicht von
 selbst über die Ebene ausgebreitet: Eine Kachel kann über mehrere Kopien des Orbifolds
-reichen, ihre Bilder würden sich dann überschneiden. Oft gehören aber mehrere Bilder
-einer Kachel zusammen, etwa die um ein Drehzentrum. Dafür klickt man in der Liste rechts bei
-einer Kachel (Bandlinie) auf »Zusammensetzen …«, oder mit dem Werkzeug Kachel (bzw.
-Band) vor der ersten Ecke auf eine schon gezeichnete: mit Shift oder Alt überall, ohne
-dort, wo nichts einrastet. Ihre Bilder unter der Symmetriegruppe erscheinen
-gestrichelt; ein Klick auf ein Bild nimmt es dazu, ein Klick auf einen gewählten Teil
-nimmt ihn wieder heraus. Ein Klick auf eine andere Kachel nimmt auch sie mit ihren
-Bildern dazu. Die Eingabetaste macht daraus eine zusammengesetzte Kachel `KG1`
-(ein Band `BG1`), ab zwei Teilen; Esc bricht ab. Jeder Teil behält sein Aussehen,
-eine Farbänderung in der Liste gilt für alle Teile. Die ursprüngliche Kachel bleibt.
-Im Satz stehen zusammengesetzte Kacheln als `<g id="KG1" class="tile-group">` mit
-einem Pfad je Teil (`#KG1-1`, …), Bänder ebenso. Im Mosaik sind sie ein Stück der
-Bibliothek und werden als eines platziert, gedreht und gespiegelt; die Linien eines
-zusammengesetzten Bandes verbinden sich zu Strängen wie alle anderen.
+reichen, ihre Kopien würden sich dann überschneiden. Oft gehören aber Kopien
+zusammen, etwa die um ein Drehzentrum, auch von verschiedenen Kacheln. Das Werkzeug
+**Zusammensetzen** (G) macht daraus ein Stück:
+
+1. Eine Kachel (oder Bandlinie) anklicken, im Bild oder in der Liste rechts: Sie ist der erste Teil und ausgewählt;
+   ihre Kopien unter der Symmetriegruppe erscheinen gestrichelt.
+2. Ein Klick auf eine Kopie nimmt sie dazu. Ein Klick auf eine andere Kachel (auch in der Liste) nimmt
+   auch sie dazu und wählt sie aus: Jetzt erscheinen ihre Kopien. Ein Klick auf einen
+   Teil wählt ihn aus, ⌫ nimmt den ausgewählten heraus.
+3. Die Eingabetaste macht ab zwei Teilen eine zusammengesetzte Kachel `KG1` (ein Band
+   `BG1`); Esc bricht ab.
+
+Kacheln und Bänder bleiben dabei getrennt: Der erste Teil entscheidet, was entsteht.
+Jeder Teil behält
+sein Aussehen, eine Farbänderung in der Liste gilt für alle Teile; die Kacheln, aus
+denen es entstand, bleiben. Im Satz stehen zusammengesetzte Kacheln als
+`<g id="KG1" class="tile-group">` mit einem Pfad je Teil (`#KG1-1`, …), Bänder
+ebenso. Im Mosaik sind sie ein Stück der Bibliothek und werden als eines platziert,
+gedreht und gespiegelt; die Linien eines zusammengesetzten Bandes verbinden sich zu
+Strängen wie alle anderen.
 
 ### 7. Ein Mosaik zusammensetzen
 
 Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder der
 Parkettierung übernehmen« legt die dort gezeichneten in die **Bibliothek** rechts,
 »Kacheln und Bänder laden …« (oder Hineinziehen) gespeicherte Sätze; von dort zieht man sie ins Bild, so oft man will. Bandlinien
-rasten ein wie Kacheln, mit ihren Ecken und Kanten.
+rasten ein wie Kacheln, mit ihren Ecken und Kanten. Kommen mehrere Ecken oder lose
+Enden eines Stücks zugleich Ecken des Mosaiks (oder seiner Kopien im Rapport) nahe,
+rasten alle zusammen ein: Das Stück wird als Ganzes so gedreht und verschoben, dass
+sie aufeinanderliegen. Ein Paar, das nicht zu den anderen passt, bleibt aussen vor.
 
 Erst hier werden aus Bandlinien **Bänder**: Linien, deren Enden exakt aneinanderliegen –
 auch über den Rapport hinweg –, verbinden sich zu Strängen. Treffen an einer Stelle mehr
@@ -308,9 +317,26 @@ eine Kante der anderen, wird sie genau daran ausgerichtet. Ausgewählte Kacheln
 (Klick, Shift-Klick, ⌘A) zieht man zusammen; R dreht sie um 15° (Shift+R zurück),
 S spiegelt sie, ⌘D verdoppelt, Entf löscht.
 
-Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Ecken fest: den Ursprung
+Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Punkten fest: den Ursprung
 und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt. Seine Kopien
-erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). »Rapport als SVG/PNG
+erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). Sie sind nur Bilder der
+Zelle des Rapports, nicht neu berechnet: Bearbeitet wird das Original – Kreuzungen
+dreht man in der Zelle um, die Kopien folgen. Die Punkte müssen nicht
+auf dem Motiv liegen: Sie rasten an Ecken ein, die Enden der Verschiebungen auch dort,
+wo die Kopie eine Ecke genau auf eine Ecke des Mosaiks legt – etwa das Ende eines
+Bandes auf den Anfang seiner Fortsetzung. Sonst (und mit Alt) liegen sie frei. Für die
+Wiederholung zählen nur die Verschiebungen; der Ursprung legt bloss die Zelle für den
+Export fest. Einen festgelegten Rapport passt man im selben Werkzeug ein, als Parallelogramm: Ursprung
+und die Enden der Verschiebungen (violette Punkte) ziehen, oder eine Seite – sie
+verschiebt sich parallel und rastet ein, wo sie durch eine Ecke oder ein Bandende geht.
+Eine gezogene Ecke rastet an Ecken ein, sonst dort, wo eine Seite, die sie mitbewegt,
+durch ein loses Bandende läuft, oder auf einer geraden Kachelkante; wo zwei solche
+Linien sich schneiden, am Schnittpunkt. Die Linien erscheinen dabei gestrichelt orange.
+Die Kopien folgen; ⌘Z nimmt es zurück.
+
+Die **Naht** zeigt, ob der Rapport stimmt: Jedes lose Ende eines Bandes ist grün
+markiert, wenn dort das Ende einer Kopie liegt und das Band weitergeht, sonst rot.
+Die Statuszeile zählt sie. »Rapport als SVG/PNG
 exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei einem
 rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
 das Mosaik, wie es ist.
@@ -404,7 +430,7 @@ Zeichnung übrig.
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
 | Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
-| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Ecken), ⌘Z / ⇧⌘Z |
+| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Punkte; Ecken und Seiten ziehen passt ihn ein, die Naht grün/rot), ⌘Z / ⇧⌘Z |
 | Parkettierung | V Auswahl, M Kachel, N Bandlinie (Alt: ohne Einrasten, Eingabetaste schliesst die Kachel bzw. beendet die Linie, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alles, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für Kacheln und Bandlinien |
 
 ## Hintergrund

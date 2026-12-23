@@ -11,8 +11,9 @@
  * The mosaic has its own history, is kept in the browser and saved as a
  * ».mosaic.svg« file.
  */
+import type { Rapport } from "../core/mosaic";
 import {
-  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared,
+  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared, translationSnap, seamOf,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
 import { bandBounds, bandDistance, bandPath, type BandGroup, type BandLine, type BandLook } from "../core/band";
@@ -33,7 +34,82 @@ type Drag =
   /** Placements moved together: where it began, their motions then, and the one grabbed (it snaps). */
   | { type: "move"; start: Vec; ids: string[]; motions: Map<string, Motion>; grabbed: string; moved: boolean }
   /** A tile of the library carried in from the panel; its placement under the pointer. */
-  | { type: "new"; placement: Placement; offset: Vec };
+  | { type: "new"; placement: Placement; offset: Vec }
+  /** The rapport fitted: its origin (the cell moved along) or the end of one of its translations dragged. */
+  | { type: "rapport"; part: RapportPart; moved: boolean; snapped: Vec | null; guides: Guide[] };
+
+/** A line a corner of the rapport snaps onto: infinite (through a loose end), or a straight edge of a tile. */
+interface Guide {
+  p: Vec;
+  d: Vec;
+  /** A segment from p to p + d, else the whole line. */
+  segment: boolean;
+}
+
+/**
+ * A handle of the rapport: its origin, the ends of its translations a and b, or a side of its cell – »s0« the side through
+ * the origin along b, »s1« the one opposite; »t0« the side through the origin along a, »t1« the one opposite.
+ */
+type RapportPart = "origin" | "a" | "b" | "s0" | "s1" | "t0" | "t1";
+const SIDES = ["s0", "s1", "t0", "t1"] as const;
+type Side = (typeof SIDES)[number];
+
+/** The coordinates of `p` in the cell: p = origin + s·a + t·b. */
+function cellCoords(r: Rapport, p: Vec): [number, number] {
+  const det = r.a.x * r.b.y - r.a.y * r.b.x;
+  const [x, y] = [p.x - r.origin.x, p.y - r.origin.y];
+  return [(x * r.b.y - y * r.b.x) / det, (r.a.x * y - r.a.y * x) / det];
+}
+
+/** The ends of a side of the cell. */
+function sideOf(r: Rapport, side: Side): [Vec, Vec] {
+  const at = (s: number, t: number): Vec => ({ x: r.origin.x + s * r.a.x + t * r.b.x, y: r.origin.y + s * r.a.y + t * r.b.y });
+  return side === "s0" ? [at(0, 0), at(0, 1)] : side === "s1" ? [at(1, 0), at(1, 1)] : side === "t0" ? [at(0, 0), at(1, 0)] : [at(0, 1), at(1, 1)];
+}
+
+/** The foot of `p` on a guide (on a segment: within it). */
+function guideFoot(g: Guide, p: Vec): Vec {
+  let k = ((p.x - g.p.x) * g.d.x + (p.y - g.p.y) * g.d.y) / (g.d.x * g.d.x + g.d.y * g.d.y);
+  if (g.segment) k = Math.max(0, Math.min(1, k));
+  return { x: g.p.x + k * g.d.x, y: g.p.y + k * g.d.y };
+}
+
+function guideDistance(g: Guide, p: Vec): number {
+  const f = guideFoot(g, p);
+  return Math.hypot(f.x - p.x, f.y - p.y);
+}
+
+/** Where two guides cross (on segments: within them); null if parallel or outside. */
+function crossing(g: Guide, h: Guide): Vec | null {
+  const den = g.d.x * h.d.y - g.d.y * h.d.x;
+  if (Math.abs(den) <= 1e-12 * Math.hypot(g.d.x, g.d.y) * Math.hypot(h.d.x, h.d.y)) return null;
+  const [x, y] = [h.p.x - g.p.x, h.p.y - g.p.y];
+  const k = (x * h.d.y - y * h.d.x) / den;
+  const m = (x * g.d.y - y * g.d.x) / den;
+  const eps = 1e-9;
+  if ((g.segment && (k < -eps || k > 1 + eps)) || (h.segment && (m < -eps || m > 1 + eps))) return null;
+  return { x: g.p.x + k * g.d.x, y: g.p.y + k * g.d.y };
+}
+
+function segmentDistance(p: Vec, a: Vec, b: Vec): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy);
+}
+
+/** Whether `at` lies in the cell of the rapport (`reach` beyond its border too); without a rapport everywhere. */
+function inCell(r: Rapport | undefined, at: Vec, reach: number): boolean {
+  if (!r) return true;
+  const det = r.a.x * r.b.y - r.a.y * r.b.x;
+  const [x, y] = [at.x - r.origin.x, at.y - r.origin.y];
+  const s = (x * r.b.y - y * r.b.x) / det;
+  const t = (r.a.x * y - r.a.y * x) / det;
+  const [ds, dt] = [reach / Math.hypot(r.a.x, r.a.y), reach / Math.hypot(r.b.x, r.b.y)];
+  return s >= -ds && s <= 1 + ds && t >= -dt && t <= 1 + dt;
+}
+
+/** Two translations that span no cell. */
+const parallel = (a: Vec, b: Vec): boolean => Math.abs(a.x * b.y - a.y * b.x) <= 1e-9 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y);
 
 export class MosaicEditor {
   readonly history = new History<MosaicDoc>(restore() ?? emptyMosaic());
@@ -45,6 +121,9 @@ export class MosaicEditor {
   /** The placements while being dragged (not yet a step of the history). */
   private preview: MosaicDoc | null = null;
   private pointer: Vec | null = null;
+  private alt = false;
+  /** The bands of the mosaic as last drawn: computed again only when it changes. */
+  private bandCache: { doc: MosaicDoc; copies: boolean; bands: ReturnType<typeof mosaicBands> } | null = null;
   private scale = 1;
   /** Corners of the rapport given so far. */
   private rapport: Vec[] = [];
@@ -99,6 +178,127 @@ export class MosaicEditor {
     return null;
   }
 
+  /**
+   * A point of the rapport near `at`: a corner of the mosaic; for the end of a translation from `base` also where the copy
+   * puts a corner exactly onto another (translationSnap) – the nearer one. Else (or with Alt) `at` itself, free.
+   */
+  private rapportPoint(at: Vec, alt: boolean, base?: Vec): { at: Vec; snapped: boolean } {
+    if (alt) return { at, snapped: false };
+    const corner = this.cornerAt(at);
+    const doc = this.history.current;
+    const joined = base ? translationSnap([...placedTiles(doc), ...placedBands(doc)].flatMap((t) => t.corners), base, at, this.radius()) : null;
+    const d = (p: Vec | null): number => (p ? Math.hypot(p.x - at.x, p.y - at.y) : Infinity);
+    const best = d(joined) < d(corner) ? joined : corner;
+    return best ? { at: best, snapped: true } : { at, snapped: false };
+  }
+
+  /** The handle of the rapport at `at`: its origin or the end of a translation. */
+  private rapportHandleAt(at: Vec): RapportPart | null {
+    const r = this.history.current.rapport;
+    if (!r) return null;
+    const o = r.origin;
+    const handles = { origin: o, a: { x: o.x + r.a.x, y: o.y + r.a.y }, b: { x: o.x + r.b.x, y: o.y + r.b.y } };
+    let best: RapportPart | null = null;
+    let reach = this.radius();
+    for (const [part, p] of Object.entries(handles) as ["origin" | "a" | "b", Vec][]) {
+      const dist = Math.hypot(p.x - at.x, p.y - at.y);
+      if (dist <= reach) [best, reach] = [part, dist];
+    }
+    if (best) return best;
+    // a side, anywhere along it
+    for (const side of SIDES) {
+      const [p, q] = sideOf(r, side);
+      const dist = segmentDistance(at, p, q);
+      if (dist <= reach) [best, reach] = [side, dist];
+    }
+    return best;
+  }
+
+  /**
+   * Where a corner of the rapport goes, dragged to `at`: the origin (the cell moved along) or the end of a or b. Unless
+   * `alt`, it snaps: first onto a point (rapportPoint: a corner, or where the copy puts a corner onto another); else where
+   * two guides cross, else onto the nearest guide – a guide is a line on which a side of the cell, moved by this corner,
+   * passes through a loose end of a band, or a straight edge of a tile (the corner on it).
+   */
+  private cornerMoved(r: Rapport, part: "origin" | "a" | "b", at: Vec, alt: boolean): { at: Vec; snapped: boolean; guides: Guide[] } {
+    if (alt) return { at, snapped: false, guides: [] };
+    const point = this.rapportPoint(at, false, part === "origin" ? undefined : r.origin);
+    if (point.snapped) return { ...point, guides: [] };
+    const doc = this.history.current;
+    const sub = (p: Vec, q: Vec): Vec => ({ x: p.x - q.x, y: p.y - q.y });
+    const guides: Guide[] = [];
+    for (const { at: e } of seamOf(doc)) {
+      if (part === "origin") {
+        // the cell moved: a side through e – the origin on a line along a or b through e, or e less the other one
+        for (const [dir, other] of [[r.a, r.b], [r.b, r.a]] as const) {
+          guides.push({ p: e, d: dir, segment: false }, { p: sub(e, other), d: dir, segment: false });
+        }
+      } else {
+        const other = part === "a" ? r.b : r.a;
+        // the side from the origin to this corner through e; the opposite one (shifted by the other translation) through e;
+        // the side from this corner along the other translation through e
+        guides.push({ p: r.origin, d: sub(e, r.origin), segment: false });
+        guides.push({ p: r.origin, d: sub(sub(e, other), r.origin), segment: false });
+        guides.push({ p: e, d: other, segment: false });
+      }
+    }
+    for (const t of placedTiles(doc))
+      t.edges.forEach((edge, i) => {
+        if (edge.kind !== "segment") return;
+        const [p, q] = [t.corners[i], t.corners[(i + 1) % t.corners.length]];
+        guides.push({ p, d: sub(q, p), segment: true });
+      });
+    const reach = this.radius();
+    const usable = guides.filter((g) => Math.hypot(g.d.x, g.d.y) > 1e-12 && guideDistance(g, at) <= reach);
+    // where two guides cross, near
+    let best: { at: Vec; d: number; guides: Guide[] } | null = null;
+    for (let i = 0; i < usable.length; i++)
+      for (let j = i + 1; j < usable.length; j++) {
+        const x = crossing(usable[i], usable[j]);
+        const dist = x ? Math.hypot(x.x - at.x, x.y - at.y) : Infinity;
+        if (x && dist <= reach && (!best || dist < best.d)) best = { at: x, d: dist, guides: [usable[i], usable[j]] };
+      }
+    if (best) return { at: best.at, snapped: true, guides: best.guides };
+    let one: { at: Vec; d: number; g: Guide } | null = null;
+    for (const g of usable) {
+      const p = guideFoot(g, at);
+      const dist = Math.hypot(p.x - at.x, p.y - at.y);
+      if (!one || dist < one.d) one = { at: p, d: dist, g };
+    }
+    return one ? { at: one.at, snapped: true, guides: [one.g] } : { at, snapped: false, guides: [] };
+  }
+
+  /**
+   * The rapport with `side` moved parallel so that it passes through `at` – or, unless `alt`, through the corner of the
+   * mosaic (a corner of a tile, an end of a band line) nearest to that line within reach; the sides next to it stay on their
+   * lines. Null where the cell would fold up.
+   */
+  private sideMoved(r: Rapport, side: Side, at: Vec, alt: boolean): { r: Rapport; snapped: Vec | null } | null {
+    const along = side[0] === "s" ? 0 : 1;
+    const coord = (p: Vec): number => cellCoords(r, p)[along];
+    // how far one unit of the coordinate is, across the side
+    const det = Math.abs(r.a.x * r.b.y - r.a.y * r.b.x);
+    const unit = det / Math.hypot(along === 0 ? r.b.x : r.a.x, along === 0 ? r.b.y : r.a.y);
+    let target = coord(at);
+    let snapped: Vec | null = null;
+    if (!alt) {
+      let reach = this.radius();
+      const doc = this.history.current;
+      for (const p of [...placedTiles(doc), ...placedBands(doc)].flatMap((t) => t.corners)) {
+        const off = Math.abs(coord(p) - coord(at)) * unit;
+        if (off <= reach) [snapped, reach, target] = [p, off, coord(p)];
+      }
+    }
+    const [v, w] = along === 0 ? [r.a, r.b] : [r.b, r.a];
+    // the side at 0 moves the origin and shortens v; the side at 1 only changes v's length
+    const lambda = side[1] === "0" ? target : target - 1;
+    const length = side[1] === "0" ? 1 - lambda : 1 + lambda;
+    if (length < 0.02) return null;
+    const origin = side[1] === "0" ? { x: r.origin.x + lambda * v.x, y: r.origin.y + lambda * v.y } : r.origin;
+    const nv = { x: v.x * length, y: v.y * length };
+    return { r: along === 0 ? { origin, a: nv, b: w } : { origin, a: w, b: nv }, snapped };
+  }
+
   /** The corner of a placed tile nearest to `at` within reach. */
   private cornerAt(at: Vec): Vec | null {
     let best: Vec | null = null;
@@ -113,27 +313,32 @@ export class MosaicEditor {
   // --- input on the stage ----------------------------------------------------------------
 
   /** Pointer down on the stage; true if the mosaic takes it (otherwise the view is panned). */
-  down(at: Vec, scale: number, shift: boolean): boolean {
+  down(at: Vec, scale: number, shift: boolean, alt = false): boolean {
     this.scale = scale;
     if (this.tool === "rapport") {
-      const corner = this.cornerAt(at);
-      if (!corner) return false;
+      // On a handle of the rapport there is: fit it.
+      const handle = this.rapport.length ? null : this.rapportHandleAt(at);
+      if (handle) {
+        this.drag = { type: "rapport", part: handle, moved: false, snapped: null, guides: [] };
+        this.changed();
+        return true;
+      }
+      const corner = this.rapportPoint(at, alt, this.rapport[0]).at;
       this.rapport = [...this.rapport, corner];
       if (this.rapport.length === 3) {
         const [o, a, b] = this.rapport;
         const r = { origin: o, a: { x: a.x - o.x, y: a.y - o.y }, b: { x: b.x - o.x, y: b.y - o.y } };
         this.rapport = [];
-        if (Math.abs(r.a.x * r.b.y - r.a.y * r.b.x) > 1e-9 * Math.hypot(r.a.x, r.a.y) * Math.hypot(r.b.x, r.b.y)) {
-          this.history.apply({ ...this.history.current, rapport: r });
-          this.tool = "select";
-        }
+        // still the tool Rapport: its points are there to fit it
+        if (!parallel(r.a, r.b)) this.history.apply({ ...this.history.current, rapport: r });
       }
       this.changed();
       return true;
     }
-    // A crossing of the bands: the other one goes over, at every copy of it.
+    // A crossing of the bands: the other one goes over, at every copy of it – clicked in the original, the cell of the
+    // rapport (the copies around are pictures only).
     const now = this.history.current;
-    const turnedDoc = withCrossingTurned(now, at, this.radius());
+    const turnedDoc = inCell(now.rapport, at, this.radius()) ? withCrossingTurned(now, at, this.radius()) : now;
     if (turnedDoc !== now) {
       this.history.apply(turnedDoc);
       return true;
@@ -153,13 +358,29 @@ export class MosaicEditor {
     return true;
   }
 
-  move(at: Vec | null, scale: number): void {
+  move(at: Vec | null, scale: number, alt = false): void {
     this.pointer = at;
+    this.alt = alt;
     this.scale = scale;
     const d = this.drag;
     if (!d || !at) return;
     const doc = this.history.current;
-    if (d.type === "move") {
+    if (d.type === "rapport") {
+      const r = doc.rapport!;
+      d.moved = true;
+      if (d.part === "origin" || d.part === "a" || d.part === "b") {
+        const point = this.cornerMoved(r, d.part, at, alt);
+        d.snapped = point.snapped ? point.at : null;
+        d.guides = point.guides;
+        const next =
+          d.part === "origin" ? { ...r, origin: point.at } : { ...r, [d.part]: { x: point.at.x - r.origin.x, y: point.at.y - r.origin.y } };
+        if (!parallel(next.a, next.b)) this.preview = { ...doc, rapport: next };
+      } else {
+        const next = this.sideMoved(r, d.part, at, alt);
+        d.snapped = next?.snapped ?? null;
+        if (next) this.preview = { ...doc, rapport: next.r };
+      }
+    } else if (d.type === "move") {
       d.moved ||= Math.hypot(at.x - d.start.x, at.y - d.start.y) * scale >= 3;
       if (!d.moved) return;
       const by = { x: at.x - d.start.x, y: at.y - d.start.y };
@@ -316,31 +537,39 @@ export class MosaicEditor {
       }
       ctx.globalAlpha = 1;
     };
-    // The copies of the rapport, faint, around the mosaic.
-    if (doc.rapport && this.showCopies) {
-      const { a, b } = doc.rapport;
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-        if (!i && !j) continue;
-        const by = { x: i * a.x + j * b.x, y: i * a.y + j * b.y };
-        const shift = { ...identityMotion(), e: by.x, f: by.y };
-        for (const t of tiles) paint(movedTile(t, shift), 0.45);
-      }
+    // The copies of the rapport are pictures only, faint around the original: the same paths moved – nothing in them is
+    // computed again, nor edited.
+    const copies = !!doc.rapport && this.showCopies;
+    const shifts: Vec[] = [];
+    if (copies) {
+      const { a, b } = doc.rapport!;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (i || j) shifts.push({ x: i * a.x + j * b.x, y: i * a.y + j * b.y });
+    }
+    for (const by of shifts) {
+      ctx.save();
+      ctx.translate(by.x, by.y);
+      for (const t of tiles) paint(t, 0.45);
+      ctx.restore();
     }
     for (const t of tiles) paint(t, 1);
-    // The bands: strands over the whole shown part (with the copies, so that strands are joined across the rapport) –
-    // found a step further round and cut to the cells shown, so that they are joined at the border as inside.
-    const copies = doc.rapport && this.showCopies;
-    const { strands, crossings } = mosaicBands(doc, copies ? 3 : 0);
-    ctx.save();
+    // The bands: with copies, the strands of the cell of the rapport – found with the cells next to it, so that they are
+    // joined across its border – cut to the cell; that cell drawn, and moved, as each copy.
+    const cache = this.bandCache;
+    const bands = cache && cache.doc === doc && cache.copies === copies ? cache.bands : mosaicBands(doc, copies ? 1 : 0);
+    this.bandCache = { doc, copies, bands };
+    const look = bandLookOf(doc);
     if (copies) {
-      const region = cellsRegion(doc.rapport!, 2);
-      ctx.beginPath();
-      region.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.closePath();
-      ctx.clip();
-    }
-    drawStrands(ctx, strands, crossings, bandLookOf(doc));
-    ctx.restore();
+      const cell = new Path2D();
+      cellsRegion(doc.rapport!, 0).forEach((p, i) => (i ? cell.lineTo(p.x, p.y) : cell.moveTo(p.x, p.y)));
+      cell.closePath();
+      for (const [by, alpha] of [...shifts.map((s): [Vec, number] => [s, 0.45]), [{ x: 0, y: 0 }, 1] as [Vec, number]]) {
+        ctx.save();
+        ctx.translate(by.x, by.y);
+        ctx.clip(cell);
+        drawStrands(ctx, bands.strands, bands.crossings, look, alpha);
+        ctx.restore();
+      }
+    } else drawStrands(ctx, bands.strands, bands.crossings, look);
     const carried = this.drag?.type === "new" ? [this.drag.placement.id] : [];
     drawLines(ctx, placedBands(doc).filter((b) => this.selected.includes(b.id) || carried.includes(b.id)), px, [...this.selected, ...carried]);
     for (const t of tiles) {
@@ -374,16 +603,75 @@ export class MosaicEditor {
     };
     if (this.tool === "rapport") {
       for (const p of this.rapport) ring(p, "#7c3aed");
-      const near = this.pointer && this.cornerAt(this.pointer);
-      if (near) ring(near, "#f59e0b");
+      // the handles of a rapport made: drag them to fit it
+      if (r && !this.rapport.length) {
+        const dot = (p: Vec): void => {
+          ctx.fillStyle = "#7c3aed";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5 * px, 0, 2 * Math.PI);
+          ctx.fill();
+        };
+        dot(r.origin);
+        dot({ x: r.origin.x + r.a.x, y: r.origin.y + r.a.y });
+        dot({ x: r.origin.x + r.b.x, y: r.origin.y + r.b.y });
+      }
+      const handle = this.drag?.type === "rapport" ? this.drag.part : null;
+      const hover = !handle && !this.rapport.length && this.pointer ? this.rapportHandleAt(this.pointer) : null;
+      // a side dragged or under the pointer: stronger
+      const side = (SIDES as readonly string[]).includes(handle ?? hover ?? "") ? ((handle ?? hover) as Side) : null;
+      if (r && side) {
+        const [p, q] = sideOf(r, side);
+        ctx.strokeStyle = "#7c3aed";
+        ctx.lineWidth = 3.5 * px;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+      }
+      if (this.drag?.type === "rapport" && handle) {
+        // what it snaps onto: the point, and the guides through it
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.9)";
+        ctx.lineWidth = 1.5 * px;
+        ctx.setLineDash([5 * px, 4 * px]);
+        for (const g of this.drag.guides) {
+          const k = g.segment ? 1 : 1e4 / Math.max(1e-9, Math.hypot(g.d.x, g.d.y)) * px;
+          const from = g.segment ? g.p : { x: g.p.x - k * g.d.x, y: g.p.y - k * g.d.y };
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y);
+          ctx.lineTo(g.p.x + k * g.d.x, g.p.y + k * g.d.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        if (this.drag.snapped) ring(this.drag.snapped, "#f59e0b");
+      } else if (!side) {
+        const base = handle === "a" || handle === "b" ? r?.origin : handle ? undefined : this.rapport[0];
+        const near = this.pointer && this.rapportPoint(this.pointer, this.alt, base);
+        if (near?.snapped && (handle || !hover || this.rapport.length)) ring(near.at, "#f59e0b");
+      }
+      // the seam: loose ends of the bands, green where a copy goes on, red where not
+      if (r) for (const end of seamOf(doc)) {
+        ctx.fillStyle = end.joined ? "#16a34a" : "#dc2626";
+        ctx.beginPath();
+        if (end.joined) ctx.arc(end.at.x, end.at.y, 4 * px, 0, 2 * Math.PI);
+        else ctx.rect(end.at.x - 4 * px, end.at.y - 4 * px, 8 * px, 8 * px);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
 
   status(): string {
     if (this.tool === "rapport") {
+      const seam = this.history.current.rapport ? seamOf(this.doc) : [];
+      const open = seam.filter((e) => !e.joined).length;
+      const seamText = seam.length ? ` · Naht: ${open ? `${open} von ${seam.length} losen Enden ohne Fortsetzung (rot)` : `alle ${seam.length} losen Enden setzen sich fort (grün)`}` : "";
+      if (this.drag?.type === "rapport") {
+        const side = (SIDES as readonly string[]).includes(this.drag.part);
+        return `Rapport einpassen: ${side ? "die Seite verschiebt sich parallel und rastet ein, wo sie durch eine Ecke oder ein Bandende geht (orange)" : "rastet ein an Ecken, wo die Kopie eine Ecke genau auf eine des Mosaiks legt, wo eine Seite durch ein loses Bandende läuft und auf Kachelkanten (orange)"} · die Kopien folgen · Alt: frei${seamText}`;
+      }
       const step = ["den Ursprung", "das Ende der ersten Verschiebung", "das Ende der zweiten Verschiebung"][this.rapport.length];
-      return `Rapport: ${step} anklicken – eine Ecke einer Kachel; der Rapport wiederholt das Mosaik um diese zwei Verschiebungen · Esc bricht ab`;
+      const fit = this.history.current.rapport && !this.rapport.length ? `Ecken und Seiten des Rapports ziehen passt ihn ein${seamText} · oder neu: ` : "";
+      return `Rapport: ${fit}${step} anklicken – irgendwo; rastet ein an Ecken${this.rapport.length ? " und wo die Kopie eine Ecke genau auf eine des Mosaiks legt" : ""} (orange), Alt: frei · der Rapport wiederholt das Mosaik um die zwei Verschiebungen · Esc bricht ab`;
     }
     const n = this.selected.length;
     const doc = this.history.current;
@@ -450,7 +738,7 @@ export class MosaicEditor {
       Object.assign(document.createElement("h2"), { textContent: "Rapport" }),
       Object.assign(document.createElement("p"), {
         className: "info",
-        textContent: r ? `Verschiebungen ${len(r.a)} und ${len(r.b)} lang; mit dem Werkzeug Rapport (T) neu festlegen.` : "Noch keiner: mit dem Werkzeug Rapport (T) drei Ecken anklicken – Ursprung und die Enden zweier Verschiebungen.",
+        textContent: r ? `Verschiebungen ${len(r.a)} und ${len(r.b)} lang; mit dem Werkzeug Rapport (T) an seinen Punkten ziehen oder neu festlegen.` : "Noch keiner: mit dem Werkzeug Rapport (T) drei Punkte anklicken – Ursprung und die Enden zweier Verschiebungen.",
       }),
     );
   }

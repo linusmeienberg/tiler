@@ -1302,7 +1302,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   if (mode === "mosaic") {
     // On a tile it is moved (or the rapport given); elsewhere the view.
-    if (mosaicEditor.down(toWorld(view, s), view.scale, e.shiftKey)) drag = { type: "mosaic" };
+    if (mosaicEditor.down(toWorld(view, s), view.scale, e.shiftKey, e.altKey)) drag = { type: "mosaic" };
     else drag = { type: "pan", start: s, startView: view };
     requestRender();
     return;
@@ -1354,7 +1354,7 @@ canvas.addEventListener("pointermove", (e) => {
   altDown = e.altKey;
   if (mode === "generate") tileEditor.move(toWorld(view, s), view.scale);
   if (mode === "mosaic") {
-    mosaicEditor.move(toWorld(view, s), view.scale);
+    mosaicEditor.move(toWorld(view, s), view.scale, e.altKey);
     if (drag?.type === "mosaic") return requestRender();
   }
   if (drag?.type === "pan") {
@@ -2216,7 +2216,7 @@ generateTools = createToolList(
       label: "Kachel",
       icon: ICONS.tile,
       key: "M",
-      hint: "eine Kachel: reihum ihre Ecken anklicken; sie rasten am Motiv und am Orbifold ein, in jeder seiner Kopien. Die Kachel selbst gibt es einmal; ein Klick auf eine gezeichnete zeigt ihre Bilder unter der Symmetrie, aus denen eine zusammengesetzte Kachel wird. Für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
+      hint: "eine Kachel: reihum ihre Ecken anklicken; sie rasten am Motiv und am Orbifold ein, in jeder seiner Kopien. Die Kachel selbst gibt es einmal; mit ihren Kopien zusammensetzen lässt sie sich mit dem Werkzeug Zusammensetzen. Für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
     },
     {
@@ -2227,6 +2227,14 @@ generateTools = createToolList(
       hint: "eine Bandlinie, flach: reihum ihre Ecken anklicken, sie rasten ein wie bei der Kachel; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen. Erst im Mosaik werden Linien, die aneinanderstossen, zu Bändern verbunden, mit Breite und Flechtung",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
     },
+    {
+      id: "compose",
+      label: "Zusammensetzen",
+      icon: ICONS.compose,
+      key: "G",
+      hint: "Kacheln (oder Bandlinien) mit Kopien unter der Symmetrie zu einem Stück zusammensetzen: eine anklicken, ihre Kopien erscheinen gestrichelt und lassen sich anklicken; auch andere Kacheln und ihre Kopien. Eingabetaste: fertig",
+      unavailable: () => (!orbifold.current.group ? "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen." : tileEditor.hasTiles || tileEditor.hasBands ? null : "Noch nichts zum Zusammensetzen: erst Kacheln (M) oder Bandlinien (N) zeichnen."),
+    },
   ],
   () => tileEditor.tool,
   (id) => tileEditor.setTool((id ?? "select") as TileTool),
@@ -2236,7 +2244,7 @@ mosaicTools = createToolList(
   $("#tools-mosaic"),
   [
     { id: "select", label: "Auswahl", icon: ICONS.select, key: "V", hint: "Kacheln auswählen und ziehen; nahe an einer anderen rasten sie ein, Ecke auf Ecke und Kante an Kante; R dreht, S spiegelt" },
-    { id: "rapport", label: "Rapport", icon: ICONS.translation, key: "T", hint: "den Rapport festlegen: drei Ecken von Kacheln anklicken – den Ursprung und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt" },
+    { id: "rapport", label: "Rapport", icon: ICONS.translation, key: "T", hint: "den Rapport festlegen: drei Punkte anklicken – den Ursprung und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt; sie rasten an Ecken ein und dort, wo die Kopie eine Ecke genau auf eine des Mosaiks legt. Einen festgelegten passt Ziehen an seinen Ecken und Seiten ein – eine Ecke rastet auch ein, wo eine Seite durch ein loses Bandende läuft oder die Ecke auf einer Kachelkante liegt; lose Bandenden zeigen grün, wo eine Kopie das Band fortsetzt, rot, wo nicht" },
   ],
   () => mosaicEditor.tool,
   (id) => mosaicEditor.setTool((id ?? "select") as MosaicTool),
