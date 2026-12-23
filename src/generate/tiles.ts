@@ -357,20 +357,6 @@ export class TileEditor {
     this.composing = chosen.length ? { ...c, chosen, active: chosen[chosen.length - 1] } : null;
   }
 
-  /** Begin a composite from the tile or band line (or composite) `id`, as from the list: the tool Zusammensetzen taken up. */
-  composeFrom(id: string): void {
-    const tile = this.tiles.find((t) => t.id === id);
-    const tg = this.tileGroups.find((g) => g.id === id);
-    const band = this.bands.find((b) => b.id === id);
-    const bg = this.bandGroups.find((g) => g.id === id);
-    const unit: (Tile | BandLine)[] | undefined = tile ? [tile] : tg?.tiles ?? (band ? [band] : bg?.lines);
-    if (!unit || !this.patch) return;
-    this.tool = "compose";
-    this.chain = null;
-    this.composing = { kind: tile || tg ? "tile" : "band", chosen: [unit], active: unit };
-    this.changed();
-  }
-
   /** The composite tile (band) of the parts chosen; at least two. */
   private finishComposing(): void {
     const c = this.composing;
@@ -706,7 +692,7 @@ export class TileEditor {
         colour(t.look.stroke, usual.stroke!, "Umriss", (stroke) => restyle(t.id, (l) => ({ ...l, stroke }))),
         line,
       );
-      li.append(look, this.composeButton(t.id, "Kachel"));
+      li.append(look);
       li.addEventListener("click", (e) => {
         if ((e.target as Element).closest("input, select, button")) return;
         this.selected = e.shiftKey ? (this.selected.includes(t.id) ? this.selected.filter((x) => x !== t.id) : [...this.selected, t.id]) : [t.id];
@@ -727,7 +713,7 @@ export class TileEditor {
       const li = document.createElement("li");
       li.dataset.id = b.id;
       li.classList.toggle("selected", this.selected.includes(b.id));
-      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text, this.composeButton(b.id, "Bandlinie"));
+      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text);
       li.addEventListener("click", (e) => {
         this.selected = e.shiftKey ? (this.selected.includes(b.id) ? this.selected.filter((x) => x !== b.id) : [...this.selected, b.id]) : [b.id];
         this.changed();
@@ -742,21 +728,6 @@ export class TileEditor {
       Object.assign(document.createElement("h2"), { textContent: "Bandlinien" }),
       ...(bandRows.length ? [bandList] : [Object.assign(document.createElement("p"), { className: "info", textContent: "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) reihum Ecken anklicken. Breite und Flechtung bekommen die Bänder im Mosaik." })]),
     );
-  }
-
-  /** A button in the list: compose from this item and its images. */
-  private composeButton(id: string, what: string): HTMLButtonElement {
-    const b = Object.assign(document.createElement("button"), {
-      className: "compose",
-      textContent: "Zusammensetzen …",
-      title: this.patch ? `Aus ${id} und ihren Bildern unter der Symmetrie eine zusammengesetzte ${what} machen: Bilder anklicken, Eingabetaste (sie heisst dann KG…, ein Band BG…)` : "Noch kein Orbifold: ohne Symmetrie keine Bilder",
-      disabled: !this.patch,
-    });
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.composeFrom(id);
-    });
-    return b;
   }
 
   // --- files -------------------------------------------------------------------------

@@ -284,7 +284,7 @@ zusammen, etwa die um ein Drehzentrum, auch von verschiedenen Kacheln. Das Werkz
    `BG1`); Esc bricht ab.
 
 Kacheln und Bänder bleiben dabei getrennt: Der erste Teil entscheidet, was entsteht.
-In der Liste rechts beginnt »Zusammensetzen …« mit dem Eintrag. Jeder Teil behält
+Jeder Teil behält
 sein Aussehen, eine Farbänderung in der Liste gilt für alle Teile; die Kacheln, aus
 denen es entstand, bleiben. Im Satz stehen zusammengesetzte Kacheln als
 `<g id="KG1" class="tile-group">` mit einem Pfad je Teil (`#KG1-1`, …), Bänder

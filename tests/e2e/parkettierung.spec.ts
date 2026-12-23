@@ -285,9 +285,6 @@ test.describe("Parkettierung", () => {
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await stored(page, "tiler.bands"))?.groups?.[0]?.lines?.length ?? 0).toBe(4);
     await expect(page.locator(".tile-list li", { hasText: "BG1" })).toContainText("zusammengesetzt aus 4 Linien");
-    // from the list too
-    await page.locator(".tile-list li", { hasText: "B1" }).first().locator("button.compose").click();
-    await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
   });
 
 });
