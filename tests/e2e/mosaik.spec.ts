@@ -156,4 +156,19 @@ test.describe("Mosaik", () => {
     expect((await doc(page)).rapport.a).toEqual({ x: 40, y: 0 });
     void toPage;
   });
+
+  test("die Bibliothek leeren: was im Mosaik liegt, bleibt; ⌘Z holt den Rest zurück", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 1, { x: 600, y: 400 });
+    await expect.poll(async () => (await doc(page)).placements.length).toBe(1);
+    const placed = (await doc(page)).placements[0].item;
+    await menu(page, "Datei", "Bibliothek leeren");
+    await expect(page.locator(".library-tile")).toHaveCount(1);
+    await expect(page.locator(".library-tile")).toContainText(placed);
+    // only placed items left: nothing more to clear, and it says why
+    const item = (await menuItems(page, "Datei")).find((i) => i.label === "Bibliothek leeren")!;
+    expect(item.enabled).toBe(false);
+    await page.keyboard.press("Meta+z");
+    await expect(page.locator(".library-tile")).toHaveCount(3);
+  });
 });

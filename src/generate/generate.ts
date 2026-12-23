@@ -22,13 +22,11 @@ import { planeDocument, type PlaneContent } from "../orbifold/svg";
 const STORAGE_KEY = "tiler.export";
 
 interface ExportSettings {
-  /** Output pixels per screen pixel (PNG). */
-  resolution: number;
   /** Show the outline of the fundamental domain on screen (never exported). */
   showDomain: boolean;
 }
 
-const DEFAULTS: ExportSettings = { resolution: 2, showDomain: true };
+const DEFAULTS: ExportSettings = { showDomain: true };
 let settings: ExportSettings = load();
 
 /** What is shown: the orbifold's patch. */
@@ -85,38 +83,20 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, width: number, h
   if (settings.showDomain) drawOrbifold(ctx, (w) => toScreen(view, w), shown.orbifold);
 }
 
-// --- side panel: export settings only ------------------------------------------------
+// --- settings ----------------------------------------------------------------------
 
-const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
-
-/** Wire the panel controls; `changed` re-renders, `exportNow` exports. */
-export function setupPanel(changed: () => void, exportNow: (format: "png" | "svg") => void): void {
-  const resolution = $<HTMLSelectElement>("#gen-resolution");
-  resolution.value = String(settings.resolution);
-  resolution.addEventListener("change", () => {
-    settings.resolution = Number(resolution.value);
-    save();
-    changed();
-  });
-  const domain = $<HTMLInputElement>("#gen-show-domain");
-  domain.checked = settings.showDomain;
-  domain.addEventListener("change", () => {
-    settings.showDomain = domain.checked;
-    save();
-    changed();
-  });
-  $("#gen-export").addEventListener("click", () => exportNow("png"));
-  $("#gen-export-svg").addEventListener("click", () => exportNow("svg"));
+/** Whether the outline of the fundamental domain is shown (on screen only, never exported). */
+export function domainShown(): boolean {
+  return settings.showDomain;
 }
 
-export function renderPanel(width: number, height: number): void {
-  const k = settings.resolution;
-  $("#gen-size-info").textContent = shown
-    ? `Der sichtbare Ausschnitt: PNG mit ${Math.round(width * k)} × ${Math.round(height * k)} px, SVG als Vektorgrafik (das Bild darin eingebettet)`
-    : "Noch kein Orbifold: nichts zu exportieren.";
-  $<HTMLButtonElement>("#gen-export").disabled = !shown;
-  $<HTMLButtonElement>("#gen-export-svg").disabled = !shown;
+export function showDomain(on: boolean): void {
+  settings.showDomain = on;
+  save();
 }
+
+/** The resolutions a PNG is exported at: output pixels per screen pixel. */
+export const RESOLUTIONS = [1, 2, 4] as const;
 
 export const STATUS = "Der Orbifold, über die Ebene ausgebreitet · Ziehen verschiebt die Ansicht · Scrollen verschiebt, ⌘+Scrollen zoomt · F passt ein · der sichtbare Ausschnitt wird exportiert";
 
@@ -129,10 +109,10 @@ export interface Export {
 
 /**
  * The visible part of the tiling as SVG (exact: the content embedded, the
- * painting as paths) or as PNG at the chosen resolution, rasterized from that
+ * painting as paths) or as PNG at `resolution` pixels per screen pixel, rasterized from that
  * SVG – as fine as the orbifold's content.
  */
-export async function exportView(c: PlaneContent, view: View, width: number, height: number, format: "png" | "svg"): Promise<Export | null> {
+export async function exportView(c: PlaneContent, view: View, width: number, height: number, format: "png" | "svg", resolution = 2): Promise<Export | null> {
   const frame = { x: -view.ox / view.scale, y: -view.oy / view.scale, w: width / view.scale, h: height / view.scale };
   const href = c.picture ? c.picture.image.url() : null;
   // Crystallographic name (p4m) in the file name, as the Conway symbol has * in it.
@@ -141,7 +121,7 @@ export async function exportView(c: PlaneContent, view: View, width: number, hei
     const svg = planeDocument(c, frame, width, height, href, { title: `tiler: ${c.patch.conway} (${groupOf(c.patch.conway).iuc})` });
     return { blob: new Blob([svg], { type: "image/svg+xml" }), filename: `${name}.svg` };
   }
-  const k = settings.resolution;
+  const k = resolution;
   const W = Math.round(width * k);
   const H = Math.round(height * k);
   const svg = planeDocument(c, frame, W, H, href);

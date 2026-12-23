@@ -213,9 +213,11 @@ Orbifold, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig machen.
 ![Parkettierung: eine Malerei unter der Gruppe 632](docs/generierung.jpg)
 
 Die **Parkettierung** zeigt den Orbifold als Muster, das die Ebene füllt. Man
-wählt den Ausschnitt (Ziehen, Scrollen) und die Auflösung. Die Ebene ist eine
-Vektorgrafik (SVG) und bleibt bei jedem Zoom scharf. »PNG …« und »SVG …«
-(auch im Menü »Datei«) speichern den sichtbaren Ausschnitt.
+wählt den Ausschnitt (Ziehen, Scrollen). Die Ebene ist eine Vektorgrafik (SVG) und
+bleibt bei jedem Zoom scharf. Im Menü »Datei« speichern »Als PNG exportieren« (in 1-,
+2- oder 4-facher Auflösung, die Grösse in Pixeln nennt der Tooltip) und »Als SVG
+exportieren« den sichtbaren Ausschnitt. »Ansicht → Fundamentalbereich zeigen«
+blendet dessen Umriss ein oder aus, nur auf dem Bildschirm.
 
 Ist die Vorlage der Symmetrie selbst ein **SVG**, bleibt sie durchgehend eine
 Vektorgrafik: Der Orbifold übernimmt den Ausschnitt um den Fundamentalbereich

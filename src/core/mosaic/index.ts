@@ -256,6 +256,19 @@ export function withLibrary(doc: MosaicDoc, items: { tiles?: Tile[]; bands?: Ban
   };
 }
 
+/**
+ * The library without the items no placement uses: tiles, bands and composite ones. Those placed stay, so that the
+ * mosaic stays as it is.
+ */
+export function withLibraryCleared(doc: MosaicDoc): MosaicDoc {
+  const used = new Set(doc.placements.map((p) => p.item));
+  const keep = <T extends { id: string }>(items: T[] | undefined): T[] => (items ?? []).filter((t) => used.has(t.id));
+  const tileGroups = keep(doc.tileGroups);
+  const bandGroups = keep(doc.bandGroups);
+  const { tileGroups: _t, bandGroups: _b, ...rest } = doc;
+  return { ...rest, library: keep(doc.library), bands: keep(doc.bands), ...(tileGroups.length ? { tileGroups } : {}), ...(bandGroups.length ? { bandGroups } : {}) };
+}
+
 const distance = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
 const angleOf = (from: Vec, to: Vec): number => Math.atan2(to.y - from.y, to.x - from.x);
 

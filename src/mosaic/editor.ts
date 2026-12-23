@@ -12,7 +12,7 @@
  * ».mosaic.svg« file.
  */
 import {
-  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary,
+  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
 import { bandBounds, bandDistance, bandPath, type BandGroup, type BandLine, type BandLook } from "../core/band";
@@ -498,6 +498,19 @@ export class MosaicEditor {
   // --- files -------------------------------------------------------------------------
 
   /** Add the tiles of a ».tile.svg«, or the bands of a ».band.svg«, to the library. */
+  /** How many items the library has, and how many of them lie in the mosaic. */
+  get libraryCount(): { all: number; placed: number } {
+    const doc = this.history.current;
+    const items = [...doc.library, ...doc.bands, ...(doc.tileGroups ?? []), ...(doc.bandGroups ?? [])];
+    const used = new Set(doc.placements.map((p) => p.item));
+    return { all: items.length, placed: items.filter((t) => used.has(t.id)).length };
+  }
+
+  /** Empty the library, but for the items placed in the mosaic; undoable. */
+  clearLibrary(): void {
+    this.history.apply(withLibraryCleared(this.history.current));
+  }
+
   /** Add tiles and bands (as the Parkettierung has them now) to the library; undoable. */
   takeIn(items: { tiles: Tile[]; bands: BandLine[]; tileGroups: TileGroup[]; bandGroups: BandGroup[] }): void {
     this.history.apply(withLibrary(this.history.current, items).mosaic);

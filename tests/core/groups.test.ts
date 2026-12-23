@@ -68,3 +68,20 @@ describe("composite tiles and bands in the mosaic", () => {
     expect(validateMosaic({ ...doc, placements: [{ id: "P1", item: "nix", motion: identityMotion() }] })).toContainEqual({ code: "unknown-item", placement: 0, item: "nix" });
   });
 });
+
+describe("clearing the library", async () => {
+  const { withLibraryCleared } = await import("../../src/core/mosaic");
+  it("keeps what is placed, also a composite one", () => {
+    const kg = tileGroup("KG1", [tri("K1", 0), tri("K1", 20)]);
+    const { mosaic } = withLibrary(emptyMosaic(), { tiles: [tri("K1", 0), tri("K2", 0)], bands: [line("B1", 0)], tileGroups: [kg] });
+    const doc = { ...mosaic, placements: [{ id: "P1", item: "KG1", motion: identityMotion() }] };
+    const cleared = withLibraryCleared(doc);
+    expect(cleared.library).toEqual([]);
+    expect(cleared.bands).toEqual([]);
+    expect(cleared.tileGroups!.map((g) => g.id)).toEqual(["KG1"]);
+    expect(validateMosaic(cleared)).toEqual([]);
+    // nothing placed: all of it gone
+    const empty = withLibraryCleared(mosaic);
+    expect([empty.library, empty.bands, empty.tileGroups]).toEqual([[], [], undefined]);
+  });
+});

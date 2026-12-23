@@ -1002,7 +1002,6 @@ function render(): void {
     gen.draw(ctx, view, size.width, size.height, size.dpr);
     tileEditor.draw(ctx, view, size.dpr, altDown);
     tileEditor.renderPanel();
-    gen.renderPanel(size.width, size.height);
     status.textContent = tileEditor.status(altDown);
     return;
   }
@@ -1746,9 +1745,9 @@ function loadExample(example = EXAMPLES[0]): void {
   loadImage(import.meta.env.BASE_URL + example.file, example.credit);
 }
 
-async function exportTiling(format: "png" | "svg" = "png"): Promise<void> {
+async function exportTiling(format: "png" | "svg" = "png", resolution = 2): Promise<void> {
   const m = orbifold.current;
-  const out = m.group ? await gen.exportView({ patch: m.group.patch, picture: m.motif, strokes: m.strokes }, view, size.width, size.height, format).catch(() => null) : null;
+  const out = m.group ? await gen.exportView({ patch: m.group.patch, picture: m.motif, strokes: m.strokes }, view, size.width, size.height, format, resolution).catch(() => null) : null;
   if (!out) {
     showMessage("Export nicht möglich: Ist der Orbifold leer? Eine Gruppe wählen oder in der Symmetrie bestimmen, dann noch einmal exportieren.");
     return;
@@ -1796,7 +1795,8 @@ const ORBIFOLD_MODES: Mode[] = ["analyse", "orbifold", "generate"];
 const menubar = createMenubar($("#menubar"), [
   {
     label: "Datei",
-    items: [
+    // Made anew when it opens: the sizes of the PNG export, and what the library holds.
+    items: () => [
       { label: "Neu", hint: "In der Konstruktion: ein leeres Blatt (⌘Z nimmt es zurück). Sonst: ein leerer Arbeitsbereich ohne Bild, Elemente und Orbifold", action: newWorkspace },
       SEPARATOR,
       { label: "Konstruktion öffnen …", shown: only("construct"), shortcut: "⌘O", hint: "Eine gespeicherte Konstruktion öffnen (».construction.svg«)", action: () => $<HTMLInputElement>("#construction-file").click() },
@@ -1844,6 +1844,19 @@ const menubar = createMenubar($("#menubar"), [
         unavailable: () => (tileEditor.hasTiles || tileEditor.hasBands ? null : "In der Parkettierung ist noch nichts gezeichnet."),
         action: () => mosaicEditor.takeIn({ tiles: tileEditor.tiles, bands: tileEditor.bands, tileGroups: tileEditor.tileGroups, bandGroups: tileEditor.bandGroups }),
       },
+      {
+        label: "Bibliothek leeren",
+        shown: only("mosaic"),
+        hint: (() => {
+          const { placed } = mosaicEditor.libraryCount;
+          return placed ? `Alle Stücke aus der Bibliothek nehmen, die nicht im Mosaik liegen; die ${placed} im Mosaik bleiben (⌘Z nimmt es zurück)` : "Alle Stücke aus der Bibliothek nehmen (⌘Z nimmt es zurück)";
+        })(),
+        unavailable: () => {
+          const { all, placed } = mosaicEditor.libraryCount;
+          return all === 0 ? "Die Bibliothek ist leer." : all === placed ? "Alle Stücke der Bibliothek liegen im Mosaik: erst dort löschen." : null;
+        },
+        action: () => mosaicEditor.clearLibrary(),
+      },
       { label: "Kacheln und Bänder laden …", shown: only("mosaic"), hint: "Kachel- und Bändersätze (».tile.svg«, ».band.svg« aus der Parkettierung) in die Bibliothek laden; auch mehrere", action: () => $<HTMLInputElement>("#mosaic-tiles-file").click() },
       SEPARATOR,
       ...(["svg", "png"] as const).flatMap((format) =>
@@ -1876,16 +1889,21 @@ const menubar = createMenubar($("#menubar"), [
         action: () => void saveTiles(),
       },
       SEPARATOR,
-      ...(["png", "svg"] as const).map((format) => ({
-        label: format === "png" ? "Als PNG exportieren …" : "Als SVG exportieren …",
-        hint:
-          format === "png"
-            ? "Den sichtbaren Ausschnitt der Pflasterung als PNG speichern (Auflösung im Export-Bereich)"
-            : "Den sichtbaren Ausschnitt der Pflasterung als SVG speichern: exakt, die Malerei als Pfade, das Bild eingebettet",
+      // The visible part of the Parkettierung: as PNG at a resolution (its size in pixels in the tooltip), or as SVG.
+      ...gen.RESOLUTIONS.map((k) => ({
+        label: `Als PNG exportieren (${k}×) …`,
+        hint: `Den sichtbaren Ausschnitt der Parkettierung als PNG speichern: ${Math.round(size.width * k)} × ${Math.round(size.height * k)} Pixel, ${k} je Bildschirmpunkt in jeder Richtung`,
         shown: only("generate"),
         unavailable: () => (!orbifold.current.group ? "Der Orbifold ist leer: erst eine Symmetriegruppe wählen oder bestimmen." : null),
-        action: () => void exportTiling(format),
+        action: () => void exportTiling("png", k),
       })),
+      {
+        label: "Als SVG exportieren …",
+        hint: "Den sichtbaren Ausschnitt der Parkettierung als SVG speichern: exakt, die Malerei als Pfade, das Bild eingebettet",
+        shown: only("generate"),
+        unavailable: () => (!orbifold.current.group ? "Der Orbifold ist leer: erst eine Symmetriegruppe wählen oder bestimmen." : null),
+        action: () => void exportTiling("svg"),
+      },
     ],
   },
   {
@@ -1981,6 +1999,16 @@ const menubar = createMenubar($("#menubar"), [
         hint: "Bild bzw. Körper ganz in die Ansicht holen",
         action: () => {
           fitView();
+          requestRender();
+        },
+      },
+      {
+        label: "Fundamentalbereich zeigen",
+        shown: only("generate"),
+        hint: "Den Umriss des Fundamentalbereichs über dem Muster zeigen – nur auf dem Bildschirm, nie im Export",
+        checked: () => gen.domainShown(),
+        action: () => {
+          gen.showDomain(!gen.domainShown());
           requestRender();
         },
       },
@@ -2297,7 +2325,6 @@ createFold(
   },
   false,
 );
-gen.setupPanel(requestRender, (format) => void exportTiling(format));
 groupButtons = buildGroupGrid($("#orbifold-groups"), chooseGroup);
 // Painting on the 3D body.
 const brushFromPanel = () => {

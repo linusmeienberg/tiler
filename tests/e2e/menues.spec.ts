@@ -5,8 +5,8 @@ const FILE: Record<Mode, string[]> = {
   construct: ["Neu", "Konstruktion öffnen …", "Konstruktion speichern …", "Symmetrie bestimmen"],
   analyse: ["Neu", "Bild öffnen …", "Orbifold öffnen …", "Orbifold speichern …"],
   orbifold: ["Neu", "Orbifold öffnen …", "Orbifold speichern …"],
-  generate: ["Neu", "Orbifold öffnen …", "Orbifold speichern …", "Bänder öffnen …", "Bänder speichern …", "Kacheln öffnen …", "Kacheln speichern …", "Als PNG exportieren …", "Als SVG exportieren …"],
-  mosaic: ["Neu", "Mosaik öffnen …", "Mosaik speichern …", "Kacheln und Bänder der Parkettierung übernehmen", "Kacheln und Bänder laden …", "Rapport als SVG exportieren …", "Rapport als PNG exportieren …", "Mosaik als SVG exportieren …", "Mosaik als PNG exportieren …"],
+  generate: ["Neu", "Orbifold öffnen …", "Orbifold speichern …", "Bänder öffnen …", "Bänder speichern …", "Kacheln öffnen …", "Kacheln speichern …", "Als PNG exportieren (1×) …", "Als PNG exportieren (2×) …", "Als PNG exportieren (4×) …", "Als SVG exportieren …"],
+  mosaic: ["Neu", "Mosaik öffnen …", "Mosaik speichern …", "Kacheln und Bänder der Parkettierung übernehmen", "Bibliothek leeren", "Kacheln und Bänder laden …", "Rapport als SVG exportieren …", "Rapport als PNG exportieren …", "Mosaik als SVG exportieren …", "Mosaik als PNG exportieren …"],
 };
 
 const TITLES: Record<Mode, string[]> = {
