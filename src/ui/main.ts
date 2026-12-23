@@ -1,4 +1,6 @@
 /** UI wiring: tools, pointer/keyboard input, image loading, the orbifold fit. */
+import { expose, inspect } from "../shared/inspect";
+import { sketchFrom } from "../construct/files";
 import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR, type MenuItem } from "./menu";
@@ -23,7 +25,7 @@ import { contentRectOf, pictureOf, sourceFor, svgDataUrl, svgPicture, thumbnail,
 import { History } from "../shared/history";
 import { placedOrbifold, tableGroup, withGroup, withoutStrokes, withStrokes } from "../orbifold/orbifold";
 import { saveFile } from "../shared/savefile";
-import { autosave, isOrbifoldFile as isOrbifoldName, nameOrbifoldAfter, openOrbifoldFile, restore, saveOrbifoldFile } from "../orbifold/files";
+import { exposeOrbifold, isOrbifoldFile as isOrbifoldName, nameOrbifoldAfter, openOrbifoldFile, saveOrbifoldFile } from "../orbifold/files";
 import { GROUPS } from "../groups/table";
 import { buildGroupGrid, orbifoldState, showGroupGrid } from "./orbifold-ui";
 import { drawTemplate, templateHitAt, type TemplateHit } from "./analysis-ui";
@@ -76,7 +78,6 @@ function loadOrb(): Promise<Orb> {
 }
 
 type Mode = "construct" | "analyse" | "orbifold" | "generate" | "mosaic";
-const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
 type Tool = "select" | "translation" | "rotation" | "mirror" | "glide";
@@ -98,7 +99,7 @@ const status = $<HTMLElement>("#status");
 
 // --- state ----------------------------------------------------------------------
 
-let scene: Scene = loadScene();
+let scene: Scene = emptyScene();
 const history: string[] = [];
 let tool: Tool = "select";
 let order: RotationOrder = 4;
@@ -133,25 +134,11 @@ function svgSizeOf(text: string): { w: number; h: number } | null {
 }
 let imageMarks: SketchMarks | null = null;
 /** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
-let snapping = loadSnapping();
+let snapping = true;
 let altDown = false;
-const SNAP_KEY = "tiler.snap";
-
-function loadSnapping(): boolean {
-  try {
-    return localStorage.getItem(SNAP_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
 
 function setSnapping(on: boolean): void {
   snapping = on;
-  try {
-    localStorage.setItem(SNAP_KEY, on ? "on" : "off");
-  } catch {
-    /* ignore */
-  }
   renderSnapToggle();
   requestRender();
 }
@@ -190,7 +177,7 @@ function primitivesFromSvg(text: string, width: number, height: number, sketch: 
     return null;
   }
 }
-let mode: Mode = loadMode();
+let mode: Mode = "analyse";
 let view: View = { scale: 1, ox: 0, oy: 0 };
 const views: Record<Mode, View | null> = { construct: null, analyse: null, orbifold: null, generate: null, mosaic: null };
 /** Orbifold mode: which pattern it shows, and the torus settings. */
@@ -202,25 +189,10 @@ let shiftDown = false;
 
 let imageMode: ImageMode = "original";
 /** How the placement aid shows the element being placed (aid.ts). */
-let aidMode: AidMode = loadAidMode();
-const AID_KEY = "tiler.aid";
-
-function loadAidMode(): AidMode {
-  try {
-    const m = localStorage.getItem("tiler.aid");
-    return m === "difference" || m === "off" ? m : "blend";
-  } catch {
-    return "blend";
-  }
-}
+let aidMode: AidMode = "blend";
 
 function setAidMode(m: AidMode): void {
   aidMode = m;
-  try {
-    localStorage.setItem(AID_KEY, m);
-  } catch {
-    /* ignore */
-  }
   requestRender();
 }
 
@@ -243,22 +215,9 @@ let drag: Drag | null = null;
 
 // --- persistence & undo -----------------------------------------------------------
 
-function loadScene(): Scene {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return withoutUnknown(JSON.parse(raw) as Scene);
-  } catch {
-    /* storage unavailable or corrupt: start empty */
-  }
-  return emptyScene();
-}
-
+/** The scene as the browser tests see it (shared/inspect); tiler keeps nothing across a reload. */
 function saveScene(): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(scene));
-  } catch {
-    /* ignore */
-  }
+  expose(STORAGE_KEY, () => scene);
 }
 
 /** Call before every change to the scene. */
@@ -625,15 +584,9 @@ function showMessage(text: string | null): void {
 
 // No group until one is chosen or found (the Symmetrie must not look as if one had been chosen already).
 const orbifold = new History<AppOrbifold>(withGroup(null));
-let autosaveTimer: number | undefined;
 orbifold.subscribe(() => {
-  window.clearTimeout(autosaveTimer);
-  autosaveTimer = window.setTimeout(() => autosave(orbifold.current), 400);
+  exposeOrbifold(orbifold.current);
   requestRender();
-});
-// The orbifold from the last visit (no undo step for that).
-void restore().then((m) => {
-  if (m) orbifold.reset(m);
 });
 
 // --- the orbifold from the analysis, and for the generation ------------------------------------
@@ -2264,24 +2217,11 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 // Modes.
-function loadMode(): Mode {
-  try {
-    const m = localStorage.getItem(MODE_KEY);
-    return m === "construct" || m === "generate" || m === "orbifold" || m === "mosaic" ? m : "analyse";
-  } catch {
-    return "analyse";
-  }
-}
 
 function setMode(m: Mode): void {
   if (size.width > 0) views[mode] = view;
   mode = m;
   menubar.refresh(); // only the menus with a function here
-  try {
-    localStorage.setItem(MODE_KEY, m);
-  } catch {
-    /* ignore */
-  }
   drag = null;
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
@@ -2411,6 +2351,14 @@ if (import.meta.env.DEV) {
     return { x: r.left + x, y: r.top + y };
   };
   (window as unknown as { __tiler: unknown }).__tiler = {
+    /** The state of a part of the app as JSON data (shared/inspect): "tiler.scene", "tiler.construction", …. */
+    state: inspect,
+    /** Take a construction up (its JSON data, as `state("tiler.construction")` gives it), as from a file. */
+    loadSketch(data: unknown): boolean {
+      const sketch = sketchFrom(data);
+      if (sketch) construct.load(sketch);
+      return !!sketch;
+    },
     /** The view's coordinates (construction, image pixels, pattern, mosaic) → page coordinates. */
     toPage(p: Point): Point {
       const v = mode === "construct" ? construct.shownView : view;

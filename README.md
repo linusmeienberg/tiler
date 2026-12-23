@@ -192,8 +192,8 @@ Körper](#der-orbifold-als-körper)).
    ausgebreitet: an einer verklebten Kante geht es auf der anderen Seite weiter,
    an einem Spiegel gespiegelt.
 
-Der **Orbifold**, also Symmetriegruppe, Motiv und Malerei, bleibt beim Neuladen
-erhalten. »Orbifold speichern …« (⌘S) schreibt ihn als `name.p4m.orbifold.svg`: der
+Der **Orbifold** besteht aus Symmetriegruppe, Motiv und Malerei. tiler behält beim
+Neuladen nichts, auch ihn nicht: Was bleiben soll, speichert man als Datei. »Orbifold speichern …« (⌘S) schreibt ihn als `name.p4m.orbifold.svg`: der
 Name ist der des Bildes, dazu das kristallographische Symbol der Gruppe. Die Datei ist eine Zeichnung, die jedes
 SVG-Programm zeigt, und klar gegliedert:
 

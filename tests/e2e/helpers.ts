@@ -25,18 +25,12 @@ import fs from "node:fs";
 export type Pt = { x: number; y: number };
 export type Mode = "construct" | "analyse" | "orbifold" | "generate" | "mosaic";
 
-/** A fresh app in `mode`, with `storage` (key → JSON value) set beforehand. */
-export async function start(page: Page, mode: Mode, storage: Record<string, unknown> = {}): Promise<void> {
+/**
+ * A fresh app (tiler keeps nothing across a reload) in `mode`; `state` gives what to take up first – by now a
+ * construction, under "tiler.construction".
+ */
+export async function start(page: Page, mode: Mode, state: Record<string, unknown> = {}): Promise<void> {
   await page.goto("/");
-  await page.evaluate(
-    ([mode, storage]) => {
-      localStorage.clear();
-      localStorage.setItem("tiler.mode", mode as string);
-      for (const [k, v] of Object.entries(storage as Record<string, unknown>)) localStorage.setItem(k, JSON.stringify(v));
-    },
-    [mode, storage] as const,
-  );
-  await page.reload();
   // The first frame: then the view is there.
   await page.waitForFunction(() => {
     try {
@@ -50,6 +44,12 @@ export async function start(page: Page, mode: Mode, storage: Record<string, unkn
   await page.evaluate(() => {
     delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
   });
+  if (state["tiler.construction"]) {
+    await page.click("[data-mode=construct]");
+    const ok = await page.evaluate((d) => (window as unknown as { __tiler: { loadSketch(d: unknown): boolean } }).__tiler.loadSketch(d), state["tiler.construction"]);
+    if (!ok) throw new Error("not a construction");
+  }
+  await page.click(`[data-mode=${mode}]`);
 }
 
 /** Switch to a view by its button. */
@@ -132,9 +132,9 @@ export async function drag(page: Page, from: Pt, to: Pt): Promise<void> {
 
 export const status = async (page: Page): Promise<string> => (await page.textContent("#status")) ?? "";
 
-/** What the app keeps under `key` in the browser's storage (parsed). */
+/** The state of a part of the app under `key` (as JSON data; the app's test handle). */
 export function stored<T = any>(page: Page, key: string): Promise<T> {
-  return page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
+  return page.evaluate((k) => (window as unknown as { __tiler: { state(k: string): unknown } }).__tiler.state(k), key) as Promise<T>;
 }
 
 /** The rotation centers of an orbifold template (Symmetrie), by order: in the template's coordinates. */

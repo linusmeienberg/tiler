@@ -252,6 +252,19 @@ test.describe("Mosaik", () => {
     expect((await placements(page))[0].motion).toEqual(before);
   });
 
+  test("Neuladen setzt alles zurück: tiler behält nichts", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 0, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    await page.reload();
+    await page.waitForFunction(() => !!(window as unknown as { __tiler?: unknown }).__tiler);
+    // the first view, empty
+    await expect(page.locator("[data-mode=analyse]")).toHaveClass(/active/);
+    await page.click("[data-mode=mosaic]");
+    await expect(page.locator(".library-tile")).toHaveCount(0);
+    expect(await stored(page, "tiler.mosaic")).toBeNull();
+  });
+
   test("die Bibliothek leeren: was im Mosaik liegt, bleibt; ⌘Z holt den Rest zurück", async ({ page }, info) => {
     await mosaik(page, info);
     await dragIn(page, 1, { x: 600, y: 400 });

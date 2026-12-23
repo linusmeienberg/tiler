@@ -11,6 +11,7 @@
  * The mosaic has its own history, is kept in the browser and saved as a
  * ».mosaic.svg« file.
  */
+import { expose } from "../shared/inspect";
 import type { Rapport } from "../core/mosaic";
 import {
   bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared, translationSnap, seamOf,
@@ -112,7 +113,7 @@ function inCell(r: Rapport | undefined, at: Vec, reach: number): boolean {
 const parallel = (a: Vec, b: Vec): boolean => Math.abs(a.x * b.y - a.y * b.x) <= 1e-9 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y);
 
 export class MosaicEditor {
-  readonly history = new History<MosaicDoc>(restore() ?? emptyMosaic());
+  readonly history = new History<MosaicDoc>(emptyMosaic());
   tool: MosaicTool = "select";
   /** Show the copies of the rapport around the mosaic. */
   showCopies = true;
@@ -138,11 +139,7 @@ export class MosaicEditor {
   ) {
     this.history.subscribe((doc) => {
       this.selected = this.selected.filter((id) => doc.placements.some((p) => p.id === id));
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
-      } catch {
-        /* storage full or unavailable */
-      }
+      expose(STORAGE_KEY, () => doc);
       changed();
     });
   }
@@ -912,11 +909,4 @@ export function readMosaic(text: string): MosaicDoc {
 
 export const isMosaicFile = (name: string): boolean => /\.mosaic\.svg$/i.test(name);
 
-function restore(): MosaicDoc | null {
-  try {
-    const parsed = parseMosaic(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
-    return parsed.ok ? parsed.mosaic : null;
-  } catch {
-    return null;
-  }
-}
+
