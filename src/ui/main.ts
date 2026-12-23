@@ -6,8 +6,9 @@ import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
+import { movedMarks, sketchMarks, strippedSvg, type SketchMarks } from "../construct/overlay";
 import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, sketchMatrix, svgTree, type Primitives } from "../analysis/primitives";
-import { Plane } from "../generate/plane";
+import { Plane, type PlaneSketch } from "../generate/plane";
 import { isBandFile, isTileFile, TileEditor, type TileTool } from "../generate/tiles";
 import { isMosaicFile, MosaicEditor, type MosaicTool } from "../mosaic/editor";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
@@ -108,6 +109,9 @@ let imageSvg: string | null = null;
 let primitives: Primitives | null = null;
 /** The construction that SVG carries (a ».construction.svg«), as its drawing shows it; null: none. */
 let imageSketch: Sketch | null = null;
+/** For a construction: the image without its own elements, and those as marks drawn at a fixed size (construct/overlay). */
+let imagePicture: HTMLImageElement | null = null;
+let imageMarks: SketchMarks | null = null;
 /** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
 let snapping = loadSnapping();
 let altDown = false;
@@ -636,7 +640,7 @@ function syncGeneration(): void {
   if (m === generated) return;
   const fresh = generated === null || generated.group !== m.group;
   generated = m;
-  plane.show(m.group ? { patch: m.group.patch, picture: m.motif, strokes: m.strokes } : null);
+  plane.show(m.group ? { patch: m.group.patch, picture: m.motif, strokes: m.strokes } : null, m.group ? motifSketch(m) : null);
   gen.show(m.group?.patch ?? null);
   tileEditor.setOrbifold(m.group?.patch ?? null, motifPrimitives(m));
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
@@ -656,9 +660,30 @@ const mosaicEditor = new MosaicEditor(
 );
 
 /**
- * The corners, edges and circles of the orbifold's motif in pattern coordinates, where it is a vector image (an SVG, also
- * a construction); null for a photo or no motif.
+ * Where the motif is a construction: the picture without its own elements, and those as marks in pattern coordinates, drawn
+ * by the plane at a fixed size on the screen; null otherwise.
  */
+function motifSketch(m: AppOrbifold): PlaneSketch | null {
+  const motif = m.motif;
+  if (!motif || motif.image.kind !== "svg") return null;
+  const url = motif.image.url();
+  try {
+    const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+    if (!hasSketch(text)) return null;
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+    const { width, height } = motif.image;
+    const toPicture = tree && sketchMatrix(tree, width, height);
+    if (!toPicture) return null;
+    const marks = sketchMarks(readSketch(text), toPicture);
+    // picture pixels → pattern
+    const toPattern = { a: motif.rect.w / width, b: 0, c: 0, d: motif.rect.h / height, e: motif.rect.x, f: motif.rect.y };
+    return { href: svgDataUrl(strippedSvg(text)), marks: movedMarks(marks, toPattern) };
+  } catch {
+    return null;
+  }
+}
+
+/** The corners, edges, lines and circles of the motif (pattern coordinates), for snapping; null for a photo or no motif. */
 function motifPrimitives(m: AppOrbifold): Primitives | null {
   const motif = m.motif;
   if (!motif || motif.image.kind !== "svg") return null;
@@ -987,6 +1012,8 @@ function render(): void {
     view,
     ...size,
     image,
+    picture: imagePicture,
+    marks: imageMarks,
     scene,
     preview,
     ghost,
@@ -1147,10 +1174,22 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     }
   }
   const img = new Image();
+  // A construction: shown without its own elements, which are drawn over it at a fixed size on the screen.
+  const shown = sketch && svg ? new Image() : null;
+  if (shown && svg) shown.src = svgDataUrl(strippedSvg(svg));
   img.onload = () => {
     imageSvg = svg;
     imageSketch = sketch;
-    primitives = svg ? primitivesFromSvg(svg, img.naturalWidth || 300, img.naturalHeight || 150, sketch) : null;
+    const [w, h] = [img.naturalWidth || 300, img.naturalHeight || 150];
+    primitives = svg ? primitivesFromSvg(svg, w, h, sketch) : null;
+    imageMarks = null;
+    if (sketch && svg) {
+      const tree = svgTree(new DOMParser().parseFromString(svg, "image/svg+xml"));
+      const toPicture = tree && sketchMatrix(tree, w, h);
+      if (toPicture) imageMarks = sketchMarks(sketch, toPicture);
+    }
+    imagePicture = imageMarks ? shown : null;
+    if (imagePicture && !imagePicture.complete) imagePicture.onload = () => requestRender();
     renderSnapToggle();
     showMessage(null);
     // Example photos name their author and licence on the stage.

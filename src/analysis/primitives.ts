@@ -57,7 +57,8 @@ function then(m: Matrix, n: Matrix): Matrix {
   };
 }
 
-const apply = (m: Matrix, p: Point): Point => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
+/** A matrix applied to a point. */
+export const apply = (m: Matrix, p: Point): Point => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
 
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
 const numbers = (s: string): number[] => (s.match(NUMBER) ?? []).map(Number);

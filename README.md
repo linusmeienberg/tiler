@@ -133,6 +133,13 @@ Orbifold, der das Motiv übernimmt –, alles andere, auch was ein Grafikprogram
 hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Symmetrie, nicht zur
 Konstruktion.
 
+In der Symmetrie und in der Parkettierung zeichnet tiler die Linien, Kreise und
+Punkte einer Konstruktion selbst, in fester Grösse auf dem Bildschirm: Linien 1 px,
+Punkte 2,5 px, bei jedem Zoom, mit Farben und Strichelung ihrer Gruppen. In der
+Parkettierung stehen keine Namen, sie stünden in den Kopien gedreht und gespiegelt.
+Die Dateien bleiben, wie sie sind: Orbifold, Export und andere Programme zeigen die
+Konstruktion so, wie ihre Datei sie zeichnet.
+
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
 ![Prüfung: Abweichung zwischen Bild und Orbifold](docs/pruefung.jpg)

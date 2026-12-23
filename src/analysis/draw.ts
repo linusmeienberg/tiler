@@ -1,5 +1,6 @@
 /** Rendering of image, symmetry elements and the fitted orbifold onto the canvas. */
 import type { OrbifoldDomain } from "../groups/domain";
+import { drawMarks, type SketchMarks } from "../construct/overlay";
 import { COLORS, drawOrbifold, glyph, haloStroke } from "../groups/marks";
 import { drawAid, type AidElement, type AidMode } from "./aid";
 import type { Point } from "../geometry/isometry";
@@ -50,6 +51,10 @@ export interface DrawState {
   height: number;
   dpr: number;
   image: HTMLImageElement | null;
+  /** What is shown of the image: for a construction the image without its own elements (they are `marks`); null: the image. */
+  picture: HTMLImageElement | null;
+  /** The construction the image carries, drawn at a fixed size on the screen (image coordinates); null: none. */
+  marks: SketchMarks | null;
   scene: Scene;
   preview: Preview | null;
   ghost: { center: Point; order: RotationOrder } | null;
@@ -78,15 +83,16 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
     if (overlay) {
       // Faded original underneath, so uncovered parts stay recognizable.
       ctx.globalAlpha = overlay.mode === "difference" ? 0.35 : 0.25;
-      ctx.drawImage(st.image, 0, 0);
+      ctx.drawImage(st.picture ?? st.image, 0, 0);
       ctx.globalAlpha = 1;
       const layer = overlay.mode === "reconstruction" ? overlay.result.reconstruction : overlay.result.difference;
       ctx.drawImage(layer, 0, 0, layer.width / overlay.result.scale, layer.height / overlay.result.scale);
     } else {
-      ctx.drawImage(st.image, 0, 0);
+      ctx.drawImage(st.picture ?? st.image, 0, 0);
     }
     ctx.restore();
   }
+  if (st.image && st.marks) drawMarks(ctx, st.marks, (p) => toScreen(view, p), view.scale, width, height);
 
   if (st.image && st.aid) {
     scratch ??= document.createElement("canvas");

@@ -9,9 +9,17 @@
  * stroke being painted.
  */
 import type { View } from "../geometry/view";
-import type { Patch } from "../groups/patch";
+import { copies, type Patch } from "../groups/patch";
+import type { Isometry } from "../geometry/isometry";
 import type { Stroke } from "../orbifold/cell";
 import { buildPattern, el, grownPoints, pathOf, type PlaneContent } from "../orbifold/svg";
+import { marksSvg, resizeMarks, type SketchMarks } from "../construct/overlay";
+
+/** A construction as motif: shown from `href` (the picture without its own elements), and those as marks (pattern coordinates). */
+export interface PlaneSketch {
+  href: string;
+  marks: SketchMarks;
+}
 
 export type { PlaneContent };
 
@@ -28,6 +36,12 @@ export class Plane {
   private patch: Patch | null = null;
   private picture: PlaneContent["picture"] = null;
   private strokes: readonly Stroke[] = [];
+  private sketch: PlaneSketch | null = null;
+  private marks: SVGGElement | null = null;
+  /** The marks of a construction over the pattern, one <use> per copy on the screen (not in the pattern, which is rastered). */
+  private over: SVGGElement = el("g", { class: "sketch-over" });
+  private shownCopies = "";
+  private box = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private url: string | null = null;
   private scale = 0;
   /** Bumped on every rebuild, so that a picture URL arriving late for an old orbifold is dropped. */
@@ -46,14 +60,19 @@ export class Plane {
   }
 
   /** Show a orbifold (null: nothing). Rebuilds only what changed. */
-  show(c: PlaneContent | null): void {
+  show(c: PlaneContent | null, sketch: PlaneSketch | null = null): void {
     if (!c) {
+      this.sketch = null;
+      this.marks = null;
+      this.over.replaceChildren();
+      this.shownCopies = "";
       this.patch = null;
       this.defs.replaceChildren();
       this.root.replaceChildren();
       return;
     }
-    if (c.patch === this.patch && c.picture === this.picture && c.strokes === this.strokes) return;
+    if (c.patch === this.patch && c.picture === this.picture && c.strokes === this.strokes && sketch === this.sketch) return;
+    this.sketch = sketch;
     this.patch = c.patch;
     this.picture = c.picture;
     this.strokes = c.strokes;
@@ -63,11 +82,24 @@ export class Plane {
     this.live = built.live;
     this.defs.replaceChildren(...built.defs);
     this.screen.setAttribute("fill", built.fill);
-    this.root.replaceChildren(this.screen);
+    this.root.replaceChildren(this.screen, this.over);
+    this.over.replaceChildren();
+    this.shownCopies = "";
     // A raster as a blob URL (a data URL of a big canvas would block for a while); an SVG by its source.
     const image = built.image;
     const source = c.picture?.image.canvas;
-    if (image && c.picture && !source) image.setAttribute("href", c.picture.image.url());
+    // A construction: lines, points and names drawn over the picture at a fixed size on the screen.
+    this.marks = null;
+    if (image && c.picture && sketch) {
+      // Without names: in the copies they would stand turned and mirrored.
+      this.marks = marksSvg({ ...sketch.marks, points: sketch.marks.points.map((q) => ({ ...q, name: null })) }, c.picture.rect);
+      if (this.scale) resizeMarks(this.marks, this.scale);
+      const clipped = el("g", { id: "plane-sketch", "clip-path": "url(#plane-clip)" });
+      clipped.append(this.marks);
+      this.defs.append(clipped);
+      image.setAttribute("href", sketch.href);
+      this.placeMarks();
+    } else if (image && c.picture && !source) image.setAttribute("href", c.picture.image.url());
     else if (image && source) {
       source.toBlob((blob) => {
         if (!blob || gen !== this.generation) return;
@@ -91,7 +123,21 @@ export class Plane {
     if (view.scale !== this.scale) {
       this.scale = view.scale;
       if (this.clip && this.patch) this.clip.setAttribute("points", grownPoints(this.patch.polygon, OVERLAP_PX / this.scale));
+      if (this.marks) resizeMarks(this.marks, this.scale);
     }
+    this.box = { x0: x, y0: y, x1: x + width / view.scale, y1: y + height / view.scale };
+    this.placeMarks();
+  }
+
+  /** One <use> of the marks for every copy of the patch on the screen; rebuilt only when those change. */
+  private placeMarks(): void {
+    if (!this.marks || !this.patch || !this.scale) return;
+    const all = copies(this.patch, this.box, 3000) ?? [];
+    const key = all.map((g) => `${g.a.toFixed(6)} ${g.b.toFixed(6)} ${g.tx.toFixed(4)} ${g.ty.toFixed(4)}`).join("|");
+    if (key === this.shownCopies) return;
+    this.shownCopies = key;
+    const at = (g: Isometry) => `matrix(${g.a} ${g.c} ${g.b} ${g.d} ${g.tx} ${g.ty})`;
+    this.over.replaceChildren(...all.map((g) => el("use", { href: "#plane-sketch", transform: at(g) })));
   }
 
   /** The stroke being painted (pattern coordinates), shown in every copy at once; null: none. */
