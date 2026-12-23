@@ -277,8 +277,8 @@ test.describe("Parkettierung", () => {
     await expect(page.locator("#status")).toContainText("Zusammengesetztes Band: 1 Teil");
     await clickAt(page, turn(onA));
     await expect(page.locator("#status")).toContainText("2 Teile");
-    // B goes in and is selected: now its copies are offered
-    await clickAt(page, onB);
+    // B goes in – from the list – and is selected: now its copies are offered
+    await page.locator('.tile-list li[data-id="B2"]').click();
     await expect(page.locator("#status")).toContainText("3 Teile");
     await clickAt(page, turn(onB, 2));
     await expect(page.locator("#status")).toContainText("4 Teile");

@@ -257,6 +257,38 @@ export function withLibrary(doc: MosaicDoc, items: { tiles?: Tile[]; bands?: Ban
 }
 
 /**
+ * The end of a translation from `base`, near `at`, that moves a corner exactly onto another: base + (q − p) for corners p
+ * and q of the mosaic. So the rapport is fitted where its copies join the mosaic, also where the motif has no corner at
+ * the cell's own corners. Null if none lies within `reach`.
+ */
+export function translationSnap(corners: Vec[], base: Vec, at: Vec, reach: number): Vec | null {
+  if (!(reach > 0)) return null;
+  const key = (x: number, y: number): string => `${Math.floor(x / reach)},${Math.floor(y / reach)}`;
+  const grid = new Map<string, Vec[]>();
+  for (const q of corners) {
+    const k = key(q.x, q.y);
+    const cell = grid.get(k);
+    if (cell) cell.push(q);
+    else grid.set(k, [q]);
+  }
+  const d = { x: at.x - base.x, y: at.y - base.y };
+  let best: Vec | null = null;
+  let bestDistance = reach;
+  for (const p of corners) {
+    const target = { x: p.x + d.x, y: p.y + d.y };
+    const [i, j] = [Math.floor(target.x / reach), Math.floor(target.y / reach)];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const q of grid.get(`${i + di},${j + dj}`) ?? []) {
+        if (distance(p, q) < 1e-9 * (1 + reach)) continue;
+        const off = distance(q, target);
+        if (off <= bestDistance) [best, bestDistance] = [{ x: base.x + q.x - p.x, y: base.y + q.y - p.y }, off];
+      }
+    }
+  }
+  return best;
+}
+
+/**
  * The library without the items no placement uses: tiles, bands and composite ones. Those placed stay, so that the
  * mosaic stays as it is.
  */

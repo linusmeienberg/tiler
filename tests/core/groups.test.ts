@@ -85,3 +85,15 @@ describe("clearing the library", async () => {
     expect([empty.library, empty.bands, empty.tileGroups]).toEqual([[], [], undefined]);
   });
 });
+
+describe("the rapport fitted where its copy joins the mosaic", async () => {
+  const { translationSnap } = await import("../../src/core/mosaic");
+  const corners = [{ x: 0, y: 0 }, { x: 40, y: 40 }, { x: 40, y: 0 }];
+  it("moves a corner exactly onto another", () => {
+    expect(translationSnap(corners, { x: 7, y: 3 }, { x: 46, y: 5 }, 3)).toEqual({ x: 47, y: 3 });
+    expect(translationSnap(corners, { x: 7, y: 3 }, { x: 46.5, y: 42 }, 3)).toEqual({ x: 47, y: 43 });
+  });
+  it("is free, where none lies within reach", () => {
+    expect(translationSnap(corners, { x: 7, y: 3 }, { x: 30, y: 20 }, 3)).toBeNull();
+  });
+});

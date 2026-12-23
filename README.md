@@ -275,9 +275,9 @@ reichen, ihre Kopien würden sich dann überschneiden. Oft gehören aber Kopien
 zusammen, etwa die um ein Drehzentrum, auch von verschiedenen Kacheln. Das Werkzeug
 **Zusammensetzen** (G) macht daraus ein Stück:
 
-1. Eine Kachel (oder Bandlinie) anklicken: Sie ist der erste Teil und ausgewählt;
+1. Eine Kachel (oder Bandlinie) anklicken, im Bild oder in der Liste rechts: Sie ist der erste Teil und ausgewählt;
    ihre Kopien unter der Symmetriegruppe erscheinen gestrichelt.
-2. Ein Klick auf eine Kopie nimmt sie dazu. Ein Klick auf eine andere Kachel nimmt
+2. Ein Klick auf eine Kopie nimmt sie dazu. Ein Klick auf eine andere Kachel (auch in der Liste) nimmt
    auch sie dazu und wählt sie aus: Jetzt erscheinen ihre Kopien. Ein Klick auf einen
    Teil wählt ihn aus, ⌫ nimmt den ausgewählten heraus.
 3. Die Eingabetaste macht ab zwei Teilen eine zusammengesetzte Kachel `KG1` (ein Band
@@ -314,9 +314,16 @@ eine Kante der anderen, wird sie genau daran ausgerichtet. Ausgewählte Kacheln
 (Klick, Shift-Klick, ⌘A) zieht man zusammen; R dreht sie um 15° (Shift+R zurück),
 S spiegelt sie, ⌘D verdoppelt, Entf löscht.
 
-Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Ecken fest: den Ursprung
+Den **Rapport** legt das Werkzeug **Rapport** (T) mit drei Punkten fest: den Ursprung
 und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt. Seine Kopien
-erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). »Rapport als SVG/PNG
+erscheinen blasser rundum (»Ansicht → Kopien des Rapports«). Die Punkte müssen nicht
+auf dem Motiv liegen: Sie rasten an Ecken ein, die Enden der Verschiebungen auch dort,
+wo die Kopie eine Ecke genau auf eine Ecke des Mosaiks legt – etwa das Ende eines
+Bandes auf den Anfang seiner Fortsetzung. Sonst (und mit Alt) liegen sie frei. Für die
+Wiederholung zählen nur die Verschiebungen; der Ursprung legt bloss die Zelle für den
+Export fest. Einen festgelegten Rapport passt man im selben Werkzeug ein: Ursprung
+und die Enden der Verschiebungen (violette Punkte) ziehen, die Kopien folgen; ⌘Z nimmt
+es zurück. »Rapport als SVG/PNG
 exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei einem
 rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
 das Mosaik, wie es ist.
@@ -410,7 +417,7 @@ Zeichnung übrig.
 | Werkzeuge | Taste kurz antippen schaltet das Werkzeug ein oder aus, gedrückt halten nur solange gehalten; ohne Werkzeug verschiebt bzw. dreht Ziehen die Ansicht |
 | Symmetrie | V Auswahl (Klick, Shift-Klick, Rechteck aufziehen; erneuter Klick auf dieselbe Stelle wechselt zum nächsten Element darunter; die Auswahl bestimmt den Orbifold), T Verschiebung, D Drehzentrum (2/3/4/6 = Ordnung), S Spiegel, G Gleitachse, E Einrasten am SVG an/aus (Alt gedrückt: vorübergehend umgekehrt), ⌘A alle auswählen, Entf löscht die Auswahl, Esc hebt die Auswahl auf, Leertaste+Ziehen verschiebt die Ansicht, ⌘Z rückgängig, »Ansicht → Platzierungshilfe« wählt die Vorschau beim Platzieren. »Bearbeiten → Alle Elemente löschen« beginnt von vorn. |
 | Orbifold | Ziehen dreht, B Pinsel (oder Shift halten), rechte Maustaste verschiebt, ⌘Z / ⇧⌘Z macht Änderungen am Orbifold rückgängig bzw. wiederholt sie |
-| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Ecken), ⌘Z / ⇧⌘Z |
+| Mosaik | V Auswahl (ziehen, Shift-Klick, ⌘A; ein Klick auf eine Kreuzung dreht sie um), R / Shift+R dreht um 15°, S spiegelt, ⌘D verdoppelt, Entf löscht, T Rapport (drei Punkte; ziehen passt ihn ein), ⌘Z / ⇧⌘Z |
 | Parkettierung | V Auswahl, M Kachel, N Bandlinie (Alt: ohne Einrasten, Eingabetaste schliesst die Kachel bzw. beendet die Linie, ⌫ letzte Ecke zurück), Entf löscht, ⌘A alles, Ziehen verschiebt die Ansicht, ⌘Z / ⇧⌘Z für Kacheln und Bandlinien |
 
 ## Hintergrund

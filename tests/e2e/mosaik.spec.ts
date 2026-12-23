@@ -92,6 +92,37 @@ test.describe("Mosaik", () => {
     await expect.poll(async () => (await doc(page)).rapport ?? null).toBeNull();
   });
 
+  test("der Rapport ohne Ankerpunkte: Ursprung frei, die Verschiebungen rasten ein, wo die Kopie Ecke auf Ecke legt; ziehen passt ihn ein", async ({ page }, info) => {
+    await mosaik(page, info);
+    await dragIn(page, 1, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(1);
+    await dragIn(page, 2, { x: 600, y: 400 });
+    await expect.poll(async () => (await placements(page)).length).toBe(2);
+    const p = (await placements(page))[0].motion;
+    // the origin off the motif, free
+    const o = { x: p.e + 20, y: p.f - 13 };
+    await key(page, "t");
+    await clickAt(page, o);
+    // near o + (40, 0): the copy puts a corner of the diagonals exactly onto another
+    await clickAt(page, { x: o.x + 40, y: o.y }, { x: 3, y: 2 });
+    await clickAt(page, { x: o.x, y: o.y + 40 }, { x: -2, y: 3 });
+    await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 0 });
+    const r = (await doc(page)).rapport;
+    expect(r.b).toEqual({ x: 0, y: 40 });
+    expect(Math.abs(r.origin.x - o.x)).toBeLessThan(2);
+    // drag the end of a to o + (40, 40)
+    const k = await scale(page);
+    const at = await toPage(page, { x: r.origin.x + 40, y: r.origin.y });
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 2, at.y + 40 * k - 3, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 40 });
+    expect((await doc(page)).rapport.origin).toEqual(r.origin);
+    await page.keyboard.press("Meta+z");
+    await expect.poll(async () => (await doc(page)).rapport?.a).toEqual({ x: 40, y: 0 });
+  });
+
   test("Bänder: Linien verbinden sich über den Rapport; eine Kreuzung umdrehen gilt für alle Kopien; abwechselnd flechten; Breite", async ({ page }, info) => {
     await mosaik(page, info);
     await dragIn(page, 1, { x: 600, y: 400 });

@@ -122,7 +122,7 @@ export class TileEditor {
     this.geo = patch ? motifGeometry(patch, motif) : null;
     this.chain = null;
     this.composing = null;
-    this.listed = null; // the buttons »Zusammensetzen« need a patch
+    this.listed = null;
   }
 
   get tiles(): Tile[] {
@@ -331,10 +331,9 @@ export class TileEditor {
     const c = this.composing;
     if (!c) {
       const first = this.unitAt(at);
-      if (first) this.composing = { kind: first.kind, chosen: [first.unit], active: first.unit };
+      if (first) this.take(first.kind, first.unit);
       return;
     }
-    const tol = this.patch ? 1e-6 * sizeOf(this.patch) : 1e-9;
     const chosen = this.nearestHit(c.chosen, at);
     if (chosen) {
       this.composing = { ...c, active: chosen };
@@ -346,7 +345,36 @@ export class TileEditor {
       return;
     }
     const other = this.unitAt(at, c.kind);
-    if (other && !c.chosen.some((u) => samePlace(u, other.unit, tol))) this.composing = { ...c, chosen: [...c.chosen, other.unit], active: other.unit };
+    if (other) this.take(other.kind, other.unit);
+  }
+
+  /**
+   * A tile or band line made (or a composite one) taken into the composite and selected – the first begins it; one taken
+   * in already is only selected. One of the other kind is refused.
+   */
+  private take(kind: "tile" | "band", unit: (Tile | BandLine)[]): void {
+    const c = this.composing;
+    if (!c) {
+      this.composing = { kind, chosen: [unit], active: unit };
+      return;
+    }
+    if (kind !== c.kind) return;
+    const tol = this.patch ? 1e-6 * sizeOf(this.patch) : 1e-9;
+    const there = c.chosen.find((u) => samePlace(u, unit, tol));
+    this.composing = there ? { ...c, active: there } : { ...c, chosen: [...c.chosen, unit], active: unit };
+  }
+
+  /** A click on an entry of the list: with the tool Zusammensetzen it is taken in (as a click on it); true if so. */
+  private listClick(id: string): boolean {
+    if (this.tool !== "compose" || !this.patch) return false;
+    const tile = this.tiles.find((t) => t.id === id);
+    const tg = this.tileGroups.find((g) => g.id === id);
+    const band = this.bands.find((b) => b.id === id);
+    const bg = this.bandGroups.find((g) => g.id === id);
+    const unit: (Tile | BandLine)[] | undefined = tile ? [tile] : tg?.tiles ?? (band ? [band] : bg?.lines);
+    if (unit) this.take(tile || tg ? "tile" : "band", unit);
+    this.changed();
+    return true;
   }
 
   /** Take the part selected out again; the last one left is selected then. */
@@ -618,11 +646,11 @@ export class TileEditor {
       const one = c.kind === "tile" ? "Kachel" : "Bandlinie";
       const parts = n === 1 ? "1 Teil" : `${n} Teile`;
       const images = this.images().length;
-      return `${what}: ${parts} · Kopien des ausgewählten Teils gestrichelt${images ? "" : " (hier keine in Sicht)"} – Klick nimmt eine dazu · Klick auf einen Teil wählt ihn aus und zeigt seine Kopien · Klick auf eine andere ${one} nimmt sie dazu · ⌫ nimmt den ausgewählten Teil heraus · Eingabetaste: ${n >= 2 ? "fertig" : "fertig ab zwei Teilen"} · Esc bricht ab`;
+      return `${what}: ${parts} · Kopien des ausgewählten Teils gestrichelt${images ? "" : " (hier keine in Sicht)"} – Klick nimmt eine dazu · Klick auf einen Teil wählt ihn aus und zeigt seine Kopien · Klick auf eine andere ${one} (auch in der Liste rechts) nimmt sie dazu · ⌫ nimmt den ausgewählten Teil heraus · Eingabetaste: ${n >= 2 ? "fertig" : "fertig ab zwei Teilen"} · Esc bricht ab`;
     }
     if (this.tool === "compose") {
       return this.hasTiles || this.hasBands
-        ? "Zusammensetzen: eine Kachel oder Bandlinie anklicken – ihre Kopien unter der Symmetrie erscheinen, dazu andere Kacheln (Bandlinien) und deren Kopien; daraus wird eine zusammengesetzte Kachel (ein Band)"
+        ? "Zusammensetzen: eine Kachel oder Bandlinie anklicken (im Bild oder in der Liste rechts) – ihre Kopien unter der Symmetrie erscheinen, dazu andere Kacheln (Bandlinien) und deren Kopien; daraus wird eine zusammengesetzte Kachel (ein Band)"
         : "Zusammensetzen: erst Kacheln (M) oder Bandlinien (N) zeichnen";
     }
     const aim = this.pointer ? this.aim(this.pointer, alt) : null;
@@ -695,6 +723,7 @@ export class TileEditor {
       li.append(look);
       li.addEventListener("click", (e) => {
         if ((e.target as Element).closest("input, select, button")) return;
+        if (this.listClick(t.id)) return;
         this.selected = e.shiftKey ? (this.selected.includes(t.id) ? this.selected.filter((x) => x !== t.id) : [...this.selected, t.id]) : [t.id];
         this.changed();
       });
@@ -715,6 +744,7 @@ export class TileEditor {
       li.classList.toggle("selected", this.selected.includes(b.id));
       li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text);
       li.addEventListener("click", (e) => {
+        if (this.listClick(b.id)) return;
         this.selected = e.shiftKey ? (this.selected.includes(b.id) ? this.selected.filter((x) => x !== b.id) : [...this.selected, b.id]) : [b.id];
         this.changed();
       });

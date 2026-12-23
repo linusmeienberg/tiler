@@ -1302,7 +1302,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   if (mode === "mosaic") {
     // On a tile it is moved (or the rapport given); elsewhere the view.
-    if (mosaicEditor.down(toWorld(view, s), view.scale, e.shiftKey)) drag = { type: "mosaic" };
+    if (mosaicEditor.down(toWorld(view, s), view.scale, e.shiftKey, e.altKey)) drag = { type: "mosaic" };
     else drag = { type: "pan", start: s, startView: view };
     requestRender();
     return;
@@ -1354,7 +1354,7 @@ canvas.addEventListener("pointermove", (e) => {
   altDown = e.altKey;
   if (mode === "generate") tileEditor.move(toWorld(view, s), view.scale);
   if (mode === "mosaic") {
-    mosaicEditor.move(toWorld(view, s), view.scale);
+    mosaicEditor.move(toWorld(view, s), view.scale, e.altKey);
     if (drag?.type === "mosaic") return requestRender();
   }
   if (drag?.type === "pan") {
@@ -2244,7 +2244,7 @@ mosaicTools = createToolList(
   $("#tools-mosaic"),
   [
     { id: "select", label: "Auswahl", icon: ICONS.select, key: "V", hint: "Kacheln auswählen und ziehen; nahe an einer anderen rasten sie ein, Ecke auf Ecke und Kante an Kante; R dreht, S spiegelt" },
-    { id: "rapport", label: "Rapport", icon: ICONS.translation, key: "T", hint: "den Rapport festlegen: drei Ecken von Kacheln anklicken – den Ursprung und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt" },
+    { id: "rapport", label: "Rapport", icon: ICONS.translation, key: "T", hint: "den Rapport festlegen: drei Punkte anklicken – den Ursprung und die Enden zweier Verschiebungen, um die sich das Mosaik wiederholt; sie rasten an Ecken ein und dort, wo die Kopie eine Ecke genau auf eine des Mosaiks legt. Einen festgelegten passt Ziehen an seinen Punkten ein" },
   ],
   () => mosaicEditor.tool,
   (id) => mosaicEditor.setTool((id ?? "select") as MosaicTool),

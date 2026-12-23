@@ -12,7 +12,7 @@
  * ».mosaic.svg« file.
  */
 import {
-  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared,
+  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared, translationSnap,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
 import { bandBounds, bandDistance, bandPath, type BandGroup, type BandLine, type BandLook } from "../core/band";
@@ -33,7 +33,12 @@ type Drag =
   /** Placements moved together: where it began, their motions then, and the one grabbed (it snaps). */
   | { type: "move"; start: Vec; ids: string[]; motions: Map<string, Motion>; grabbed: string; moved: boolean }
   /** A tile of the library carried in from the panel; its placement under the pointer. */
-  | { type: "new"; placement: Placement; offset: Vec };
+  | { type: "new"; placement: Placement; offset: Vec }
+  /** The rapport fitted: its origin (the cell moved along) or the end of one of its translations dragged. */
+  | { type: "rapport"; part: "origin" | "a" | "b"; moved: boolean };
+
+/** Two translations that span no cell. */
+const parallel = (a: Vec, b: Vec): boolean => Math.abs(a.x * b.y - a.y * b.x) <= 1e-9 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y);
 
 export class MosaicEditor {
   readonly history = new History<MosaicDoc>(restore() ?? emptyMosaic());
@@ -45,6 +50,7 @@ export class MosaicEditor {
   /** The placements while being dragged (not yet a step of the history). */
   private preview: MosaicDoc | null = null;
   private pointer: Vec | null = null;
+  private alt = false;
   private scale = 1;
   /** Corners of the rapport given so far. */
   private rapport: Vec[] = [];
@@ -99,6 +105,35 @@ export class MosaicEditor {
     return null;
   }
 
+  /**
+   * A point of the rapport near `at`: a corner of the mosaic; for the end of a translation from `base` also where the copy
+   * puts a corner exactly onto another (translationSnap) – the nearer one. Else (or with Alt) `at` itself, free.
+   */
+  private rapportPoint(at: Vec, alt: boolean, base?: Vec): { at: Vec; snapped: boolean } {
+    if (alt) return { at, snapped: false };
+    const corner = this.cornerAt(at);
+    const doc = this.history.current;
+    const joined = base ? translationSnap([...placedTiles(doc), ...placedBands(doc)].flatMap((t) => t.corners), base, at, this.radius()) : null;
+    const d = (p: Vec | null): number => (p ? Math.hypot(p.x - at.x, p.y - at.y) : Infinity);
+    const best = d(joined) < d(corner) ? joined : corner;
+    return best ? { at: best, snapped: true } : { at, snapped: false };
+  }
+
+  /** The handle of the rapport at `at`: its origin or the end of a translation. */
+  private rapportHandleAt(at: Vec): "origin" | "a" | "b" | null {
+    const r = this.history.current.rapport;
+    if (!r) return null;
+    const o = r.origin;
+    const handles = { origin: o, a: { x: o.x + r.a.x, y: o.y + r.a.y }, b: { x: o.x + r.b.x, y: o.y + r.b.y } };
+    let best: "origin" | "a" | "b" | null = null;
+    let reach = this.radius();
+    for (const [part, p] of Object.entries(handles) as ["origin" | "a" | "b", Vec][]) {
+      const dist = Math.hypot(p.x - at.x, p.y - at.y);
+      if (dist <= reach) [best, reach] = [part, dist];
+    }
+    return best;
+  }
+
   /** The corner of a placed tile nearest to `at` within reach. */
   private cornerAt(at: Vec): Vec | null {
     let best: Vec | null = null;
@@ -113,20 +148,24 @@ export class MosaicEditor {
   // --- input on the stage ----------------------------------------------------------------
 
   /** Pointer down on the stage; true if the mosaic takes it (otherwise the view is panned). */
-  down(at: Vec, scale: number, shift: boolean): boolean {
+  down(at: Vec, scale: number, shift: boolean, alt = false): boolean {
     this.scale = scale;
     if (this.tool === "rapport") {
-      const corner = this.cornerAt(at);
-      if (!corner) return false;
+      // On a handle of the rapport there is: fit it.
+      const handle = this.rapport.length ? null : this.rapportHandleAt(at);
+      if (handle) {
+        this.drag = { type: "rapport", part: handle, moved: false };
+        this.changed();
+        return true;
+      }
+      const corner = this.rapportPoint(at, alt, this.rapport[0]).at;
       this.rapport = [...this.rapport, corner];
       if (this.rapport.length === 3) {
         const [o, a, b] = this.rapport;
         const r = { origin: o, a: { x: a.x - o.x, y: a.y - o.y }, b: { x: b.x - o.x, y: b.y - o.y } };
         this.rapport = [];
-        if (Math.abs(r.a.x * r.b.y - r.a.y * r.b.x) > 1e-9 * Math.hypot(r.a.x, r.a.y) * Math.hypot(r.b.x, r.b.y)) {
-          this.history.apply({ ...this.history.current, rapport: r });
-          this.tool = "select";
-        }
+        // still the tool Rapport: its points are there to fit it
+        if (!parallel(r.a, r.b)) this.history.apply({ ...this.history.current, rapport: r });
       }
       this.changed();
       return true;
@@ -153,13 +192,24 @@ export class MosaicEditor {
     return true;
   }
 
-  move(at: Vec | null, scale: number): void {
+  move(at: Vec | null, scale: number, alt = false): void {
     this.pointer = at;
+    this.alt = alt;
     this.scale = scale;
     const d = this.drag;
     if (!d || !at) return;
     const doc = this.history.current;
-    if (d.type === "move") {
+    if (d.type === "rapport") {
+      const r = doc.rapport!;
+      d.moved = true;
+      if (d.part === "origin") this.preview = { ...doc, rapport: { ...r, origin: this.rapportPoint(at, alt).at } };
+      else {
+        const end = this.rapportPoint(at, alt, r.origin).at;
+        const v = { x: end.x - r.origin.x, y: end.y - r.origin.y };
+        const next = d.part === "a" ? { ...r, a: v } : { ...r, b: v };
+        if (!parallel(next.a, next.b)) this.preview = { ...doc, rapport: next };
+      }
+    } else if (d.type === "move") {
       d.moved ||= Math.hypot(at.x - d.start.x, at.y - d.start.y) * scale >= 3;
       if (!d.moved) return;
       const by = { x: at.x - d.start.x, y: at.y - d.start.y };
@@ -374,16 +424,32 @@ export class MosaicEditor {
     };
     if (this.tool === "rapport") {
       for (const p of this.rapport) ring(p, "#7c3aed");
-      const near = this.pointer && this.cornerAt(this.pointer);
-      if (near) ring(near, "#f59e0b");
+      // the handles of a rapport made: drag them to fit it
+      if (r && !this.rapport.length) {
+        const dot = (p: Vec): void => {
+          ctx.fillStyle = "#7c3aed";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5 * px, 0, 2 * Math.PI);
+          ctx.fill();
+        };
+        dot(r.origin);
+        dot({ x: r.origin.x + r.a.x, y: r.origin.y + r.a.y });
+        dot({ x: r.origin.x + r.b.x, y: r.origin.y + r.b.y });
+      }
+      const handle = this.drag?.type === "rapport" ? this.drag.part : null;
+      const base = handle === "a" || handle === "b" ? r?.origin : handle ? undefined : this.rapport[0];
+      const near = this.pointer && this.rapportPoint(this.pointer, this.alt, base);
+      if (near?.snapped && (handle || !this.rapportHandleAt(this.pointer!) || this.rapport.length)) ring(near.at, "#f59e0b");
     }
     ctx.restore();
   }
 
   status(): string {
     if (this.tool === "rapport") {
+      if (this.drag?.type === "rapport") return "Rapport einpassen: die Kopien folgen; rastet ein an Ecken und wo eine Ecke der Kopie genau auf eine des Mosaiks fällt (orange) · Alt: frei";
       const step = ["den Ursprung", "das Ende der ersten Verschiebung", "das Ende der zweiten Verschiebung"][this.rapport.length];
-      return `Rapport: ${step} anklicken – eine Ecke einer Kachel; der Rapport wiederholt das Mosaik um diese zwei Verschiebungen · Esc bricht ab`;
+      const fit = this.history.current.rapport && !this.rapport.length ? "Punkte des Rapports ziehen passt ihn ein · oder neu: " : "";
+      return `Rapport: ${fit}${step} anklicken – irgendwo; rastet ein an Ecken${this.rapport.length ? " und wo die Kopie eine Ecke genau auf eine des Mosaiks legt" : ""} (orange), Alt: frei · der Rapport wiederholt das Mosaik um die zwei Verschiebungen · Esc bricht ab`;
     }
     const n = this.selected.length;
     const doc = this.history.current;
@@ -450,7 +516,7 @@ export class MosaicEditor {
       Object.assign(document.createElement("h2"), { textContent: "Rapport" }),
       Object.assign(document.createElement("p"), {
         className: "info",
-        textContent: r ? `Verschiebungen ${len(r.a)} und ${len(r.b)} lang; mit dem Werkzeug Rapport (T) neu festlegen.` : "Noch keiner: mit dem Werkzeug Rapport (T) drei Ecken anklicken – Ursprung und die Enden zweier Verschiebungen.",
+        textContent: r ? `Verschiebungen ${len(r.a)} und ${len(r.b)} lang; mit dem Werkzeug Rapport (T) an seinen Punkten ziehen oder neu festlegen.` : "Noch keiner: mit dem Werkzeug Rapport (T) drei Punkte anklicken – Ursprung und die Enden zweier Verschiebungen.",
       }),
     );
   }
