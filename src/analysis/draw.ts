@@ -64,6 +64,8 @@ export interface DrawState {
   aid: { el: AidElement; mode: AidMode } | null;
   /** Snapping to the SVG, while a tool places an element; null: none. */
   snap: SnapShown | null;
+  /** While a feature of the orbifold is dragged: the elements it cannot go to – they, and the picture, are greyed out. */
+  dim?: Set<number> | null;
 }
 
 /** Reused between frames by the placement aid. */
@@ -103,12 +105,18 @@ export function draw(ctx: CanvasRenderingContext2D, st: DrawState): void {
   }
 
   if (st.orbifold) drawOrbifold(ctx, (w) => toScreen(st.view, w), st.orbifold);
+  // Only the candidates stand out: a veil over the picture, the others faint.
+  if (st.dim) {
+    ctx.fillStyle = "rgba(231, 229, 228, 0.72)";
+    ctx.fillRect(0, 0, width, height);
+  }
 
   const names = labels(st.scene);
   for (const el of st.scene.elements) if (st.culprits.includes(el.id)) markContradiction(ctx, st, el);
   const sorted = [...st.scene.elements].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
   for (const el of sorted) {
     const selected = st.selected.has(el.id);
+    ctx.globalAlpha = st.dim?.has(el.id) ? 0.18 : 1;
     if (selected) selectionGlow(ctx, st, el);
     drawElement(ctx, st, el, COLORS[el.kind], names.get(el.id) ?? "", selected);
   }

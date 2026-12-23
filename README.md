@@ -90,13 +90,15 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    auf einer ausgewählten Spiegelachse ist eine Spiegelecke: Ein 4-Zentrum, in dem sich Spiegel
    treffen, lässt *442 zu, aber nicht 4*2. Bleibt eine übrig,
    ist sie gewählt, sonst wählt man eine per Klick.
-4. Unter der Tabelle erscheint der Orbifold der Gruppe mit Buchstaben: Ecken
+4. Der Orbifold der Gruppe erscheint im Bild, mit Buchstaben: Ecken
    (A, B …) sind Drehzentren, Kanten (a, b …) Spiegel oder paarweise verklebt,
    durch eine Gleitspiegelung oder eine Verschiebung. Verklebte Kanten tragen
    ihren Buchstaben an einem Pfeil, der zeigt, wie man das Element im Bild
    einzeichnet: grün auf der gestrichelten Gleitachse, so lang wie der
-   Gleitvektor, bzw. violett als Verschiebung von Kante zu Partnerkante. Die
-   Buchstaben zieht man auf die ausgewählten Elemente im Bild. Was eindeutig ist,
+   Gleitvektor, bzw. violett als Verschiebung von Kante zu Partnerkante. Am
+   Griff in seiner Mitte lässt er sich verschieben. Die Buchstaben zieht man auf
+   die Elemente im Bild; während man einen zieht, ist alles ausgegraut, worauf er
+   nicht passt, und nur auf ein passendes Element lässt er sich legen. Was eindeutig ist,
    ordnet tiler selbst zu; geraten wird nichts. Mit dem ersten gezogenen
    Buchstaben sind Gruppe und Zuordnung fixiert: Ab dann bestimmen die
    zugeordneten Elemente den Orbifold, und die Auswahl lässt sich frei ändern

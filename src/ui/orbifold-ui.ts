@@ -85,5 +85,5 @@ export function orbifoldState(m: Orbifold<unknown>, pending: string | null): str
         : origin === "file"
           ? `${label} · aus einer Datei · ${content}`
           : `${label} · gewählt · ${content}`;
-  return pending ? `${pending}\nDer Orbifold bleibt ${m.group ? label : "leer"}.` : text;
+  return pending ? (m.group ? `${pending}\nBis dahin: ${label}.` : pending) : text;
 }

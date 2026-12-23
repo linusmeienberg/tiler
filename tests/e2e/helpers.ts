@@ -228,7 +228,7 @@ export async function fitted632(page: Page) {
   await page.click('#orbifold-groups button:text-is("632")');
   // The two 2-centers of 632 are alike: which one C is must be said (the chip of the template onto the element).
   await drag(page, await chip(page, c.two.label), await toPage(page, await fromSketch(page, c.two.p)));
-  await expect(page.locator("#template-info")).toContainText("Eingepasst");
+  await expect(page.locator("#orbifold-state")).toContainText("aus der Symmetrie");
   // The orbifold is stored a moment later.
   await expect.poll(async () => !!(await stored(page, "tiler.orbifold"))?.motif).toBe(true);
   return c;

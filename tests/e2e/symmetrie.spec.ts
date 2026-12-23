@@ -71,8 +71,8 @@ test.describe("Symmetrie", () => {
     await page.keyboard.press("Meta+a");
     await page.click('#orbifold-groups button:text-is("632")');
     await drag(page, await chip(page, c.two.label), await toPage(page, await fromSketch(page, c.X)));
-    await expect(page.locator("#orbifold-state")).toContainText("passen nicht zusammen");
-    await expect(page.locator("#template-info")).not.toContainText("Eingepasst");
+    await expect(page.locator("#orbifold-state")).toContainText("Passt nicht zusammen");
+    await expect(page.locator("#orbifold-state")).not.toContainText("aus der Symmetrie");
   });
 
   test("ein Beispielbild laden; Menüs zeigen nur, was hier wirkt", async ({ page }) => {
@@ -118,5 +118,31 @@ test.describe("Symmetrie", () => {
     await expect(page.locator("#status")).toContainText("ausserhalb der Ansicht");
     await page.keyboard.press("f");
     await expect(page.locator("#status")).not.toContainText("ausserhalb der Ansicht");
+  });
+
+  test("der Orbifold im Bild: am Griff verschieben; ein Buchstabe geht nur auf ein passendes Element", async ({ page }) => {
+    const c = await handedOver(page);
+    await key(page, "d");
+    for (const k of [c.six, c.three, c.two]) {
+      await page.keyboard.press(String(k.order));
+      await clickAt(page, await fromSketch(page, k.p), { x: 2, y: -1 });
+    }
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Meta+a");
+    await page.click('#orbifold-groups button:text-is("632")');
+    // the orbifold lies in the picture; its grip moves it, the letters along
+    const grip = await page.evaluate(() => (window as unknown as { __tiler: { grip(): Pt | null } }).__tiler.grip());
+    expect(grip).not.toBeNull();
+    const before = await chip(page, "B");
+    await drag(page, grip!, { x: grip!.x + 60, y: grip!.y + 30 });
+    const after = await chip(page, "B");
+    expect(after.x - before.x).toBeCloseTo(60, 0);
+    expect(after.y - before.y).toBeCloseTo(30, 0);
+    // B (a 2-center) onto the 6-center: not taken
+    await drag(page, after, await toPage(page, await fromSketch(page, c.six.p)));
+    await expect(page.locator("#orbifold-state")).toContainText("Ohne Buchstaben");
+    // onto the 2-center: fitted
+    await drag(page, await chip(page, "B"), await toPage(page, await fromSketch(page, c.two.p)));
+    await expect(page.locator("#orbifold-state")).toContainText("aus der Symmetrie");
   });
 });
