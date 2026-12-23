@@ -297,7 +297,10 @@ Strängen wie alle anderen.
 Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder der
 Parkettierung übernehmen« legt die dort gezeichneten in die **Bibliothek** rechts,
 »Kacheln und Bänder laden …« (oder Hineinziehen) gespeicherte Sätze; von dort zieht man sie ins Bild, so oft man will. Bandlinien
-rasten ein wie Kacheln, mit ihren Ecken und Kanten.
+rasten ein wie Kacheln, mit ihren Ecken und Kanten. Kommen mehrere Ecken oder lose
+Enden eines Stücks zugleich Ecken des Mosaiks (oder seiner Kopien im Rapport) nahe,
+rasten alle zusammen ein: Das Stück wird als Ganzes so gedreht und verschoben, dass
+sie aufeinanderliegen. Ein Paar, das nicht zu den anderen passt, bleibt aussen vor.
 
 Erst hier werden aus Bandlinien **Bänder**: Linien, deren Enden exakt aneinanderliegen –
 auch über den Rapport hinweg –, verbinden sich zu Strängen. Treffen an einer Stelle mehr

@@ -329,23 +329,72 @@ function corners(doc: MosaicDoc): { at: Vec; directions: number[] }[] {
 }
 
 /**
- * Snap a placement to the others (all placements of `doc` but those in `except`): the corner of its tile nearest to a
- * corner of another, within `radius`, goes exactly onto it; and if then one of its edges leaves that corner within
- * `turn` radians of an edge of the other, it is turned about the corner to lie exactly along it. The placement as it is if
- * nothing is near enough.
+ * Snap a placement to the others (all placements of `doc` but those in `except`, and with a rapport their copies around):
+ * every corner of its tile (band) within `radius` of a corner of another is paired with it, the nearest first, each corner
+ * once. With two pairs or more, the placement is turned and moved as a whole so that they meet as well as they can (the
+ * turn and move of least squares; within `turn` radians), the nearest pair exactly; pairs that do not fit with the others
+ * are dropped, the worst first. With one pair, it goes exactly onto it, and if then one of its edges leaves that corner
+ * within `turn` radians of an edge of the other, it is turned about the corner to lie exactly along it. So a band with
+ * several loose ends joins all of them that come near together. The placement as it is if nothing is near enough.
  */
 export function snapPlacement(doc: MosaicDoc, placement: Placement, except: string[], radius: number, turn = (8 * Math.PI) / 180): Placement {
   const own = { ...doc, placements: [{ ...placement, id: "_" }] };
   const mine = corners(own);
   if (!mine.length) return placement;
-  const theirs = corners({ ...doc, placements: doc.placements.filter((p) => !except.includes(p.id) && p.id !== placement.id) });
-  let best: { from: { at: Vec; directions: number[] }; to: { at: Vec; directions: number[] }; d: number } | null = null;
+  const others = { ...doc, placements: doc.placements.filter((p) => !except.includes(p.id) && p.id !== placement.id) };
+  const theirs = corners(others);
+  if (doc.rapport) {
+    const { a, b } = doc.rapport;
+    const base = [...theirs];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      if (!i && !j) continue;
+      const by = { x: i * a.x + j * b.x, y: i * a.y + j * b.y };
+      for (const c of base) theirs.push({ at: { x: c.at.x + by.x, y: c.at.y + by.y }, directions: c.directions });
+    }
+  }
+  // The pairs within reach, the nearest first, each corner once.
+  const near: { from: (typeof mine)[number]; to: (typeof theirs)[number]; d: number }[] = [];
   for (const from of mine) for (const to of theirs) {
     const d = distance(from.at, to.at);
-    if (d <= radius && (!best || d < best.d)) best = { from, to, d };
+    if (d <= radius) near.push({ from, to, d });
   }
-  if (!best) return placement;
-  const { from, to } = best;
+  near.sort((x, y) => x.d - y.d);
+  const usedMine = new Set<Vec>();
+  const usedTheirs: Vec[] = [];
+  const tiny = 1e-9 * (1 + radius);
+  let pairs = near.filter((p) => {
+    // corners of mine or theirs at one place count once (a band's end on a tile's corner)
+    if ([...usedMine].some((m) => distance(m, p.from.at) <= tiny) || usedTheirs.some((t) => distance(t, p.to.at) <= tiny)) return false;
+    usedMine.add(p.from.at);
+    usedTheirs.push(p.to.at);
+    return true;
+  });
+  if (!pairs.length) return placement;
+  // Two pairs or more: the turn of least squares; the pair that fits worst dropped until the rest fits.
+  while (pairs.length >= 2) {
+    const n = pairs.length;
+    const pc = { x: pairs.reduce((s, p) => s + p.from.at.x, 0) / n, y: pairs.reduce((s, p) => s + p.from.at.y, 0) / n };
+    const qc = { x: pairs.reduce((s, p) => s + p.to.at.x, 0) / n, y: pairs.reduce((s, p) => s + p.to.at.y, 0) / n };
+    let [dot, cross] = [0, 0];
+    for (const { from, to } of pairs) {
+      const [px, py, qx, qy] = [from.at.x - pc.x, from.at.y - pc.y, to.at.x - qc.x, to.at.y - qc.y];
+      dot += px * qx + py * qy;
+      cross += px * qy - py * qx;
+    }
+    const angle = Math.abs(cross) <= 1e-12 * Math.abs(dot) ? 0 : Math.atan2(cross, dot);
+    const [c, sn] = [Math.cos(angle), Math.sin(angle)];
+    const image = (p: Vec): Vec => ({ x: qc.x + c * (p.x - pc.x) - sn * (p.y - pc.y), y: qc.y + sn * (p.x - pc.x) + c * (p.y - pc.y) });
+    const misses = pairs.map((p) => distance(image(p.from.at), p.to.at));
+    const worst = misses.indexOf(Math.max(...misses));
+    if (Math.abs(angle) <= turn && misses[worst] <= 0.15 * radius) {
+      // the nearest pair exactly
+      const [{ from, to }] = pairs;
+      const motion = angle ? turned(placement.motion, angle, from.at) : placement.motion;
+      return { ...placement, motion: moved(motion, { x: to.at.x - from.at.x, y: to.at.y - from.at.y }) };
+    }
+    pairs = pairs.filter((_, k) => k !== worst);
+  }
+  const [{ from, to }] = pairs;
   let motion = moved(placement.motion, { x: to.at.x - from.at.x, y: to.at.y - from.at.y });
   let smallest: number | null = null;
   for (const u of from.directions) for (const v of to.directions) {

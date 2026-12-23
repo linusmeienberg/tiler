@@ -48,6 +48,31 @@ describe("mosaics", () => {
     expect([s.motion.e, s.motion.f]).toEqual([10, 10]);
     expect(s.motion.b).toBeCloseTo(Math.sin(0.05), 12);
   });
+  it("a band with several loose ends: all of them that come near join, turned and moved as one", () => {
+    const bar: BandLine = { id: "B", corners: [{ x: 0, y: 0 }, { x: 10, y: 0 }], edges: [{ kind: "segment" }], closed: false };
+    const down: BandLine = { id: "C", corners: [{ x: 0, y: 0 }, { x: 0, y: 10 }], edges: [{ kind: "segment" }], closed: false };
+    const doc: MosaicDoc = { ...emptyMosaic(), bands: [bar, down], placements: [{ id: "P1", item: "B", motion: identityMotion() }, { id: "P2", item: "B", motion: { ...identityMotion(), f: 10 } }] };
+    // the line down, a little turned and beside: both its ends near the right ends of the bars
+    const near: Placement = { id: "P3", item: "C", motion: turned({ ...identityMotion(), e: 10.3, f: 0.2 }, 0.04, { x: 10.3, y: 0.2 }) };
+    const s = snapPlacement(doc, near, [], 1);
+    close(s.motion, { ...identityMotion(), e: 10 });
+    // one end only near (the bars too far apart): only that one, and it keeps its turn where no edge lies along
+    const apart: MosaicDoc = { ...doc, placements: [doc.placements[0], { id: "P2", item: "B", motion: { ...identityMotion(), f: 13 } }] };
+    const one = snapPlacement(apart, near, [], 1);
+    expect([one.motion.e, one.motion.f]).toEqual([10, 0]);
+    // an end that would only fit with the others turned too far is left out
+    const crooked: MosaicDoc = { ...doc, placements: [doc.placements[0], { id: "P2", item: "B", motion: { ...identityMotion(), e: 0.9, f: 10 } }] };
+    const two = snapPlacement(crooked, near, [], 1);
+    expect([two.motion.e, two.motion.f]).toEqual([10, 0]);
+  });
+  it("loose ends join copies of the rapport too", () => {
+    const bar: BandLine = { id: "B", corners: [{ x: 0, y: 0 }, { x: 10, y: 0 }], edges: [{ kind: "segment" }], closed: false };
+    const down: BandLine = { id: "C", corners: [{ x: 0, y: 0 }, { x: 0, y: 10 }], edges: [{ kind: "segment" }], closed: false };
+    // one bar; its copy 10 down is the other end's partner
+    const doc: MosaicDoc = { ...emptyMosaic(), bands: [bar, down], placements: [{ id: "P1", item: "B", motion: identityMotion() }], rapport: { origin: { x: 0, y: 0 }, a: { x: 30, y: 0 }, b: { x: 0, y: 10 } } };
+    const near: Placement = { id: "P3", item: "C", motion: turned({ ...identityMotion(), e: 10.3, f: 0.2 }, 0.04, { x: 10.3, y: 0.2 }) };
+    close(snapPlacement(doc, near, [], 1).motion, { ...identityMotion(), e: 10 });
+  });
   it("adds tiles to the library under free ids, and numbers placements", () => {
     const { mosaic, ids } = withLibrary(withLibrary(emptyMosaic(), { tiles: [square] }).mosaic, { tiles: [square, half], bands: [{ id: "Q", corners: [{ x: 0, y: 0 }, { x: 5, y: 0 }], edges: [{ kind: "segment" }], closed: false }] });
     expect(ids).toEqual(["Q-2", "H", "Q-3"]);
