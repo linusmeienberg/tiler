@@ -30,6 +30,11 @@ was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 | **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln und Bänder zeichnen | `.orbifold.svg` | `.tile.svg`, `.band.svg` |
 | **Mosaik** | Kacheln und Bänder zum Mosaik zusammensetzen, den Rapport festlegen | `.tile.svg`, `.band.svg` | `.mosaic.svg`; Rapport und Mosaik als SVG oder PNG |
 
+Beim Speichern wählt man den Namen, die Endung steht fest. In Chrome und Edge
+geschieht das im Speicherdialog des Systems. Safari und Firefox lassen Webseiten
+diesen Dialog nicht öffnen: Dort fragt tiler selbst nach dem Namen, und die Datei
+landet im Download-Ordner.
+
 Symmetrie, Orbifold und Parkettierung arbeiten am selben **Orbifold**: einer
 Symmetriegruppe, dem **Motiv** in ihrem Fundamentalbereich und der Malerei darauf.
 Rechts oben ist er immer zu sehen, flach und mit seiner Gruppe. In der Ansicht
@@ -48,7 +53,7 @@ Es gibt keinen Server: Bilder und Zeichnungen verlassen den Rechner nicht.
 Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
 **[Tutorial](docs/tutorial.md)**.
 
-1. In der Ansicht **Symmetrie** ein Foto laden (»Foto öffnen …« oder Datei
+1. In der Ansicht **Symmetrie** ein Foto laden (»Bild öffnen …« oder Datei
    hineinziehen). Das Menü **Beispiele** lädt
    - »Die 17 Ornamentgruppen«, ein Blatt mit einem Muster zu jeder Gruppe
      (`public/beispiele/ornamentgruppen.svg`, von tiler selbst gezeichnet,
@@ -56,7 +61,9 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    - Fotos von Fliesenmosaiken der Alhambra (Bildnachweise in
      [public/beispiele/NACHWEIS.md](public/beispiele/NACHWEIS.md)).
 
-   **Datei → Neu** beginnt mit einem leeren Arbeitsbereich.
+   **Datei → Neu** beginnt mit einem leeren Arbeitsbereich. Ein anderes Bild
+   beginnt ohne die Elemente und die Gruppe des vorigen (⌘Z holt sie zurück);
+   dasselbe Bild erneut geladen behält sie.
 2. Symmetrieelemente einzeichnen, die man im Bild sieht:
    - **Drehzentrum** (Taste D): auf einen Punkt klicken, um den sich das Muster
      drehen lässt. Mit 2, 3, 4 oder 6 wählt man, wie oft es sich bei einer
@@ -79,7 +86,9 @@ Eine ausführliche Anleitung mit Bildern zu jedem Schritt steht im
    festlegen sollen: anklicken, mit Shift ergänzen oder ein Rechteck um sie
    aufziehen. Liegen Elemente übereinander, zeigt der Zeiger, welches ein
    Klick trifft; ein weiterer Klick auf dieselbe Stelle nimmt das nächste. Die Auswahl bestimmt den Orbifold. Die Gruppentabelle blasst alle
-   Gruppen aus, die diese Elemente nicht haben können (der Tooltip sagt, warum). Bleibt eine übrig,
+   Gruppen aus, die diese Elemente nicht haben können (der Tooltip sagt, warum). Ein Drehzentrum
+   auf einer ausgewählten Spiegelachse ist eine Spiegelecke: Ein 4-Zentrum, in dem sich Spiegel
+   treffen, lässt *442 zu, aber nicht 4*2. Bleibt eine übrig,
    ist sie gewählt, sonst wählt man eine per Klick.
 4. Unter der Tabelle erscheint der Orbifold der Gruppe mit Buchstaben: Ecken
    (A, B …) sind Drehzentren, Kanten (a, b …) Spiegel oder paarweise verklebt,
@@ -122,7 +131,7 @@ es vorübergehend um.
 
 **Konstruktionen annotieren.** »Datei → Symmetrie bestimmen« gibt die
 Konstruktion als Bild in die Ansicht Symmetrie, so wie ihre Datei sie zeigt; eine
-gespeicherte `.construction.svg` lässt sich dort auch mit »Foto öffnen« laden oder
+gespeicherte `.construction.svg` lässt sich dort auch mit »Bild öffnen …« laden oder
 hineinziehen. Eingerastet wird dann nicht an der Zeichnung, sondern an der
 Konstruktion selbst, die in den Metadaten der Datei steckt: an ihren Punkten (auch
 Schnittpunkten) und Kreismittelpunkten genau so, wie tiler sie berechnet, und an
@@ -132,6 +141,13 @@ und ob die Namen ihrer Punkte: Ein Umschalten ändert nur das CSS im `<style>` d
 Orbifold, der das Motiv übernimmt –, alles andere, auch was ein Grafikprogramm
 hinzugefügt hat, bleibt, wie es ist. Die Annotation gehört zur Symmetrie, nicht zur
 Konstruktion.
+
+In der Symmetrie und in der Parkettierung zeichnet tiler die Linien, Kreise und
+Punkte einer Konstruktion selbst, in fester Grösse auf dem Bildschirm: Linien 1 px,
+Punkte 2,5 px, bei jedem Zoom, mit Farben und Strichelung ihrer Gruppen. In der
+Parkettierung stehen keine Namen, sie stünden in den Kopien gedreht und gespiegelt.
+Die Dateien bleiben, wie sie sind: Orbifold, Export und andere Programme zeigen die
+Konstruktion so, wie ihre Datei sie zeichnet.
 
 ### 2. Prüfen, ob die eingezeichnete Symmetrie stimmt
 
@@ -177,8 +193,8 @@ Körper](#der-orbifold-als-körper)).
    an einem Spiegel gespiegelt.
 
 Der **Orbifold**, also Symmetriegruppe, Motiv und Malerei, bleibt beim Neuladen
-erhalten. »Orbifold speichern« (⌘S) schreibt ihn als `name.★442.orbifold.svg`
-(`*` wird als `★` geschrieben). Die Datei ist eine Zeichnung, die jedes
+erhalten. »Orbifold speichern …« (⌘S) schreibt ihn als `name.p4m.orbifold.svg`: der
+Name ist der des Bildes, dazu das kristallographische Symbol der Gruppe. Die Datei ist eine Zeichnung, die jedes
 SVG-Programm zeigt, und klar gegliedert:
 
 - `<metadata id="tiler-orbifold">`: der Orbifold als JSON (Gruppe mit Patch und
@@ -197,9 +213,11 @@ Orbifold, auch ein Gruppenwechsel, lässt sich mit ⌘Z rückgängig machen.
 ![Parkettierung: eine Malerei unter der Gruppe 632](docs/generierung.jpg)
 
 Die **Parkettierung** zeigt den Orbifold als Muster, das die Ebene füllt. Man
-wählt den Ausschnitt (Ziehen, Scrollen) und die Auflösung. Die Ebene ist eine
-Vektorgrafik (SVG) und bleibt bei jedem Zoom scharf. »PNG …« und »SVG …«
-(auch im Menü »Datei«) speichern den sichtbaren Ausschnitt.
+wählt den Ausschnitt (Ziehen, Scrollen). Die Ebene ist eine Vektorgrafik (SVG) und
+bleibt bei jedem Zoom scharf. Im Menü »Datei« speichern »Als PNG exportieren« (in 1-,
+2- oder 4-facher Auflösung, die Grösse in Pixeln nennt der Tooltip) und »Als SVG
+exportieren« den sichtbaren Ausschnitt. »Ansicht → Fundamentalbereich zeigen«
+blendet dessen Umriss ein oder aus, nur auf dem Bildschirm.
 
 Ist die Vorlage der Symmetrie selbst ein **SVG**, bleibt sie durchgehend eine
 Vektorgrafik: Der Orbifold übernimmt den Ausschnitt um den Fundamentalbereich
@@ -214,12 +232,17 @@ exakt bestimmten Ecken. Man klickt reihum die Ecken an. Sie rasten ein, in jeder
 Kopie des Orbifolds:
 
 - an den Ecken des Patches,
-- an den Ecken des Motivs, wenn es eine Vektorgrafik ist (auch eine Konstruktion),
-  und an den Schnittpunkten seiner Linien und Kreise im Patch,
+- an den Ecken des Motivs, wenn es eine Vektorgrafik ist, und an den
+  Schnittpunkten seiner Linien und Kreise im Patch; ist das Motiv eine
+  Konstruktion, an ihren Punkten und an allen Schnittpunkten ihrer sichtbaren
+  Geraden und Kreise, so genau, wie die Konstruktion sie berechnet (ausgeblendete
+  Elemente zählen nicht),
 - an den Ecken schon gezeichneter Kacheln.
 
 Klickt man vor der nächsten Ecke auf einen Kreis des Motivs, der durch die letzte
-Ecke geht, wird die nächste Kante ein Bogen darauf, auf der Seite des Klicks.
+Ecke geht, wird die nächste Kante ein Bogen darauf, auf der Seite des Klicks. Die
+nächste Ecke muss dann auf diesem Kreis liegen: tiler markiert die Punkte darauf,
+die nahen hervorgehoben, und lässt nur sie zu.
 Zurück an der ersten Ecke ist die Kachel fertig; die Eingabetaste schliesst sie mit
 einer Strecke, ⌫ nimmt die letzte Ecke zurück, mit gedrückter Alt-Taste rastet
 nichts ein. Eine Kachel darf über mehrere Kopien des Orbifolds reichen. Ob die
@@ -229,7 +252,7 @@ zusammengesetzt werden.
 Rechts unter **Kacheln** hat jede ihre Füllung, die Farbe ihres Umrisses und dessen
 Linientyp; sind mehrere ausgewählt (Werkzeug **Auswahl**, V: Klick, Shift-Klick,
 ⌘A), gilt eine Änderung für alle. Entf löscht, ⌘Z nimmt zurück. »Kacheln
-speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
+speichern …« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
 
 - `<metadata id="tiler-tiles">`: die Kacheln als JSON, mit ihren Ecken und Kanten
   (Bögen mit Mittelpunkt und Richtung) und ihrem Aussehen,
@@ -242,15 +265,32 @@ speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
 anklicken, sie rasten ein, ein Kreis durch die letzte Ecke gibt einen Bogen. Die
 Eingabetaste beendet eine Linie, zurück an der ersten Ecke ist sie geschlossen; sie muss
 es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mosaik.
-»Bänder speichern« schreibt die Linien als `name.band.svg`: die Linien als JSON in
+»Bänder speichern …« schreibt die Linien als `name.band.svg`: die Linien als JSON in
 `<metadata id="tiler-bands">`, gezeichnet als `<path class="band-line">` in
 `<g id="bands">`, mit echten Bögen.
 
+**Zusammengesetzte Kacheln und Bänder.** Kacheln und Bandlinien werden nicht von
+selbst über die Ebene ausgebreitet: Eine Kachel kann über mehrere Kopien des Orbifolds
+reichen, ihre Bilder würden sich dann überschneiden. Oft gehören aber mehrere Bilder
+einer Kachel zusammen, etwa die um ein Drehzentrum. Dafür klickt man in der Liste rechts bei
+einer Kachel (Bandlinie) auf »Zusammensetzen …«, oder mit dem Werkzeug Kachel (bzw.
+Band) vor der ersten Ecke auf eine schon gezeichnete: mit Shift oder Alt überall, ohne
+dort, wo nichts einrastet. Ihre Bilder unter der Symmetriegruppe erscheinen
+gestrichelt; ein Klick auf ein Bild nimmt es dazu, ein Klick auf einen gewählten Teil
+nimmt ihn wieder heraus. Ein Klick auf eine andere Kachel nimmt auch sie mit ihren
+Bildern dazu. Die Eingabetaste macht daraus eine zusammengesetzte Kachel `KG1`
+(ein Band `BG1`), ab zwei Teilen; Esc bricht ab. Jeder Teil behält sein Aussehen,
+eine Farbänderung in der Liste gilt für alle Teile. Die ursprüngliche Kachel bleibt.
+Im Satz stehen zusammengesetzte Kacheln als `<g id="KG1" class="tile-group">` mit
+einem Pfad je Teil (`#KG1-1`, …), Bänder ebenso. Im Mosaik sind sie ein Stück der
+Bibliothek und werden als eines platziert, gedreht und gespiegelt; die Linien eines
+zusammengesetzten Bandes verbinden sich zu Strängen wie alle anderen.
+
 ### 7. Ein Mosaik zusammensetzen
 
-Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder
-laden …« (oder Hineinziehen) bringt Kachel- und Bändersätze aus der Parkettierung in
-die **Bibliothek** rechts; von dort zieht man sie ins Bild, so oft man will. Bandlinien
+Die Ansicht **Mosaik** setzt Kacheln und Bänder zusammen. »Datei → Kacheln und Bänder der
+Parkettierung übernehmen« legt die dort gezeichneten in die **Bibliothek** rechts,
+»Kacheln und Bänder laden …« (oder Hineinziehen) gespeicherte Sätze; von dort zieht man sie ins Bild, so oft man will. Bandlinien
 rasten ein wie Kacheln, mit ihren Ecken und Kanten.
 
 Erst hier werden aus Bandlinien **Bänder**: Linien, deren Enden exakt aneinanderliegen –
@@ -275,7 +315,7 @@ exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei eine
 rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
 das Mosaik, wie es ist.
 
-»Mosaik speichern« (⌘S) schreibt `name.mosaic.svg`:
+»Mosaik speichern …« (⌘S) schreibt `name.mosaic.svg`:
 
 - `<metadata id="tiler-mosaic">`: die Bibliothek (Kacheln und Bandlinien), die
   Platzierungen (was, mit welcher Bewegung), das Aussehen der Bänder, die Flechtung
@@ -347,7 +387,7 @@ selbst auf. Es gehört zur Konstruktion und wird mit ihr gespeichert.
 »Ansicht → Namen der Punkte« (N) zeigt oder verbirgt die Namen; in der Datei steht
 das als `.name { display: none }` im `<style>`.
 
-»Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
+»Konstruktion speichern …« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
 Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
 Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
@@ -498,6 +538,7 @@ Gebraucht wird [Node.js](https://nodejs.org) (Version in `.nvmrc`).
 npm install
 npm run dev       # http://localhost:5173
 npm test          # Vitest
+npm run e2e       # Browsertests (Playwright), startet einen eigenen Server auf Port 5198
 npm run typecheck
 npm run build     # statische Dateien nach dist/
 npm run preview   # den Build lokal ansehen
@@ -505,6 +546,17 @@ npm run beispiele # Beispielblatt der 17 Gruppen und Testdaten neu zeichnen
 ```
 
 Jeder Push auf `main` wird getestet und auf GitHub Pages veröffentlicht.
+
+**Browsertests.** `tests/e2e/` bedient tiler wie ein Mensch – Klicks, Tasten,
+Ziehen, Dateien – und prüft, was dabei entsteht: je Ansicht die Kernabläufe
+(Konstruktion bauen und speichern; Übergabe an die Symmetrie, Einrasten, Einpassen,
+Widersprüche; Orbifold speichern und öffnen; Kacheln und Bandlinien in der
+Parkettierung; Mosaik mit Einrasten, Rapport und Flechtung; die Menüs je Ansicht).
+Jeder Test scheitert auch, wenn der Browser einen Fehler meldet. Beim ersten Mal
+`npx playwright install chromium`. Sie greifen über `window.__tiler` auf Lagen in
+der Ansicht zu, eine kleine Schnittstelle, die es nur im Entwicklungsserver gibt,
+nicht im Build. Ob etwas *gut aussieht*, prüfen sie nicht; Fehlerbilder und ein
+Mitschnitt jedes gescheiterten Tests liegen in `test-results/`.
 
 Die Ordner hängen nur in eine Richtung voneinander ab: `geometry` →
 `groups` → `analysis`, `orbifold`, `generate` → `space` → `ui`. Bis
@@ -551,6 +603,8 @@ die Kommentare direkt aus dem Quelltext.
 | `scripts/ornamentgruppen.ts` | zeichnet das Beispielblatt und die Testdaten dazu |
 | `docs/tutorial.md` | Tutorial: Symmetrie von pg und pgg Schritt für Schritt |
 | `tests/` | Tests (Vitest) |
+| `tests/e2e/`, `playwright.config.ts` | Browsertests (Playwright): Kernabläufe je Ansicht; `helpers.ts` für Ansichten, Menüs, Dateien und Lagen |
+| `docs/nutzertest.md` | wie ein Agent ohne Kenntnis des Codes tiler ausprobiert, als Ersatz für Rückmeldungen von Nutzern |
 
 ## Lizenz
 

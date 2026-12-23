@@ -35,6 +35,8 @@ export interface Scene {
   group?: string;
   /** Element id → feature id of the group's orbifold (drag and drop). */
   assign?: Record<number, string>;
+  /** Which picture the elements were drawn on (a fingerprint): another picture starts without them. */
+  picture?: string;
 }
 
 /**

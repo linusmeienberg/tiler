@@ -12,12 +12,12 @@
  * ».mosaic.svg« file.
  */
 import {
-  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary,
+  bandLookOf, cellsRegion, emptyMosaic, identityMotion, mirrored, mosaicBands, mosaicBounds, mosaicSvg, moved, movedTile, nextPlacementId, parseMosaic, placedBands, placedTiles, snapPlacement, thenMotion, turned, withAlternation, withCrossingTurned, withLibrary, withLibraryCleared,
   type MosaicDoc, type Motion, type Placement,
 } from "../core/mosaic";
-import { bandBounds, bandDistance, bandPath, type BandLine, type BandLook } from "../core/band";
+import { bandBounds, bandDistance, bandPath, type BandGroup, type BandLine, type BandLook } from "../core/band";
 import { drawLines, drawStrands } from "../generate/banddraw";
-import { tileBounds, tilePath, type Tile, type Vec } from "../core/tile";
+import { tileBounds, tilePath, type Tile, type TileGroup, type Vec } from "../core/tile";
 import { History } from "../shared/history";
 import { saveFile } from "../shared/savefile";
 import { isBandFile, readBands, readTiles } from "../generate/tiles";
@@ -260,10 +260,10 @@ export class MosaicEditor {
   }
 
   /** Begin carrying a tile or band of the library in from the panel; it follows the pointer until released over the stage. */
-  private carry(item: Tile | BandLine, e: PointerEvent): void {
-    const b = "closed" in item ? bandBounds([item])! : tileBounds([item])!;
+  /** Carry an item of the library (by its id; `b`: its bounds where it was made) into the mosaic. */
+  private carry(id: string, b: { x: number; y: number; w: number; h: number }, e: PointerEvent): void {
     const offset = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-    const placement: Placement = { id: nextPlacementId(this.history.current), item: item.id, motion: identityMotion() };
+    const placement: Placement = { id: nextPlacementId(this.history.current), item: id, motion: identityMotion() };
     this.drag = { type: "new", placement, offset };
     const move = (ev: PointerEvent): void => {
       const at = this.toWorld(ev.clientX, ev.clientY);
@@ -387,7 +387,7 @@ export class MosaicEditor {
     }
     const n = this.selected.length;
     const doc = this.history.current;
-    if (!doc.library.length && !doc.bands.length) return "Mosaik: erst Kacheln oder Bänder laden (Datei → Kacheln und Bänder laden …, oder hierher ziehen), dann aus der Bibliothek rechts ins Bild ziehen";
+    if (!doc.library.length && !doc.bands.length && !doc.tileGroups?.length && !doc.bandGroups?.length) return "Mosaik: erst Kacheln oder Bänder laden (Datei → Kacheln und Bänder laden …, oder hierher ziehen), dann aus der Bibliothek rechts ins Bild ziehen";
     if (n) return `${n === 1 ? this.selected[0] : `${n} Kacheln`} ausgewählt: ziehen verschiebt, nahe an einer anderen Kachel rastet sie ein · R dreht um 15° (Shift: zurück), S spiegelt · ⌘D verdoppelt · Entf löscht`;
     return "Kacheln aus der Bibliothek rechts ins Bild ziehen; nahe an einer anderen rasten sie ein, Ecke auf Ecke und Kante an Kante · Klick wählt aus · leere Fläche ziehen verschiebt die Ansicht";
   }
@@ -395,7 +395,7 @@ export class MosaicEditor {
   /** The frame to fit the view to. */
   bounds(): { x: number; y: number; w: number; h: number } | null {
     const doc = this.history.current;
-    return mosaicBounds(doc) ?? tileBounds(doc.library) ?? bandBounds(doc.bands);
+    return mosaicBounds(doc) ?? tileBounds([...doc.library, ...(doc.tileGroups ?? []).flatMap((g) => g.tiles)]) ?? bandBounds([...doc.bands, ...(doc.bandGroups ?? []).flatMap((g) => g.lines)]);
   }
 
   // --- panel -------------------------------------------------------------------------
@@ -405,31 +405,39 @@ export class MosaicEditor {
     const doc = this.history.current;
     if (this.listed === doc) return;
     this.listed = doc;
-    const items = doc.library.map((t) => {
-      const b = tileBounds([t])!;
-      const m = 0.08 * Math.max(b.w, b.h);
-      const thumb = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="56" height="56"><path d="${tilePath(t)}" fill="${t.look.fill ?? "none"}" stroke="${t.look.stroke ?? "none"}" stroke-width="${(1.5 * Math.max(b.w, b.h)) / 56}"/></svg>`;
-      const item = Object.assign(document.createElement("button"), { className: "library-tile", title: `${t.id}: ins Bild ziehen` });
-      item.innerHTML = thumb + `<span>${t.id}</span>`;
-      item.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        this.carry(t, e);
-      });
-      return item;
-    });
-    const bandItems = doc.bands.map((band) => {
-      const b = bandBounds([band])!;
+    // Each item a button with a small picture; a composite one shows all its parts.
+    const button = (id: string, b: { x: number; y: number; w: number; h: number }, paths: string, title: string): HTMLButtonElement => {
       const m = 0.08 * Math.max(b.w, b.h, 1e-9);
-      const k = Math.max(b.w, b.h, 1e-9) / 56;
-      const thumb = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="56" height="56"><path d="${bandPath(band)}" fill="none" stroke="#7c3aed" stroke-width="${2.5 * k}" stroke-linecap="round"/></svg>`;
-      const item = Object.assign(document.createElement("button"), { className: "library-tile", title: `${band.id}: ins Bild ziehen` });
-      item.innerHTML = thumb + `<span>${band.id}</span>`;
+      const item = Object.assign(document.createElement("button"), { className: "library-tile", title });
+      item.innerHTML = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="56" height="56">${paths}</svg><span>${id}</span>`;
       item.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        this.carry(band, e);
+        this.carry(id, b, e);
       });
       return item;
-    });
+    };
+    const tileTile = (ts: Tile[], b: { w: number; h: number }): string => ts.map((t) => `<path d="${tilePath(t)}" fill="${t.look.fill ?? "none"}" stroke="${t.look.stroke ?? "none"}" stroke-width="${(1.5 * Math.max(b.w, b.h)) / 56}"/>`).join("");
+    const bandTile = (ls: BandLine[], b: { w: number; h: number }): string => ls.map((l) => `<path d="${bandPath(l)}" fill="none" stroke="#7c3aed" stroke-width="${(2.5 * Math.max(b.w, b.h, 1e-9)) / 56}" stroke-linecap="round"/>`).join("");
+    const items = [
+      ...doc.library.map((t) => {
+        const b = tileBounds([t])!;
+        return button(t.id, b, tileTile([t], b), `${t.id}: ins Bild ziehen`);
+      }),
+      ...(doc.tileGroups ?? []).map((g) => {
+        const b = tileBounds(g.tiles)!;
+        return button(g.id, b, tileTile(g.tiles, b), `${g.id}, zusammengesetzt aus ${g.tiles.length} Kacheln: ins Bild ziehen`);
+      }),
+    ];
+    const bandItems = [
+      ...doc.bands.map((l) => {
+        const b = bandBounds([l])!;
+        return button(l.id, b, bandTile([l], b), `${l.id}: ins Bild ziehen`);
+      }),
+      ...(doc.bandGroups ?? []).map((g) => {
+        const b = bandBounds(g.lines)!;
+        return button(g.id, b, bandTile(g.lines, b), `${g.id}, zusammengesetzt aus ${g.lines.length} Linien: ins Bild ziehen`);
+      }),
+    ];
     items.push(...bandItems);
     const library = Object.assign(document.createElement("div"), { className: "library" });
     library.append(...items);
@@ -437,7 +445,7 @@ export class MosaicEditor {
     const len = (v: Vec): string => Math.hypot(v.x, v.y).toFixed(1);
     this.panel.replaceChildren(
       Object.assign(document.createElement("h2"), { textContent: "Bibliothek" }),
-      items.length ? library : Object.assign(document.createElement("p"), { className: "info", textContent: "Noch nichts: Datei → Kacheln und Bänder laden … (».tile.svg«, ».band.svg« aus der Parkettierung)." }),
+      items.length ? library : Object.assign(document.createElement("p"), { className: "info", textContent: "Noch nichts: Datei → »Kacheln und Bänder der Parkettierung übernehmen«, oder gespeicherte laden (».tile.svg«, ».band.svg«)." }),
       ...this.bandPanel(doc),
       Object.assign(document.createElement("h2"), { textContent: "Rapport" }),
       Object.assign(document.createElement("p"), {
@@ -449,7 +457,7 @@ export class MosaicEditor {
 
   /** The look of the bands and the interlace, where the mosaic has band lines. */
   private bandPanel(doc: MosaicDoc): HTMLElement[] {
-    if (!doc.bands.length) return [];
+    if (!doc.bands.length && !doc.bandGroups?.length) return [];
     const look = bandLookOf(doc);
     const set = (change: (l: BandLook) => BandLook): void => this.history.apply({ ...this.history.current, bandLook: change(bandLookOf(this.history.current)) });
     const colour = (value: string | null, fallback: string, title: string, put: (c: string | null) => void): HTMLElement => {
@@ -490,19 +498,34 @@ export class MosaicEditor {
   // --- files -------------------------------------------------------------------------
 
   /** Add the tiles of a ».tile.svg«, or the bands of a ».band.svg«, to the library. */
+  /** How many items the library has, and how many of them lie in the mosaic. */
+  get libraryCount(): { all: number; placed: number } {
+    const doc = this.history.current;
+    const items = [...doc.library, ...doc.bands, ...(doc.tileGroups ?? []), ...(doc.bandGroups ?? [])];
+    const used = new Set(doc.placements.map((p) => p.item));
+    return { all: items.length, placed: items.filter((t) => used.has(t.id)).length };
+  }
+
+  /** Empty the library, but for the items placed in the mosaic; undoable. */
+  clearLibrary(): void {
+    this.history.apply(withLibraryCleared(this.history.current));
+  }
+
+  /** Add tiles and bands (as the Parkettierung has them now) to the library; undoable. */
+  takeIn(items: { tiles: Tile[]; bands: BandLine[]; tileGroups: TileGroup[]; bandGroups: BandGroup[] }): void {
+    this.history.apply(withLibrary(this.history.current, items).mosaic);
+  }
+
   async loadTiles(file: File): Promise<void> {
     const text = await file.text();
-    const items = isBandFile(file.name) || /id=["']tiler-bands["']/.test(text) ? { bands: readBands(text).lines } : { tiles: readTiles(text).tiles };
+    const items = isBandFile(file.name) || /id=["']tiler-bands["']/.test(text) ? (({ lines, groups }) => ({ bands: lines, bandGroups: groups }))(readBands(text)) : (({ tiles, groups }) => ({ tiles, tileGroups: groups }))(readTiles(text));
     this.history.apply(withLibrary(this.history.current, items).mosaic);
   }
 
   async save(): Promise<void> {
     const doc = this.history.current;
     if (!doc.placements.length) throw new Error("Das Mosaik ist leer.");
-    const saved = await saveFile(new Blob([mosaicSvg(doc, { title: `Mosaik ${this.currentName}` })], { type: "image/svg+xml" }), `${this.currentName}.mosaic.svg`, {
-      description: "tiler-Mosaik (SVG)",
-      accept: { "image/svg+xml": [".svg"] },
-    });
+    const saved = await saveFile(new Blob([mosaicSvg(doc, { title: `Mosaik ${this.currentName}` })], { type: "image/svg+xml" }), { name: this.currentName, ending: ".mosaic.svg", description: "tiler-Mosaik (SVG)" });
     if (saved) this.currentName = saved.replace(/(\.mosaic)?\.svg$/i, "");
   }
 
@@ -527,13 +550,14 @@ export class MosaicEditor {
       const frame = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       svg = mosaicSvg(doc, { title: `Rapport ${this.currentName}`, repeat: 3, frame });
     } else svg = mosaicSvg(doc, { title: `Mosaik ${this.currentName}`, repeat: doc.rapport && this.showCopies ? 2 : 0 });
-    const name = `${this.currentName}.${what === "rapport" ? "rapport" : "mosaik"}.${format}`;
+    const name = `${this.currentName}.${what === "rapport" ? "rapport" : "mosaik"}`;
+    const description = `${what === "rapport" ? "Rapport" : "Mosaik"} als ${format.toUpperCase()}`;
     if (format === "svg") {
-      await saveFile(new Blob([svg], { type: "image/svg+xml" }), name, { description: "SVG", accept: { "image/svg+xml": [".svg"] } });
+      await saveFile(new Blob([svg], { type: "image/svg+xml" }), { name, ending: ".svg", description });
       return;
     }
     const png = await rasterize(svg, 2048);
-    await saveFile(png, name, { description: "PNG", accept: { "image/png": [".png"] } });
+    await saveFile(png, { name, ending: ".png", description });
   }
 }
 

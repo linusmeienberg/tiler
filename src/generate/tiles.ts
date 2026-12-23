@@ -9,21 +9,29 @@
  * only in the Mosaik are the lines that meet joined into strands of a width,
  * and their crossings decided.
  *
+ * A tile need not lie in one copy of the orbifold, so tiles are not spread
+ * over the plane by themselves. Instead, with the tool of tiles (or bands), a
+ * click on one made shows its images under the symmetry group, and those
+ * picked make with it a composite tile (band), placed as one in the Mosaik
+ * (compose.ts).
+ *
  * The tiles and the bands of the view form one set each (core/tile,
  * core/band), with one history for both, kept in the browser and saved as
  * ».tile.svg« and ».band.svg« files.
  */
-import { arcThrough, defaultLook, emptyTileSet, nextTileId, parseTiles, tileContains, tilePath, tilesSvg, type Tile, type TileEdge, type TileLook, type TileSet } from "../core/tile";
+import { allTiles, arcThrough, defaultLook, emptyTileSet, nextTileGroupId, nextTileId, parseTiles, tileContains, tileGroup, tilePath, tilesSvg, type Tile, type TileEdge, type TileGroup, type TileLook, type TileSet } from "../core/tile";
 import type { Point } from "../geometry/isometry";
 import { dist } from "../geometry/polygon";
 import type { Patch } from "../groups/patch";
 import type { View } from "../geometry/view";
 import { History } from "../shared/history";
 import { saveFile } from "../shared/savefile";
-import { circleNear, cornerNear, motifGeometry, type Circle, type MotifGeometry } from "./snap";
+import { circleNear, cornerNear, cornersOnCircle, motifGeometry, type Circle, type MotifGeometry } from "./snap";
 import type { Primitives } from "../analysis/primitives";
 import { drawLines } from "./banddraw";
-import { bandDistance, bandsSvg, emptyBandSet, nextBandId, parseBands, type BandLine, type BandSet } from "../core/band";
+import { allLines, bandDistance, bandGroup, bandPath as bandPathOf, bandsSvg, emptyBandSet, nextBandGroupId, nextBandId, parseBands, type BandGroup, type BandLine, type BandSet } from "../core/band";
+import { imagesOf, samePlace, type Box } from "./compose";
+import { sizeOf } from "../groups/patch";
 
 const STORAGE_KEY = "tiler.tiles";
 const BANDS_KEY = "tiler.bands";
@@ -57,6 +65,16 @@ interface Aim {
   refused: string | null;
 }
 
+/**
+ * A composite tile or band being put together: the units (a tile, a band line, or the parts of a composite one) whose
+ * images are offered, and the units chosen so far – the one clicked first among them.
+ */
+interface Composing {
+  kind: "tile" | "band";
+  sources: (Tile | BandLine)[][];
+  chosen: (Tile | BandLine)[][];
+}
+
 const LINES: [TileLook["line"], string][] = [
   ["solid", "━━"],
   ["dashed", "╍╍"],
@@ -76,6 +94,11 @@ export class TileEditor {
   private listed: Work | null = null;
   private bandsName = "baender";
   private listedSelection: string[] = [];
+  private circleCorners: { circle: Circle; corners: Point[] } | null = null;
+  private composing: Composing | null = null;
+  /** The part of the plane in view (pattern coordinates), as last drawn: where images of a unit are offered. */
+  private box: Box | null = null;
+  private imageCache: { composing: Composing; box: Box; images: (Tile | BandLine)[][] } | null = null;
 
   constructor(
     private readonly panel: HTMLElement,
@@ -98,6 +121,8 @@ export class TileEditor {
     this.patch = patch;
     this.geo = patch ? motifGeometry(patch, motif) : null;
     this.chain = null;
+    this.composing = null;
+    this.listed = null; // the buttons »Zusammensetzen« need a patch
   }
 
   get tiles(): Tile[] {
@@ -108,6 +133,24 @@ export class TileEditor {
     return this.history.current.bands.lines;
   }
 
+  get tileGroups(): TileGroup[] {
+    return this.history.current.tiles.groups ?? [];
+  }
+
+  get bandGroups(): BandGroup[] {
+    return this.history.current.bands.groups ?? [];
+  }
+
+  /** Whether there are tiles to save (also composite ones). */
+  get hasTiles(): boolean {
+    return this.tiles.length + this.tileGroups.length > 0;
+  }
+
+  /** Whether there are band lines to save (also composite bands). */
+  get hasBands(): boolean {
+    return this.bands.length + this.bandGroups.length > 0;
+  }
+
   get selectedCount(): number {
     return this.selected.length;
   }
@@ -115,6 +158,7 @@ export class TileEditor {
   setTool(tool: TileTool): void {
     this.tool = tool;
     this.chain = null;
+    this.composing = null;
     this.changed();
   }
 
@@ -125,14 +169,38 @@ export class TileEditor {
   }
 
   private cornersOfTiles(): Point[] {
-    return [...this.tiles.flatMap((t) => t.corners), ...this.bands.flatMap((b) => b.corners)];
+    return [...allTiles(this.history.current.tiles).flatMap((t) => t.corners), ...allLines(this.history.current.bands).flatMap((b) => b.corners)];
+  }
+
+  /** The corners on the circle chosen for an arc: only they can be the next corner (cached per circle). */
+  private onCircle(circle: Circle): Point[] {
+    if (this.circleCorners?.circle !== circle) {
+      const corners = this.geo && this.patch ? cornersOnCircle(this.geo, this.patch, circle, this.cornersOfTiles()) : [];
+      this.circleCorners = { circle, corners };
+    }
+    return this.circleCorners.corners;
   }
 
   /** What a click at `at` would do; `free`: corners need not snap (Alt held). */
   private aim(at: Point, free: boolean): Aim {
     const chain = this.chain ?? { corners: [], edges: [] };
     const last = chain.corners[chain.corners.length - 1];
-    const snappedTo = free || !this.geo || !this.patch ? null : cornerNear(this.geo, this.patch, at, this.radius(), this.cornersOfTiles());
+    // On an arc only the corners on its circle can come next.
+    if (chain.via) {
+      let best: Point | null = null;
+      let reach = this.radius();
+      // The first corner too, where it lies on the circle: the arc can close the tile.
+      const { circle } = chain.via;
+      const first = chain.corners[0];
+      const closing = first && Math.abs(dist(circle.center, first) - circle.radius) <= 1e-6 * circle.radius ? [first] : [];
+      for (const q of [...this.onCircle(circle), ...closing]) {
+        const d = dist(q, at);
+        if (d <= reach) [best, reach] = [q, d];
+      }
+      if (!best) return { corner: at, snapped: false, circle: null, next: null, closed: false, refused: "auf dem gewählten Kreis geht nur einer der markierten Punkte (orange)" };
+      at = best;
+    }
+    const snappedTo = chain.via ? at : free || !this.geo || !this.patch ? null : cornerNear(this.geo, this.patch, at, this.radius(), this.cornersOfTiles());
     const corner = snappedTo ?? at;
     const none = { corner, snapped: !!snappedTo, circle: null, next: null, closed: false };
     // A circle through the last corner, clicked where no corner is: the next edge is an arc on it.
@@ -149,7 +217,7 @@ export class TileEditor {
       if (Math.abs(dist(circle.center, corner) - circle.radius) > 1e-6 * circle.radius) return { ...none, refused: "Die nächste Ecke muss auf dem gewählten Kreis liegen" };
       if (same(corner, last) && chain.corners.length > 1) return { ...none, refused: "Ein Bogen braucht zwei verschiedene Ecken" };
       edge = arcThrough(circle.center, last, corner, chain.via.at);
-    } else if (same(corner, last)) return { ...none, refused: "Das ist die letzte Ecke" };
+    } else if (same(corner, last)) return { ...none, refused: "hier liegt schon die zuletzt gesetzte Ecke – die nächste woanders anklicken" };
     const first = chain.corners[0];
     if (same(corner, first) && (chain.corners.length > 2 || (chain.corners.length === 2 && (edge.kind === "arc" || chain.edges[0]?.kind === "arc")))) {
       return { ...none, next: { corners: chain.corners, edges: [...chain.edges, edge] }, closed: true, refused: null };
@@ -179,21 +247,125 @@ export class TileEditor {
     else this.addTile(chain);
   }
 
-  /** The band line passing nearest, within reach. */
-  private bandAt(at: Point): string | null {
-    let best: string | null = null;
+  /** The band line (or composite band) passing nearest, within reach: its id and its lines. */
+  private bandUnitAt(at: Point): { id: string; unit: BandLine[] } | null {
+    let best: { id: string; unit: BandLine[] } | null = null;
     let reach = this.radius();
-    for (const b of this.bands) {
-      const d = bandDistance(b, at);
-      if (d <= reach) [best, reach] = [b.id, d];
+    const units = [...this.bands.map((b) => ({ id: b.id, unit: [b] })), ...this.bandGroups.map((g) => ({ id: g.id, unit: g.lines }))];
+    for (const u of units)
+      for (const b of u.unit) {
+        const d = bandDistance(b, at);
+        if (d <= reach) [best, reach] = [u, d];
+      }
+    return best;
+  }
+
+  /** The topmost tile (or composite tile) at a location: its id and its parts. Composite ones lie over the others. */
+  private tileUnitAt(at: Point): { id: string; unit: Tile[] } | null {
+    const groups = this.tileGroups;
+    for (let i = groups.length - 1; i >= 0; i--) if (groups[i].tiles.some((t) => tileContains(t, at))) return { id: groups[i].id, unit: groups[i].tiles };
+    for (let i = this.tiles.length - 1; i >= 0; i--) if (tileContains(this.tiles[i], at)) return { id: this.tiles[i].id, unit: [this.tiles[i]] };
+    return null;
+  }
+
+  private bandAt(at: Point): string | null {
+    return this.bandUnitAt(at)?.id ?? null;
+  }
+
+  private tileAt(at: Point): string | null {
+    return this.tileUnitAt(at)?.id ?? null;
+  }
+
+  // --- composite tiles and bands ------------------------------------------------------
+
+  /** Whether a click at `at` is on a unit: within a part of a tile, or near a band line. */
+  private hits(unit: readonly (Tile | BandLine)[], at: Point): boolean {
+    return unit.some((s) => ("closed" in s ? bandDistance(s, at) <= this.radius() : tileContains(s, at)));
+  }
+
+  /** The images on offer: of the sources, in view, without those chosen (cached while nothing changes). */
+  private images(): (Tile | BandLine)[][] {
+    const c = this.composing;
+    if (!c || !this.patch || !this.box) return [];
+    const box = this.box;
+    const k = this.imageCache;
+    if (k && k.composing === c && k.box.x0 === box.x0 && k.box.y0 === box.y0 && k.box.x1 === box.x1 && k.box.y1 === box.y1) return k.images;
+    const tol = 1e-6 * sizeOf(this.patch);
+    const images: (Tile | BandLine)[][] = [];
+    for (const s of c.sources) {
+      for (const im of imagesOf(s, this.patch, box)) {
+        if (c.chosen.some((u) => samePlace(u, im, tol)) || images.some((u) => samePlace(u, im, tol))) continue;
+        images.push(im);
+      }
+    }
+    this.imageCache = { composing: c, box, images };
+    return images;
+  }
+
+  /** Of units under `at`, the one whose middle is nearest (images of a tile may overlap). */
+  private nearestHit<T extends Tile | BandLine>(units: T[][], at: Point): T[] | null {
+    let best: T[] | null = null;
+    let d0 = Infinity;
+    for (const u of units) {
+      if (!this.hits(u, at)) continue;
+      const pts = u.flatMap((s) => s.corners);
+      const m = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+      const d = dist(m, at);
+      if (d < d0) [best, d0] = [u, d];
     }
     return best;
   }
 
-  /** The topmost tile at a location. */
-  private tileAt(at: Point): string | null {
-    for (let i = this.tiles.length - 1; i >= 0; i--) if (tileContains(this.tiles[i], at)) return this.tiles[i].id;
-    return null;
+  /** A click while composing: an image goes in, a part chosen comes out, another tile (band) goes in with its images. */
+  private composeClick(at: Point): void {
+    const c = this.composing!;
+    const tol = this.patch ? 1e-6 * sizeOf(this.patch) : 1e-9;
+    const chosen = this.nearestHit(c.chosen, at);
+    if (chosen) {
+      this.composing = { ...c, chosen: c.chosen.filter((u) => u !== chosen) };
+      return;
+    }
+    const image = this.nearestHit(this.images(), at);
+    if (image) {
+      this.composing = { ...c, chosen: [...c.chosen, image] };
+      return;
+    }
+    const other = c.kind === "tile" ? this.tileUnitAt(at) : this.bandUnitAt(at);
+    if (other && !c.chosen.some((u) => samePlace(u, other.unit, tol))) this.composing = { ...c, sources: [...c.sources, other.unit], chosen: [...c.chosen, other.unit] };
+  }
+
+  /** Begin a composite from the tile or band line (or composite) `id`, as from the list: the tool of its kind taken up. */
+  composeFrom(id: string): void {
+    const tile = this.tiles.find((t) => t.id === id);
+    const tg = this.tileGroups.find((g) => g.id === id);
+    const band = this.bands.find((b) => b.id === id);
+    const bg = this.bandGroups.find((g) => g.id === id);
+    const unit: (Tile | BandLine)[] | undefined = tile ? [tile] : tg?.tiles ?? (band ? [band] : bg?.lines);
+    if (!unit || !this.patch) return;
+    const kind = tile || tg ? "tile" : "band";
+    this.tool = kind;
+    this.chain = null;
+    this.composing = { kind, sources: [unit], chosen: [unit] };
+    this.changed();
+  }
+
+  /** The composite tile (band) of the parts chosen; at least two. */
+  private finishComposing(): void {
+    const c = this.composing;
+    if (!c) return;
+    const parts = c.chosen.flat();
+    if (parts.length < 2) return;
+    const work = this.history.current;
+    if (c.kind === "tile") {
+      const g = tileGroup(nextTileGroupId(work.tiles), parts as Tile[]);
+      this.history.apply({ ...work, tiles: { ...work.tiles, groups: [...(work.tiles.groups ?? []), g] } });
+      this.selected = [g.id];
+    } else {
+      const g = bandGroup(nextBandGroupId(work.bands), parts as BandLine[]);
+      this.history.apply({ ...work, bands: { ...work.bands, groups: [...(work.bands.groups ?? []), g] } });
+      this.selected = [g.id];
+    }
+    this.composing = null;
   }
 
   // --- input -------------------------------------------------------------------------
@@ -204,8 +376,20 @@ export class TileEditor {
     if (this.tool === "select") {
       const id = this.bandAt(at) ?? this.tileAt(at);
       this.selected = id ? (shift ? (this.selected.includes(id) ? this.selected.filter((x) => x !== id) : [...this.selected, id]) : [id]) : shift ? this.selected : [];
+    } else if (this.composing) {
+      this.composeClick(at);
     } else {
       const a = this.aim(at, alt);
+      // Before the first corner, on a tile (band line) made – where nothing snaps, or with Shift or Alt held: compose from
+      // it and its images.
+      if (!this.chain && (shift || alt || !a.snapped) && this.patch) {
+        const unit = this.tool === "tile" ? this.tileUnitAt(at) : this.bandUnitAt(at);
+        if (unit) {
+          this.composing = { kind: this.tool, sources: [unit.unit], chosen: [unit.unit] };
+          this.changed();
+          return;
+        }
+      }
       if (a.refused || !a.next) return;
       if (a.closed) {
         this.chain = null;
@@ -222,6 +406,14 @@ export class TileEditor {
 
   /** Keys of the view; true if one was used. */
   key(e: KeyboardEvent): boolean {
+    if (this.composing) {
+      if (e.key === "Escape") this.composing = null;
+      else if (e.key === "Enter") this.finishComposing();
+      else if (e.key === "Backspace" && this.composing.chosen.length) this.composing = { ...this.composing, chosen: this.composing.chosen.slice(0, -1) };
+      else return false;
+      this.changed();
+      return true;
+    }
     if (e.key === "Escape") {
       if (this.chain) this.chain = null;
       else if (this.selected.length) this.selected = [];
@@ -233,12 +425,17 @@ export class TileEditor {
       this.chain = null;
       this.addBand({ corners, edges }, false);
     } else if (e.key === "Enter" && this.chain && this.chain.corners.length > 1) {
-      // Close it with a segment back to the first corner.
-      const closing = this.aim(this.chain.corners[0], true);
+      // Close it back to the first corner: on the circle chosen, if it lies on it; else with a segment (the circle let go).
+      const before = this.chain;
+      let closing = this.aim(before.corners[0], true);
+      if (!(closing.closed && closing.next) && before.via) {
+        this.chain = { corners: before.corners, edges: before.edges };
+        closing = this.aim(before.corners[0], true);
+      }
       if (closing.closed && closing.next) {
         this.chain = null;
         this.addTile(closing.next);
-      }
+      } else this.chain = before;
     } else if (e.key === "Backspace" && this.chain) {
       const { corners, edges, via } = this.chain;
       this.chain = via ? { corners, edges } : corners.length > 1 ? { corners: corners.slice(0, -1), edges: edges.slice(0, -1) } : null;
@@ -253,23 +450,25 @@ export class TileEditor {
     if (!this.selected.length) return;
     const gone = new Set(this.selected);
     this.history.apply({
-      tiles: { ...work.tiles, tiles: work.tiles.tiles.filter((t) => !gone.has(t.id)) },
-      bands: { ...work.bands, lines: work.bands.lines.filter((b) => !gone.has(b.id)) },
+      tiles: { ...work.tiles, tiles: work.tiles.tiles.filter((t) => !gone.has(t.id)), groups: (work.tiles.groups ?? []).filter((g) => !gone.has(g.id)) },
+      bands: { ...work.bands, lines: work.bands.lines.filter((b) => !gone.has(b.id)), groups: (work.bands.groups ?? []).filter((g) => !gone.has(g.id)) },
     });
   }
 
   selectAll(): void {
-    this.selected = [...this.tiles.map((t) => t.id), ...this.bands.map((b) => b.id)];
+    this.selected = [...this.tiles, ...this.tileGroups, ...this.bands, ...this.bandGroups].map((t) => t.id);
     this.changed();
   }
 
   undo(): void {
     this.chain = null;
+    this.composing = null;
     this.history.undo();
   }
 
   redo(): void {
     this.chain = null;
+    this.composing = null;
     this.history.redo();
   }
 
@@ -279,11 +478,16 @@ export class TileEditor {
   draw(ctx: CanvasRenderingContext2D, view: View, dpr: number, alt: boolean): void {
     this.scale = view.scale;
     const px = 1 / view.scale; // one screen pixel in pattern units
+    const [w, h] = [ctx.canvas.width / dpr, ctx.canvas.height / dpr];
+    const box = { x0: -view.ox * px, y0: -view.oy * px, x1: (w - view.ox) * px, y1: (h - view.oy) * px };
+    if (!this.box || Object.entries(box).some(([k, v]) => Math.abs(v - this.box![k as keyof Box]) > 1e-9 * Math.max(1, Math.abs(v)))) this.box = box;
     ctx.save();
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    for (const t of this.tiles) {
+    // Composite tiles: their parts as tiles, picked as one (by the group's id).
+    const shown = [...this.tiles, ...this.tileGroups.flatMap((g) => g.tiles.map((t) => ({ ...t, id: g.id })))];
+    for (const t of shown) {
       const path = new Path2D(tilePath(t));
       if (t.look.fill) {
         ctx.fillStyle = t.look.fill;
@@ -302,8 +506,9 @@ export class TileEditor {
         ctx.stroke(path);
       }
     }
-    drawLines(ctx, this.bands, px, this.selected);
-    if (this.tool !== "select" && this.pointer) {
+    drawLines(ctx, [...this.bands, ...this.bandGroups.flatMap((g) => g.lines.map((l) => ({ ...l, id: g.id })))], px, this.selected);
+    if (this.composing) this.drawComposing(ctx, px);
+    else if (this.tool !== "select" && this.pointer) {
       const aim = this.aim(this.pointer, alt);
       const chain = aim.next && !aim.closed ? aim.next : this.chain;
       const shown = aim.closed && aim.next ? aim.next : chain;
@@ -334,6 +539,14 @@ export class TileEditor {
         ctx.beginPath();
         ctx.arc(circle.center.x, circle.center.y, circle.radius, 0, 2 * Math.PI);
         ctx.stroke();
+        // The points an arc on it can go to; near the pointer they stand out.
+        for (const q of this.onCircle(circle)) {
+          const near = Math.hypot(q.x - this.pointer.x, q.y - this.pointer.y) <= 4 * this.radius();
+          ctx.fillStyle = near ? "#ea580c" : "rgba(234, 88, 12, 0.6)";
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, (near ? 4.5 : 3) * px, 0, 2 * Math.PI);
+          ctx.fill();
+        }
       }
       if (aim.corner && aim.snapped) {
         ctx.strokeStyle = "#f59e0b";
@@ -346,6 +559,42 @@ export class TileEditor {
     ctx.restore();
   }
 
+  /** Composing: the images on offer dashed (the one under the pointer stronger), the parts chosen marked. */
+  private drawComposing(ctx: CanvasRenderingContext2D, px: number): void {
+    const c = this.composing!;
+    const images = this.images();
+    const under = this.pointer ? this.nearestHit(c.chosen, this.pointer) ?? this.nearestHit(images, this.pointer) : null;
+    const outline = (s: Tile | BandLine): Path2D => new Path2D("closed" in s ? bandPathOf(s) : tilePath(s));
+    for (const u of images) {
+      const hot = u === under;
+      for (const s of u) {
+        const path = outline(s);
+        if (hot && !("closed" in s)) {
+          ctx.fillStyle = "rgba(234, 88, 12, 0.28)";
+          ctx.fill(path);
+        }
+        ctx.strokeStyle = hot ? "#ea580c" : "rgba(234, 88, 12, 0.75)";
+        ctx.lineWidth = (hot ? 2.5 : 1.5) * px;
+        ctx.setLineDash([5 * px, 4 * px]);
+        ctx.stroke(path);
+      }
+    }
+    ctx.setLineDash([]);
+    for (const u of c.chosen) {
+      const hot = u === under;
+      for (const s of u) {
+        const path = outline(s);
+        if (!("closed" in s)) {
+          ctx.fillStyle = "rgba(37, 99, 235, 0.18)";
+          ctx.fill(path);
+        }
+        ctx.strokeStyle = hot ? "rgba(220, 38, 38, 0.8)" : "rgba(37, 99, 235, 0.8)";
+        ctx.lineWidth = 3.5 * px;
+        ctx.stroke(path);
+      }
+    }
+  }
+
   /** The status line. */
   status(alt: boolean): string {
     if (this.tool === "select") {
@@ -354,15 +603,29 @@ export class TileEditor {
         ? `${n === 1 ? this.selected[0] : `${n} ausgewählt`}: Aussehen rechts unter »Kacheln« und »Bänder« · Entf löscht · Shift-Klick ergänzt · Ziehen verschiebt die Ansicht`
         : "Klick wählt eine Kachel oder eine Bandlinie aus · M zeichnet eine Kachel, N eine Bandlinie · Ziehen verschiebt die Ansicht";
     }
+    if (this.composing) {
+      const c = this.composing;
+      const n = c.chosen.flat().length;
+      const what = c.kind === "tile" ? "Zusammengesetzte Kachel" : "Zusammengesetztes Band";
+      const one = c.kind === "tile" ? "Kachel" : "Bandlinie";
+      const parts = n === 1 ? "1 Teil" : `${n} Teile`;
+      const images = this.images().length;
+      return `${what}: ${parts} · Klick auf ein Bild (gestrichelt${images ? "" : " – hier keines in Sicht"}) nimmt es dazu, auf einen gewählten Teil nimmt ihn heraus, auf eine andere ${one} nimmt sie mit ihren Bildern dazu · Eingabetaste: ${n >= 2 ? "fertig" : "fertig ab zwei Teilen"} · ⌫ nimmt den letzten Teil zurück · Esc bricht ab`;
+    }
     const aim = this.pointer ? this.aim(this.pointer, alt) : null;
     const where = aim?.circle ? "Kreis: die nächste Kante wird ein Bogen darauf" : aim?.snapped ? "rastet ein" : alt ? "frei (Alt)" : "frei – keine Ecke des Motivs in der Nähe";
     const what = this.tool === "band" ? "Band" : "Kachel";
-    if (!this.chain) return `${what}: erste Ecke anklicken (${where}) · Alt: ohne Einrasten · Esc legt das Werkzeug weg`;
+    if (!this.chain) {
+      const made = this.tool === "band" ? this.hasBands : this.hasTiles;
+      const compose = made ? ` · Shift-Klick auf ${this.tool === "band" ? "eine Bandlinie" : "eine Kachel"} (ohne Shift: wo nichts einrastet): aus ihr und ihren Bildern unter der Symmetrie eine zusammengesetzte machen` : "";
+      return `${what}: erste Ecke anklicken (${where})${compose} · Alt: ohne Einrasten · Esc legt das Werkzeug weg`;
+    }
     const n = this.chain.corners.length;
+    const corners = n === 1 ? "1 Ecke" : `${n} Ecken`;
     const via = this.chain.via ? " · Bogen: jetzt die nächste Ecke auf dem Kreis, die Seite des Klicks auf den Kreis gilt" : "";
-    if (aim?.refused) return `${what} mit ${n} Ecken · ${aim.refused}${via} · Esc bricht ab`;
-    if (this.tool === "band") return `Bandlinie mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab · Breite und Flechtung erst im Mosaik${via}`;
-    return `Kachel mit ${n} Ecken · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; zurück am Anfang ist sie fertig (Eingabetaste schliesst mit einer Strecke) · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab${via}`;
+    if (aim?.refused) return `${what} mit ${corners} · ${aim.refused}${via} · Esc bricht ab`;
+    if (this.tool === "band") return `Bandlinie mit ${corners} · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; die Eingabetaste beendet sie, zurück am Anfang ist sie geschlossen · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab · Breite und Flechtung erst im Mosaik${via}`;
+    return `Kachel mit ${corners} · nächste Ecke (${where}), ein Kreis durch die letzte Ecke für einen Bogen; zurück am Anfang ist sie fertig (Eingabetaste schliesst mit einer Strecke) · ⌫ nimmt die letzte Ecke zurück · Esc bricht ab${via}`;
   }
 
   // --- panel -------------------------------------------------------------------------
@@ -377,7 +640,9 @@ export class TileEditor {
     const restyle = (id: string, change: (l: TileLook) => TileLook): void => {
       const ids = this.selected.includes(id) ? this.selected : [id];
       const now = this.history.current;
-      this.history.apply({ ...now, tiles: { ...now.tiles, tiles: now.tiles.tiles.map((t) => (ids.includes(t.id) ? { ...t, look: change(t.look) } : t)) } });
+      // A composite tile: all its parts.
+      const groups = (now.tiles.groups ?? []).map((g) => (ids.includes(g.id) ? { ...g, tiles: g.tiles.map((t) => ({ ...t, look: change(t.look) })) } : g));
+      this.history.apply({ ...now, tiles: { ...now.tiles, tiles: now.tiles.tiles.map((t) => (ids.includes(t.id) ? { ...t, look: change(t.look) } : t)), groups } });
     };
 
     const usual = defaultLook();
@@ -392,12 +657,19 @@ export class TileEditor {
       box.append(input, off);
       return box;
     };
-    const rows = set.tiles.map((t) => {
+    // A composite tile is listed as one, with the look of its first part (a change goes to all of them).
+    const items: { id: string; t: Tile; text: string }[] = [
+      ...set.tiles.map((t) => {
+        const arcs = t.edges.filter((e) => e.kind === "arc").length;
+        return { id: t.id, t, text: ` ${t.corners.length} Ecken${arcs ? `, ${arcs} ${arcs === 1 ? "Bogen" : "Bögen"}` : ""}` };
+      }),
+      ...(set.groups ?? []).map((g) => ({ id: g.id, t: { ...g.tiles[0], id: g.id }, text: ` zusammengesetzt aus ${g.tiles.length} Kacheln` })),
+    ];
+    const rows = items.map(({ t, text }) => {
       const li = document.createElement("li");
       li.dataset.id = t.id;
       li.classList.toggle("selected", this.selected.includes(t.id));
-      const arcs = t.edges.filter((e) => e.kind === "arc").length;
-      li.append(Object.assign(document.createElement("b"), { textContent: t.id }), ` ${t.corners.length} Ecken${arcs ? `, ${arcs} ${arcs === 1 ? "Bogen" : "Bögen"}` : ""}`);
+      li.append(Object.assign(document.createElement("b"), { textContent: t.id }), text);
       const line = Object.assign(document.createElement("select"), { title: "Linientyp des Umrisses" });
       for (const [value, text] of LINES) line.append(new Option(text, value, false, value === t.look.line));
       line.addEventListener("change", () => restyle(t.id, (l) => ({ ...l, line: line.value as TileLook["line"] })));
@@ -407,7 +679,7 @@ export class TileEditor {
         colour(t.look.stroke, usual.stroke!, "Umriss", (stroke) => restyle(t.id, (l) => ({ ...l, stroke }))),
         line,
       );
-      li.append(look);
+      li.append(look, this.composeButton(t.id, "Kachel"));
       li.addEventListener("click", (e) => {
         if ((e.target as Element).closest("input, select, button")) return;
         this.selected = e.shiftKey ? (this.selected.includes(t.id) ? this.selected.filter((x) => x !== t.id) : [...this.selected, t.id]) : [t.id];
@@ -417,12 +689,18 @@ export class TileEditor {
     });
     const list = Object.assign(document.createElement("ol"), { className: "tile-list" });
     list.append(...rows);
-    const bandRows = work.bands.lines.map((b) => {
+    const bandItems = [
+      ...work.bands.lines.map((b) => {
+        const arcs = b.edges.filter((e) => e.kind === "arc").length;
+        return { b, text: ` ${b.closed ? "geschlossen" : "offen"}, ${b.corners.length} Ecken${arcs ? `, ${arcs} ${arcs === 1 ? "Bogen" : "Bögen"}` : ""}` };
+      }),
+      ...(work.bands.groups ?? []).map((g) => ({ b: { ...g.lines[0], id: g.id }, text: ` zusammengesetzt aus ${g.lines.length} Linien` })),
+    ];
+    const bandRows = bandItems.map(({ b, text }) => {
       const li = document.createElement("li");
       li.dataset.id = b.id;
       li.classList.toggle("selected", this.selected.includes(b.id));
-      const arcs = b.edges.filter((e) => e.kind === "arc").length;
-      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), ` ${b.closed ? "geschlossen" : "offen"}, ${b.corners.length} Ecken${arcs ? `, ${arcs} ${arcs === 1 ? "Bogen" : "Bögen"}` : ""}`);
+      li.append(Object.assign(document.createElement("b"), { textContent: b.id }), text, this.composeButton(b.id, "Bandlinie"));
       li.addEventListener("click", (e) => {
         this.selected = e.shiftKey ? (this.selected.includes(b.id) ? this.selected.filter((x) => x !== b.id) : [...this.selected, b.id]) : [b.id];
         this.changed();
@@ -439,16 +717,28 @@ export class TileEditor {
     );
   }
 
+  /** A button in the list: compose from this item and its images. */
+  private composeButton(id: string, what: string): HTMLButtonElement {
+    const b = Object.assign(document.createElement("button"), {
+      className: "compose",
+      textContent: "Zusammensetzen …",
+      title: this.patch ? `Aus ${id} und ihren Bildern unter der Symmetrie eine zusammengesetzte ${what} machen: Bilder anklicken, Eingabetaste (sie heisst dann KG…, ein Band BG…)` : "Noch kein Orbifold: ohne Symmetrie keine Bilder",
+      disabled: !this.patch,
+    });
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.composeFrom(id);
+    });
+    return b;
+  }
+
   // --- files -------------------------------------------------------------------------
 
   /** Save the tiles as »name.tile.svg«. */
   async save(): Promise<void> {
     const set = this.history.current.tiles;
-    if (!set.tiles.length) throw new Error("Noch keine Kacheln.");
-    const saved = await saveFile(new Blob([tilesSvg(set, `Kacheln ${this.currentName}`)], { type: "image/svg+xml" }), `${this.currentName}.tile.svg`, {
-      description: "tiler-Kacheln (SVG)",
-      accept: { "image/svg+xml": [".svg"] },
-    });
+    if (!this.hasTiles) throw new Error("Noch keine Kacheln.");
+    const saved = await saveFile(new Blob([tilesSvg(set, `Kacheln ${this.currentName}`)], { type: "image/svg+xml" }), { name: this.currentName, ending: ".tile.svg", description: "tiler-Kacheln (SVG)" });
     if (saved) this.currentName = saved.replace(/(\.tile)?\.svg$/i, "");
   }
 
@@ -461,11 +751,8 @@ export class TileEditor {
   /** Save the bands as »name.band.svg«. */
   async saveBands(): Promise<void> {
     const set = this.history.current.bands;
-    if (!set.lines.length) throw new Error("Noch keine Bandlinien.");
-    const saved = await saveFile(new Blob([bandsSvg(set, `Bänder ${this.bandsName}`)], { type: "image/svg+xml" }), `${this.bandsName}.band.svg`, {
-      description: "tiler-Bänder (SVG)",
-      accept: { "image/svg+xml": [".svg"] },
-    });
+    if (!this.hasBands) throw new Error("Noch keine Bandlinien.");
+    const saved = await saveFile(new Blob([bandsSvg(set, `Bänder ${this.bandsName}`)], { type: "image/svg+xml" }), { name: this.bandsName, ending: ".band.svg", description: "tiler-Bänder (SVG)" });
     if (saved) this.bandsName = saved.replace(/(\.band)?\.svg$/i, "");
   }
 

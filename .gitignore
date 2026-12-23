@@ -4,3 +4,5 @@ coverage/
 *.local
 .DS_Store
 .venv/
+test-results/
+playwright-report/

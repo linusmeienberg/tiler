@@ -30,6 +30,12 @@ const IMAGE_REF = "#orbifold-image";
 /** The name the orbifold was last opened or saved under (offered when saving again). */
 let currentName = "orbifold";
 
+/** The name to offer for the orbifold: that of the picture it is found in (a file's name without its endings). */
+export function nameOrbifoldAfter(file: string): void {
+  const name = file.replace(/^.*[\\/]/, "").replace(/(\.[a-z0-9]{1,12})+$/i, "").trim();
+  if (name) currentName = name;
+}
+
 export function encodePicture(p: Picture): string {
   return p.url();
 }
@@ -109,9 +115,10 @@ export function orbifoldSvg(m: AppOrbifold): string | null {
 export async function saveOrbifoldFile(m: AppOrbifold): Promise<void> {
   const svg = orbifoldSvg(m);
   if (!svg || !m.group) throw new Error("Der Orbifold ist leer.");
-  const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), orbifoldFileName(currentName, m.group.patch.conway), {
+  const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), {
+    name: orbifoldFileName(currentName, m.group.patch.conway).replace(/\.orbifold\.svg$/, ""),
+    ending: ".orbifold.svg",
     description: "tiler-Orbifold (SVG)",
-    accept: { "image/svg+xml": [".svg"] },
   });
   if (saved) currentName = baseName(saved);
 }

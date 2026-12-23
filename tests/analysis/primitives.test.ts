@@ -99,3 +99,26 @@ describe("circles and hidden classes", () => {
     expect(round(p.edges)).toEqual([[{ x: 0, y: 10 }, { x: 50, y: 10 }]]);
   });
 });
+
+describe("a construction inside a document", async () => {
+  const { sketchMatrix } = await import("../../src/analysis/primitives");
+  const meta = el("metadata", { id: "tiler-construction" });
+  it("its own coordinates to the picture's pixels: at the root, or wrapped as a part cut out", () => {
+    const own = el("svg", { width: "100", height: "100", viewBox: "-50 -50 100 100" }, meta);
+    expect(round(sketchMatrix(own, 200, 200))).toEqual({ a: 2, b: 0, c: 0, d: 2, e: 100, f: 100 });
+    // The part from (25, 25), 50 × 50 of the original (drawn 100 × 100), shown 50 × 50.
+    const part = el("svg", { width: "50", height: "50", viewBox: "25 25 50 50" }, el("svg", { width: "100", height: "100", viewBox: "-50 -50 100 100" }, meta));
+    expect(round(sketchMatrix(part, 50, 50))).toEqual({ a: 1, b: 0, c: 0, d: 1, e: 25, f: 25 });
+    expect(sketchMatrix(el("svg", {}), 10, 10)).toBeNull();
+  });
+});
+
+describe("the size of an SVG as it says itself", async () => {
+  const { svgSize } = await import("../../src/analysis/primitives");
+  it("width and height unrounded, or the viewBox; none in %", () => {
+    expect(svgSize(el("svg", { width: "424.64", height: "447.85" }))).toEqual({ w: 424.64, h: 447.85 });
+    expect(svgSize(el("svg", { width: "12px", height: "8" }))).toEqual({ w: 12, h: 8 });
+    expect(svgSize(el("svg", { viewBox: "-1 -2 30.5 40.25" }))).toEqual({ w: 30.5, h: 40.25 });
+    expect(svgSize(el("svg", { width: "100%", height: "100%" }))).toBeNull();
+  });
+});

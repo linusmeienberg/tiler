@@ -148,3 +148,21 @@ export function circleNear(geo: MotifGeometry, patch: Patch, at: Point, radius: 
   }
   return best;
 }
+
+/**
+ * The corners on a circle (in pattern coordinates): of the motif in every copy the circle reaches, and of `extra` (corners
+ * of tiles and band lines) – the only ones an arc on it can go to.
+ */
+export function cornersOnCircle(geo: MotifGeometry, patch: Patch, circle: Circle, extra: readonly Point[] = []): Point[] {
+  const tol = 1e-6 * circle.radius;
+  const on = (q: Point): boolean => Math.abs(dist(q, circle.center) - circle.radius) <= tol;
+  const out: Point[] = extra.filter(on);
+  const near = (q: Point): boolean => out.some((o) => dist(o, q) <= tol);
+  for (const g of copiesNear(patch, circle.center, circle.radius + sizeOf(patch)) ?? []) {
+    for (const c of geo.corners) {
+      const q = apply(g, c);
+      if (on(q) && !near(q)) out.push(q);
+    }
+  }
+  return out;
+}

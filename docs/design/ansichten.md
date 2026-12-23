@@ -18,6 +18,10 @@ Alte Dateien müssen nicht lesbar bleiben.
 - **Kachel**: eine geschlossene, exakt definierte Kontur aus Strecken und Kreisbögen mit Farbe und Linie. Kacheln
   definiert der Nutzer in der Parkettierung; sie dürfen über mehrere Kopien des Orbifolds gehen. Ob sie zusammenpassen,
   prüft tiler nicht (das zeigt sich im Mosaik). Eine Datei enthält einen Kachelsatz, gut gegliedert.
+- **Zusammengesetzte Kachel / zusammengesetztes Band**: Kacheln (Bandlinien) samt ausgewählten Bildern unter der
+  Symmetriegruppe der Parkettierung, als ein Stück. Kacheln werden nicht von selbst über die Ebene ausgebreitet, weil sie
+  über mehrere Kopien des Orbifolds reichen und sich dann überschneiden können; welche Bilder zusammengehören, wählt der
+  Nutzer. Im Mosaik werden sie als eines platziert.
 - **Band**: in der Parkettierung eine flache Bandlinie aus Strecken und Bögen, offen oder geschlossen; im Mosaik
   werden aneinanderliegende Linien zu Strängen mit Breite, Aussehen und Flechtung an den Kreuzungen.
 - **Rapport**: die kleinste nahtlose Wiederholung im Mosaik.

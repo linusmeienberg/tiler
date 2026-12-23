@@ -57,7 +57,8 @@ function then(m: Matrix, n: Matrix): Matrix {
   };
 }
 
-const apply = (m: Matrix, p: Point): Point => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
+/** A matrix applied to a point. */
+export const apply = (m: Matrix, p: Point): Point => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
 
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
 const numbers = (s: string): number[] => (s.match(NUMBER) ?? []).map(Number);
@@ -295,6 +296,18 @@ export function primitivesOf(root: SvgNode, width: number, height: number): Prim
   return { ...unique({ corners, edges }, Math.max(width, height)), circles };
 }
 
+/**
+ * The size of an SVG document as it says itself (its root's width and height in pixels, or else its viewBox), unrounded.
+ * A browser gives the picture whole pixels (naturalWidth); taking those would stretch it a little, differently across and
+ * down, and turn its circles into ellipses. null: the document gives no size of its own (or one in % or other units).
+ */
+export function svgSize(root: SvgNode): { w: number; h: number } | null {
+  const v = numbers(root.attributes.viewBox ?? "");
+  const w = length(root.attributes.width, NaN) ?? (v.length === 4 ? v[2] : null);
+  const h = length(root.attributes.height, NaN) ?? (v.length === 4 ? v[3] : null);
+  return w && h && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? { w, h } : null;
+}
+
 /** From the coordinates of the document's root to the pixels of the picture it is shown as (width × height). */
 export function rootMatrix(root: SvgNode, width: number, height: number): Matrix {
   const w = length(root.attributes.width, width) ?? width;
@@ -303,6 +316,25 @@ export function rootMatrix(root: SvgNode, width: number, height: number): Matrix
   const fit = { ...IDENTITY, a: width / w, d: height / h };
   const top = then(viewBoxMatrix(root.attributes.viewBox, w, h, root.attributes.preserveAspectRatio), fit);
   return then(parseTransform(root.attributes.transform), top);
+}
+
+/**
+ * From the coordinates of the construction an SVG document carries (in `<metadata id="tiler-construction">`) to the pixels of
+ * the picture it is shown as (width × height): its root's, or – where it is wrapped, as a part of it cut out is – that of
+ * the inner <svg> holding it. null: the document carries no construction.
+ */
+export function sketchMatrix(root: SvgNode, width: number, height: number): Matrix | null {
+  const holds = (n: SvgNode): boolean => n.children.some((c) => c.name === "metadata" && c.attributes.id === "tiler-construction");
+  const outer = rootMatrix(root, width, height);
+  if (holds(root)) return outer;
+  const inner = root.children.find((c) => c.name === "svg" && holds(c));
+  if (!inner) return null;
+  const v = numbers(root.attributes.viewBox ?? "");
+  const size = v.length === 4 ? { w: v[2], h: v[3] } : { w: length(root.attributes.width, width) ?? width, h: length(root.attributes.height, height) ?? height };
+  const a = inner.attributes;
+  const [x, y] = [length(a.x, size.w) ?? 0, length(a.y, size.h) ?? 0];
+  const [w, h] = [length(a.width, size.w) ?? size.w, length(a.height, size.h) ?? size.h];
+  return then(then(viewBoxMatrix(a.viewBox, w, h, a.preserveAspectRatio), { ...IDENTITY, e: x, f: y }), outer);
 }
 
 /**

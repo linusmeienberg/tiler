@@ -5,7 +5,7 @@
  * view Parkettierung and saved as sets, as ».tile.svg« files: a drawing of the tiles with the set as JSON in its metadata.
  * All functions are pure: plain data in, plain data out, no hidden state and no exceptions.
  */
-import type { Frame, Tile, TileEdge, TileLook, TileParseResult, TileProblem, TileSet, Vec } from "./types";
+import type { Frame, Tile, TileEdge, TileGroup, TileLook, TileParseResult, TileProblem, TileSet, Vec } from "./types";
 import * as geometry from "./geometry";
 
 export type * from "./types";
@@ -13,6 +13,16 @@ export type * from "./types";
 /** An empty set. */
 export function emptyTileSet(): TileSet {
   return { format: "tiler-tiles", version: 1, tiles: [] };
+}
+
+/** All tiles of a set as they lie: its tiles, and the parts of its composite tiles. */
+export function allTiles(set: TileSet): Tile[] {
+  return [...set.tiles, ...(set.groups ?? []).flatMap((g) => g.tiles)];
+}
+
+/** A composite tile of copies of `parts` (their looks kept), its parts named after it: `id-1`, `id-2`, …. */
+export function tileGroup(id: string, parts: Tile[]): TileGroup {
+  return { id, tiles: parts.map((t, i) => ({ ...t, id: `${id}-${i + 1}` })) };
 }
 
 /** The look of a new tile: a light fill and a dark outline. */
@@ -24,20 +34,30 @@ const ID = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /**
- * Check a set: ids well-formed and unique, as many edges as corners, at least three corners (two, if an edge is an arc),
- * no edge from a corner to itself, the corners of an arc at the same distance from its center, and the look as
- * `TileLook` says. An empty list: it is valid. Whether tiles overlap or fit together is not checked.
+ * Check a set: ids well-formed and unique (those of tiles, composite tiles and their parts together), as many edges as
+ * corners, at least three corners (two, if an edge is an arc), no edge from a corner to itself, the corners of an arc at
+ * the same distance from its center, and the look as `TileLook` says; a composite tile with at least two parts, each a
+ * tile so. An empty list: it is valid. Whether tiles overlap or fit together is not checked.
  */
 export function validateTiles(set: TileSet): TileProblem[] {
   const problems: TileProblem[] = [];
   const seen = new Set<string>();
-  set.tiles.forEach((t, i) => {
-    if (!ID.test(t.id)) problems.push({ code: "bad-id", tile: i });
-    if (seen.has(t.id)) problems.push({ code: "duplicate-id", tile: i });
+  const check = (t: Tile, i: number, group?: number): void => {
+    const at = group === undefined ? { tile: i } : { tile: i, group };
+    if (!ID.test(t.id)) problems.push({ code: "bad-id", ...at });
+    if (seen.has(t.id)) problems.push({ code: "duplicate-id", ...at });
     seen.add(t.id);
     const { fill, stroke, line } = t.look;
-    if (![fill, stroke].every((c) => c === null || COLOR.test(c)) || !["solid", "dashed", "dotted"].includes(line)) problems.push({ code: "bad-look", tile: i });
-    for (const code of geometry.problemsOf(t)) problems.push({ code, tile: i });
+    if (![fill, stroke].every((c) => c === null || COLOR.test(c)) || !["solid", "dashed", "dotted"].includes(line)) problems.push({ code: "bad-look", ...at });
+    for (const code of geometry.problemsOf(t)) problems.push({ code, ...at });
+  };
+  set.tiles.forEach((t, i) => check(t, i));
+  (set.groups ?? []).forEach((g, k) => {
+    if (!ID.test(g.id)) problems.push({ code: "bad-id", tile: -1, group: k });
+    if (seen.has(g.id)) problems.push({ code: "duplicate-id", tile: -1, group: k });
+    seen.add(g.id);
+    if (g.tiles.length < 2) problems.push({ code: "too-few-parts", tile: -1, group: k });
+    g.tiles.forEach((t, i) => check(t, i, k));
   });
   return problems;
 }
@@ -63,21 +83,35 @@ function readTile(t: unknown): Tile | null {
   return { id: t.id, corners: corners as Vec[], edges: edges as TileEdge[], look: { fill, stroke, line: line as TileLook["line"] } };
 }
 
+function readGroup(g: unknown): TileGroup | null {
+  if (!isObject(g) || typeof g.id !== "string" || !Array.isArray(g.tiles)) return null;
+  const tiles = g.tiles.map(readTile);
+  return tiles.every((t) => t) ? { id: g.id, tiles: tiles as Tile[] } : null;
+}
+
 /** Read a set from parsed JSON (the metadata of a ».tile.svg«) and check it. */
 export function parseTiles(data: unknown): TileParseResult {
   if (!isObject(data) || data.format !== "tiler-tiles" || data.version !== 1 || !Array.isArray(data.tiles)) return { ok: false, problems: [{ code: "not-a-tile-set", tile: -1 }] };
+  if (data.groups !== undefined && !Array.isArray(data.groups)) return { ok: false, problems: [{ code: "not-a-tile-set", tile: -1 }] };
   const tiles = data.tiles.map(readTile);
-  const bad = tiles.flatMap((t, i): TileProblem[] => (t ? [] : [{ code: "bad-tile", tile: i }]));
+  const groups = ((data.groups as unknown[] | undefined) ?? []).map(readGroup);
+  const bad = [...tiles.flatMap((t, i): TileProblem[] => (t ? [] : [{ code: "bad-tile", tile: i }])), ...groups.flatMap((g, k): TileProblem[] => (g ? [] : [{ code: "bad-tile", tile: -1, group: k }]))];
   if (bad.length) return { ok: false, problems: bad };
-  const set: TileSet = { format: "tiler-tiles", version: 1, tiles: tiles as Tile[] };
+  const set: TileSet = { format: "tiler-tiles", version: 1, tiles: tiles as Tile[], ...(groups.length ? { groups: groups as TileGroup[] } : {}) };
   const problems = validateTiles(set);
   return problems.length ? { ok: false, problems } : { ok: true, set };
 }
 
 /** The next free id for a tile: K1, K2, …. */
 export function nextTileId(set: TileSet): string {
-  const used = new Set(set.tiles.map((t) => t.id));
+  const used = new Set([...allTiles(set), ...(set.groups ?? [])].map((t) => t.id));
   for (let n = 1; ; n++) if (!used.has(`K${n}`)) return `K${n}`;
+}
+
+/** The next free id for a composite tile: KG1, KG2, …. */
+export function nextTileGroupId(set: TileSet): string {
+  const used = new Set([...allTiles(set), ...(set.groups ?? [])].map((t) => t.id));
+  for (let n = 1; ; n++) if (!used.has(`KG${n}`)) return `KG${n}`;
 }
 
 /** A tile's outline as the `d` of an SVG path, with true arcs; closed. */
@@ -112,13 +146,14 @@ const escape = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&l
  *
  * - `<title>` (if given), `<metadata id="tiler-tiles">` with the set as JSON (what tiler reads back),
  * - `<style>` with the look of each tile as a rule for its id (`#K1 { fill: …; stroke: … }`),
- * - `<g id="tiles">` with one `<path id="K1" class="tile">` per tile, in the order of the set.
+ * - `<g id="tiles">` with one `<path id="K1" class="tile">` per tile, in the order of the set, then one
+ *   `<g id="KG1" class="tile-group">` per composite tile with a path for each of its parts (`#KG1-1`, …).
  *
  * The drawing shows the tiles where they are, with a margin of `margin` times its larger side; lengths of lines and
  * dashes in proportion to it.
  */
 export function tilesSvg(set: TileSet, title?: string, margin = 0.05): string {
-  const b = geometry.bounds(set.tiles) ?? { x: 0, y: 0, w: 1, h: 1 };
+  const b = geometry.bounds(allTiles(set)) ?? { x: 0, y: 0, w: 1, h: 1 };
   const m = margin * Math.max(b.w, b.h, 1e-9);
   const frame = { x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m };
   const unit = Math.max(frame.w, frame.h) / 400;
@@ -127,7 +162,7 @@ export function tilesSvg(set: TileSet, title?: string, margin = 0.05): string {
   const dash = { solid: "none", dashed: `${n(6 * unit)} ${n(4 * unit)}`, dotted: `0 ${n(4 * unit)}` };
   const rules = [
     `.tile { stroke-width: ${n(2 * unit)}; stroke-linejoin: round; stroke-linecap: round }`,
-    ...set.tiles.map((t) => `#${t.id} { fill: ${color(t.look.fill)}; stroke: ${color(t.look.stroke)}; stroke-dasharray: ${dash[t.look.line]} }`),
+    ...allTiles(set).map((t) => `#${t.id} { fill: ${color(t.look.fill)}; stroke: ${color(t.look.stroke)}; stroke-dasharray: ${dash[t.look.line]} }`),
   ];
   const scale = 600 / Math.max(frame.w, frame.h);
   return [
@@ -140,6 +175,7 @@ export function tilesSvg(set: TileSet, title?: string, margin = 0.05): string {
     `</style>`,
     `<g id="tiles">`,
     ...set.tiles.map((t) => `<path id="${escape(t.id)}" class="tile" d="${geometry.pathData(t)}"/>`),
+    ...(set.groups ?? []).flatMap((g) => [`<g id="${escape(g.id)}" class="tile-group">`, ...g.tiles.map((t) => `<path id="${escape(t.id)}" class="tile" d="${geometry.pathData(t)}"/>`), `</g>`]),
     `</g>`,
     `</svg>`,
     ``,

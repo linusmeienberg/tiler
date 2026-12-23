@@ -47,7 +47,7 @@
       <canvas id="canvas"></canvas>
       <!-- Empty state of the analysis (8.1): only the two ways in. -->
       <div id="empty-start" class="empty-start" hidden>
-        <button id="start-photo" class="primary">Foto öffnen …</button>
+        <button id="start-photo" class="primary">Bild öffnen …</button>
         <button id="start-example">Beispiel laden</button>
         <p>oder ein Foto hierher ziehen</p>
       </div>
@@ -87,15 +87,6 @@
         <div id="side-mosaic" hidden></div>
         <div id="side-generate">
           <div id="tile-panel"></div>
-          <h2>Export</h2>
-          <label class="row">Auflösung
-            <select id="gen-resolution" title="Ausgabepixel pro Bildschirmpixel (PNG)">
-              <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
-            </select>
-          </label>
-          <p id="gen-size-info" class="info"></p>
-          <div class="row"><button id="gen-export" class="grow" title="Den sichtbaren Ausschnitt als PNG speichern">PNG …</button><button id="gen-export-svg" class="grow" title="Den sichtbaren Ausschnitt als SVG speichern: exakt, die Malerei als Pfade">SVG …</button></div>
-          <label class="row" title="Nur auf dem Bildschirm, nie im Export"><input type="checkbox" id="gen-show-domain" /> Fundamentalbereich zeigen</label>
         </div>
 
       </aside>
@@ -105,17 +96,22 @@
           <button class="fold-title">Gruppen</button>
           <div class="fold-body">
             <h3>Gruppen</h3>
+            <p class="info">Gruppen geben Elementen einen Stil (Farbe, Strich) und lassen sich ausblenden. »konstruktionshelfer« ist für Hilfslinien da und ausgeblendet: H teilt ihr die Auswahl zu.</p>
             <div id="construct-groups" class="construct-groups"></div>
           </div>
         </section>
         <section id="construct-graph" class="fold">
           <button class="fold-title">Graph</button>
-          <div class="fold-body"><svg id="construct-graph-view" class="construct-graph"></svg></div>
+          <div class="fold-body">
+            <p class="info">Wovon jedes Element abhängt. Solange er offen ist, trägt die Zeichnung seine Farben: je später konstruiert, desto weiter auf der Farbskala.</p>
+            <svg id="construct-graph-view" class="construct-graph"></svg>
+          </div>
         </section>
         <section id="construct-list" class="fold">
           <button class="fold-title">Schritte</button>
           <div class="fold-body">
             <ol id="construct-steps" class="construct-steps"></ol>
+            <p class="info construct-legend"><span class="dot free"></span> frei, ziehbar · <span class="dot"></span> konstruiert · <span class="swatch draft"></span> entsteht gerade · dick: unter dem Zeiger · bunt: bei offenem Graph, nach der Tiefe der Konstruktion</p>
           </div>
         </section>
       </div>

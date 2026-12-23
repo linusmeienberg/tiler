@@ -6,8 +6,9 @@ import { createFold } from "./fold";
 import { createToolList, ICONS, type ToolList } from "./toollist";
 import type { AidElement, AidMode } from "../analysis/aid";
 import { draw, type ImageMode, type Preview, type SnapShown } from "../analysis/draw";
-import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, svgTree, type Primitives } from "../analysis/primitives";
-import { Plane } from "../generate/plane";
+import { movedMarks, sketchMarks, strippedSvg, type SketchMarks } from "../construct/overlay";
+import { constructionPrimitives, cornerAt, edgeAlong, primitivesOf, rootMatrix, sketchMatrix, svgSize, svgTree, type Primitives } from "../analysis/primitives";
+import { Plane, type PlaneSketch } from "../generate/plane";
 import { isBandFile, isTileFile, TileEditor, type TileTool } from "../generate/tiles";
 import { isMosaicFile, MosaicEditor, type MosaicTool } from "../mosaic/editor";
 import { ConstructEditor, type ConstructAction, type ConstructTool } from "../construct/editor";
@@ -21,7 +22,8 @@ import { overlayCheck, type OverlayResult } from "../analysis/deviation";
 import { contentRectOf, pictureOf, sourceFor, svgDataUrl, svgPicture, thumbnail, type AppOrbifold } from "../orbifold/picture";
 import { History } from "../shared/history";
 import { placedOrbifold, tableGroup, withGroup, withoutStrokes, withStrokes } from "../orbifold/orbifold";
-import { autosave, isOrbifoldFile as isOrbifoldName, openOrbifoldFile, restore, saveOrbifoldFile } from "../orbifold/files";
+import { saveFile } from "../shared/savefile";
+import { autosave, isOrbifoldFile as isOrbifoldName, nameOrbifoldAfter, openOrbifoldFile, restore, saveOrbifoldFile } from "../orbifold/files";
 import { GROUPS } from "../groups/table";
 import { buildGroupGrid, orbifoldState, showGroupGrid } from "./orbifold-ui";
 import { drawTemplate, templateHitAt, type TemplateHit } from "./analysis-ui";
@@ -56,7 +58,7 @@ import {
   handlesAt,
   elementsInRect,
 } from "../analysis/scene";
-import { fitRect, toWorld, zoomAt, type View } from "../geometry/view";
+import { fitRect, toWorld, wheelFactor, zoomAt, type View } from "../geometry/view";
 import * as gen from "../generate/generate";
 import type { TorusSettings } from "../space/orbifold3d";
 
@@ -108,6 +110,28 @@ let imageSvg: string | null = null;
 let primitives: Primitives | null = null;
 /** The construction that SVG carries (a ».construction.svg«), as its drawing shows it; null: none. */
 let imageSketch: Sketch | null = null;
+/** For a construction: the image without its own elements, and those as marks drawn at a fixed size (construct/overlay). */
+let imagePicture: HTMLImageElement | null = null;
+/** An SVG's own size, unrounded (its pixels are the picture's coordinates); null: a photo, or an SVG without a size. */
+let imageSize: { w: number; h: number } | null = null;
+
+/** A fingerprint of a picture: an SVG by its text, a photo by its size (and its credit, for the examples). */
+function pictureKey(svg: string | null, img: HTMLImageElement, credit: string | null): string {
+  if (!svg) return `photo:${img.naturalWidth}x${img.naturalHeight}:${credit ?? ""}`;
+  let h = 5381;
+  for (let i = 0; i < svg.length; i++) h = ((h * 33) ^ svg.charCodeAt(i)) >>> 0;
+  return `svg:${svg.length}:${h.toString(36)}`;
+}
+
+function svgSizeOf(text: string): { w: number; h: number } | null {
+  try {
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+    return tree ? svgSize(tree) : null;
+  } catch {
+    return null;
+  }
+}
+let imageMarks: SketchMarks | null = null;
 /** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
 let snapping = loadSnapping();
 let altDown = false;
@@ -308,7 +332,7 @@ function hoverPick(): { id: number; text: string; at: Point } | null {
   const { id, position, of } = pickAt(pointer, ids, shiftDown);
   const name = labels(scene).get(id) ?? "?";
   const action = shiftDown ? (isSelected(id) ? " abwählen" : " dazunehmen") : "";
-  const more = of > 1 ? ` · ${position} von ${of} hier – Klick wechselt` : "";
+  const more = of > 1 ? ` · hier liegen ${of} Elemente übereinander, dies ist das ${position}. – nochmals klicken wählt das nächste` : "";
   const pinned = scene.elements.find((x) => x.id === id)?.pinned ? " (verankert)" : "";
   return { id, text: name + pinned + action + more, at: pointer };
 }
@@ -599,7 +623,8 @@ function showMessage(text: string | null): void {
 
 // --- the orbifold: group + content of the fundamental domain (design doc L1, L6) ---------------
 
-const orbifold = new History<AppOrbifold>(withGroup(tableGroup("442")));
+// No group until one is chosen or found (the Symmetrie must not look as if one had been chosen already).
+const orbifold = new History<AppOrbifold>(withGroup(null));
 let autosaveTimer: number | undefined;
 orbifold.subscribe(() => {
   window.clearTimeout(autosaveTimer);
@@ -623,7 +648,7 @@ function analysisToOrbifold(): AppOrbifold | null {
   // Around the patch: an SVG stays a vector image (its part there), a photo is cut out at its own resolution (1 pixel per unit).
   const rect = contentRectOf(patch);
   const content = imageSvg
-    ? { image: svgPicture(img, imageSvg, rect), rect }
+    ? { image: svgPicture(img, imageSvg, rect, imageSize), rect }
     : pictureOf((ctx) => ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight), rect, 1);
   // Where the orbifold lay in the photo is not part of the orbifold (placedOrbifold: normal form).
   return placedOrbifold(patch, "analyse", content);
@@ -636,7 +661,7 @@ function syncGeneration(): void {
   if (m === generated) return;
   const fresh = generated === null || generated.group !== m.group;
   generated = m;
-  plane.show(m.group ? { patch: m.group.patch, picture: m.motif, strokes: m.strokes } : null);
+  plane.show(m.group ? { patch: m.group.patch, picture: m.motif, strokes: m.strokes } : null, m.group ? motifSketch(m) : null);
   gen.show(m.group?.patch ?? null);
   tileEditor.setOrbifold(m.group?.patch ?? null, motifPrimitives(m));
   if (fresh && mode === "generate" && size.width > 0) view = gen.fitView(size.width, size.height);
@@ -656,23 +681,56 @@ const mosaicEditor = new MosaicEditor(
 );
 
 /**
- * The corners, edges and circles of the orbifold's motif in pattern coordinates, where it is a vector image (an SVG, also
- * a construction); null for a photo or no motif.
+ * Where the motif is a construction: the picture without its own elements, and those as marks in pattern coordinates, drawn
+ * by the plane at a fixed size on the screen; null otherwise.
  */
+function motifSketch(m: AppOrbifold): PlaneSketch | null {
+  const motif = m.motif;
+  if (!motif || motif.image.kind !== "svg") return null;
+  const url = motif.image.url();
+  try {
+    const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+    if (!hasSketch(text)) return null;
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+    const { width, height } = motif.image;
+    const toPicture = tree && sketchMatrix(tree, width, height);
+    if (!toPicture) return null;
+    const marks = sketchMarks(readSketch(text), toPicture);
+    // picture pixels → pattern
+    const toPattern = { a: motif.rect.w / width, b: 0, c: 0, d: motif.rect.h / height, e: motif.rect.x, f: motif.rect.y };
+    return { href: svgDataUrl(strippedSvg(text)), marks: movedMarks(marks, toPattern) };
+  } catch {
+    return null;
+  }
+}
+
+/** The corners, edges, lines and circles of the motif (pattern coordinates), for snapping; null for a photo or no motif. */
 function motifPrimitives(m: AppOrbifold): Primitives | null {
   const motif = m.motif;
   if (!motif || motif.image.kind !== "svg") return null;
   const url = motif.image.url();
   try {
-    const tree = svgTree(new DOMParser().parseFromString(decodeURIComponent(url.slice(url.indexOf(",") + 1)), "image/svg+xml"));
+    const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+    const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
     if (!tree) return null;
     const { width, height } = motif.image;
-    const p = primitivesOf(tree, width, height);
+    // A construction: its own points, lines without end and circles, as it computes them – what is shown of it only.
+    let p: Primitives | null = null;
+    const toPicture = hasSketch(text) ? sketchMatrix(tree, width, height) : null;
+    if (toPicture) {
+      try {
+        p = constructionPrimitives(readSketch(text), toPicture);
+      } catch {
+        p = null;
+      }
+    }
+    p ??= primitivesOf(tree, width, height);
     const [kx, ky] = [motif.rect.w / width, motif.rect.h / height];
     const at = (q: Point): Point => ({ x: motif.rect.x + q.x * kx, y: motif.rect.y + q.y * ky });
     return {
       corners: p.corners.map(at),
       edges: p.edges.map(([a, b]): [Point, Point] => [at(a), at(b)]),
+      lines: (p.lines ?? []).map(([a, b]): [Point, Point] => [at(a), at(b)]),
       circles: (p.circles ?? []).map((c) => ({ center: at(c.center), radius: c.radius * kx })),
     };
   } catch {
@@ -749,10 +807,15 @@ function renderTemplate(): void {
     shownTemplate = key;
     templateHits = drawTemplate($<HTMLCanvasElement>("#template-canvas"), t, holder);
   }
+  // Spelled out which letter went to which element: on the small canvas it is easily missed.
+  const given = t.features.filter((x) => holder.has(x.id)).map((x) => `${x.label} → ${holder.get(x.id)}`);
+  const open = t.features.filter((x) => !holder.has(x.id)).map((x) => x.label);
+  const told = given.length ? `Zugeordnet: ${given.join(", ")}${open.length && f.result?.status !== "fitted" ? ` · noch ohne Element: ${open.join(", ")}` : ""}. ` : "";
   $("#template-info").textContent =
-    f.result?.status === "fitted"
+    told +
+    (f.result?.status === "fitted"
       ? `Eingepasst: ${t.conway} liegt im Bild, die ${chosenWord()} Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Pfeile auf Gleitachsen (grün, auf der gestrichelten Achse; die Länge ist der Gleitvektor) bzw. Verschiebungen (violett, von Kante zu Partnerkante).";
+      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Pfeile auf Gleitachsen (grün, auf der gestrichelten Achse; die Länge ist der Gleitvektor) bzw. Verschiebungen (violett, von Kante zu Partnerkante).");
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
@@ -939,7 +1002,6 @@ function render(): void {
     gen.draw(ctx, view, size.width, size.height, size.dpr);
     tileEditor.draw(ctx, view, size.dpr, altDown);
     tileEditor.renderPanel();
-    gen.renderPanel(size.width, size.height);
     status.textContent = tileEditor.status(altDown);
     return;
   }
@@ -975,6 +1037,9 @@ function render(): void {
     view,
     ...size,
     image,
+    imageSize,
+    picture: imagePicture,
+    marks: imageMarks,
     scene,
     preview,
     ghost,
@@ -993,6 +1058,17 @@ function render(): void {
   renderStatus();
 }
 
+/** When the picture has gone out of the view entirely (zoomed or scrolled away): how to get it back. */
+function lostHint(): string {
+  if (!image) return "";
+  const w = imageSize?.w ?? image.naturalWidth;
+  const h = imageSize?.h ?? image.naturalHeight;
+  const a = { x: view.ox, y: view.oy };
+  const b = { x: view.ox + w * view.scale, y: view.oy + h * view.scale };
+  const out = b.x < 0 || b.y < 0 || a.x > canvas.clientWidth || a.y > canvas.clientHeight;
+  return out ? "Das Bild liegt ausserhalb der Ansicht – F (Ansicht › Einpassen) holt es zurück · " : "";
+}
+
 function renderStatus(): void {
   const hints: Record<Tool, string> = {
     select: "Klick wählt aus, Shift-Klick ergänzt, nochmal klicken wechselt zum Element darunter · Leerfläche ziehen: Auswahlrechteck · die Auswahl bestimmt den Orbifold · Griffe ziehen · Entf löscht die Auswahl · Leertaste+Ziehen verschiebt",
@@ -1008,7 +1084,7 @@ function renderStatus(): void {
   }
   const snap = !primitives || tool === "select" ? "" : snapOn() ? " · rastet an Ecken und Kanten des SVG ein (verankert) – E schaltet es aus, Alt vorübergehend" : " · Einrasten aus – E schaltet es ein, Alt vorübergehend";
   status.textContent =
-    hints[tool] + snap + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
+    lostHint() + hints[tool] + snap + " · Scrollen verschiebt, Pinch/⌘+Scrollen zoomt · ⌘Z rückgängig" + coords;
 }
 
 let constructTools: ToolList | null = null;
@@ -1098,7 +1174,7 @@ function fitView(): void {
     view = b ? fitRect(b.w * 1.4, b.h * 1.4, size.width, size.height) : { scale: 1, ox: size.width / 2, oy: size.height / 2 };
     if (b) view = { ...view, ox: view.ox - (b.x - 0.2 * b.w) * view.scale, oy: view.oy - (b.y - 0.2 * b.h) * view.scale };
   }
-  else if (image) view = fitRect(image.naturalWidth, image.naturalHeight, size.width, size.height);
+  else if (image) view = fitRect(imageSize?.w ?? image.naturalWidth, imageSize?.h ?? image.naturalHeight, size.width, size.height);
   requestRender();
 }
 
@@ -1135,16 +1211,40 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     }
   }
   const img = new Image();
+  // A construction: shown without its own elements, which are drawn over it at a fixed size on the screen.
+  const shown = sketch && svg ? new Image() : null;
+  if (shown && svg) shown.src = svgDataUrl(strippedSvg(svg));
   img.onload = () => {
     imageSvg = svg;
     imageSketch = sketch;
-    primitives = svg ? primitivesFromSvg(svg, img.naturalWidth || 300, img.naturalHeight || 150, sketch) : null;
+    // The SVG's own size, unrounded: the picture's pixels (see svgSize).
+    const own = svg ? svgSizeOf(svg) : null;
+    imageSize = own;
+    const [w, h] = own ? [own.w, own.h] : [img.naturalWidth || 300, img.naturalHeight || 150];
+    primitives = svg ? primitivesFromSvg(svg, w, h, sketch) : null;
+    imageMarks = null;
+    if (sketch && svg) {
+      const tree = svgTree(new DOMParser().parseFromString(svg, "image/svg+xml"));
+      const toPicture = tree && sketchMatrix(tree, w, h);
+      if (toPicture) imageMarks = sketchMarks(sketch, toPicture);
+    }
+    imagePicture = imageMarks ? shown : null;
+    if (imagePicture && !imagePicture.complete) imagePicture.onload = () => requestRender();
     renderSnapToggle();
     showMessage(null);
     // Example photos name their author and licence on the stage.
     $("#photo-credit").textContent = credit ?? "";
     $("#photo-credit").hidden = !credit;
     image = img;
+    // Another picture than the one the elements were drawn on: it starts without them (⌘Z brings them back).
+    const key = pictureKey(svg, img, credit);
+    if (!keepView && scene.picture !== key) {
+      if (scene.elements.length || scene.group) {
+        checkpoint();
+        scene = { ...emptyScene(), picture: key };
+        showMessage("Ein neues Bild: die Symmetrieelemente und die Gruppe des vorigen Bildes sind weggeräumt. ⌘Z holt sie zurück.");
+      } else scene.picture = key;
+    } else if (keepView) scene.picture = key; // the same picture, restyled
     if (!keepView) fitView();
     requestRender();
     applyFit(); // a restored placement: its elements are corrected as after any change
@@ -1152,7 +1252,7 @@ function showImage(svg: string | null, url: string | null, credit: string | null
     syncOrbifoldFromAnalysis(); // a new photo with the elements already drawn
   };
   img.onerror = () => {
-    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Foto öffnen … (⌘O).");
+    showMessage("Das Bild konnte nicht geladen werden. Ist es ein Foto (JPEG, PNG, WebP) oder ein SVG? Ein anderes Bild öffnen: Datei → Bild öffnen … (⌘O).");
   };
   img.src = svg ? svgDataUrl(svg) : url!;
 }
@@ -1178,6 +1278,7 @@ function undoInView(redo: boolean): void {
 /** Datei → Symmetrie bestimmen: the construction as its file shows it, as the picture of the analysis. */
 function annotateConstruction(): void {
   setMode("analyse");
+  nameOrbifoldAfter(sketchName());
   loadSvgText(sketchSvg(construct.sketch, sketchName()), false);
 }
 
@@ -1313,7 +1414,7 @@ canvas.addEventListener(
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : 1;
     if (e.ctrlKey || e.metaKey) {
-      view = zoomAt(view, screenPos(e), Math.exp(-e.deltaY * unit * 0.01));
+      view = zoomAt(view, screenPos(e), wheelFactor(e.deltaY * unit));
     } else {
       view = { ...view, ox: view.ox - e.deltaX * unit, oy: view.oy - e.deltaY * unit };
     }
@@ -1460,6 +1561,7 @@ window.addEventListener("blur", () => {
 // Image: file picker, drag & drop, example.
 $<HTMLInputElement>("#file").addEventListener("change", (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];
+  if (file) nameOrbifoldAfter(file.name);
   if (file) loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
 });
 stage.addEventListener("dragover", (e) => {
@@ -1483,6 +1585,7 @@ stage.addEventListener("drop", (e) => {
   else if (isBandFile(file.name)) void bandFile(() => tileEditor.openBands(file), true);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
+    nameOrbifoldAfter(file.name);
     loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
   }
 });
@@ -1638,21 +1741,18 @@ const EXAMPLES = [
 
 function loadExample(example = EXAMPLES[0]): void {
   if (mode !== "analyse") setMode("analyse");
+  nameOrbifoldAfter(example.file);
   loadImage(import.meta.env.BASE_URL + example.file, example.credit);
 }
 
-async function exportTiling(format: "png" | "svg" = "png"): Promise<void> {
+async function exportTiling(format: "png" | "svg" = "png", resolution = 2): Promise<void> {
   const m = orbifold.current;
-  const out = m.group ? await gen.exportView({ patch: m.group.patch, picture: m.motif, strokes: m.strokes }, view, size.width, size.height, format).catch(() => null) : null;
+  const out = m.group ? await gen.exportView({ patch: m.group.patch, picture: m.motif, strokes: m.strokes }, view, size.width, size.height, format, resolution).catch(() => null) : null;
   if (!out) {
     showMessage("Export nicht möglich: Ist der Orbifold leer? Eine Gruppe wählen oder in der Symmetrie bestimmen, dann noch einmal exportieren.");
     return;
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(out.blob);
-  a.download = out.filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  await saveFile(out.blob, { name: out.filename.replace(/\.(svg|png)$/, ""), ending: `.${format}`, description: `Parkettierung als ${format.toUpperCase()}` });
 }
 
 const README = "https://github.com/linusmeienberg/tiler#readme";
@@ -1695,12 +1795,13 @@ const ORBIFOLD_MODES: Mode[] = ["analyse", "orbifold", "generate"];
 const menubar = createMenubar($("#menubar"), [
   {
     label: "Datei",
-    items: [
+    // Made anew when it opens: the sizes of the PNG export, and what the library holds.
+    items: () => [
       { label: "Neu", hint: "In der Konstruktion: ein leeres Blatt (⌘Z nimmt es zurück). Sonst: ein leerer Arbeitsbereich ohne Bild, Elemente und Orbifold", action: newWorkspace },
       SEPARATOR,
       { label: "Konstruktion öffnen …", shown: only("construct"), shortcut: "⌘O", hint: "Eine gespeicherte Konstruktion öffnen (».construction.svg«)", action: () => $<HTMLInputElement>("#construction-file").click() },
       {
-        label: "Konstruktion speichern",
+        label: "Konstruktion speichern …",
         shown: only("construct"),
         shortcut: "⌘S",
         hint: "Als »name.construction.svg« speichern: eine Zeichnung für jedes Grafikprogramm, die Konstruktionsschritte stecken in der Datei",
@@ -1716,10 +1817,10 @@ const menubar = createMenubar($("#menubar"), [
         action: annotateConstruction,
       },
       SEPARATOR,
-      { label: "Foto öffnen …", shown: only("analyse"), shortcut: "⌘O", hint: "Ein Foto eines Musters oder eine Zeichnung als SVG (auch eine Konstruktion) öffnen, um ihre Symmetrie zu bestimmen", action: openPhoto },
+      { label: "Bild öffnen …", shown: only("analyse"), shortcut: "⌘O", hint: "Ein Bild öffnen, um seine Symmetrie zu bestimmen: ein Foto, eine Zeichnung als SVG oder eine gespeicherte Konstruktion (».construction.svg«)", action: openPhoto },
       { label: "Orbifold öffnen …", shown: only(...ORBIFOLD_MODES), hint: "Einen gespeicherten Orbifold öffnen (».orbifold.svg«): er gilt dann in Symmetrie, Orbifold und Parkettierung", action: () => $<HTMLInputElement>("#orbifold-file").click() },
       {
-        label: "Orbifold speichern",
+        label: "Orbifold speichern …",
         shown: only(...ORBIFOLD_MODES),
         shortcut: () => (mode === "generate" ? "" : "⌘S"),
         hint: "Als »name.symbol.orbifold.svg« speichern: der Orbifold mit Motiv und Malerei als Zeichnung, Gruppe und Patch in der Datei",
@@ -1729,12 +1830,32 @@ const menubar = createMenubar($("#menubar"), [
       SEPARATOR,
       { label: "Mosaik öffnen …", shown: only("mosaic"), shortcut: "⌘O", hint: "Ein gespeichertes Mosaik öffnen (».mosaic.svg«), mit seiner Bibliothek und seinem Rapport", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
-        label: "Mosaik speichern",
+        label: "Mosaik speichern …",
         shown: only("mosaic"),
         shortcut: "⌘S",
         hint: "Als »name.mosaic.svg« speichern: eine Zeichnung des Mosaiks, mit Bibliothek, Platzierungen und Rapport in der Datei",
         unavailable: () => (mosaicEditor.history.current.placements.length ? null : "Das Mosaik ist noch leer."),
         action: () => void mosaicFile(() => mosaicEditor.save()),
+      },
+      {
+        label: "Kacheln und Bänder der Parkettierung übernehmen",
+        shown: only("mosaic"),
+        hint: "Die Kacheln und Bandlinien, die jetzt in der Parkettierung gezeichnet sind (auch zusammengesetzte), in die Bibliothek legen – ohne sie erst zu speichern",
+        unavailable: () => (tileEditor.hasTiles || tileEditor.hasBands ? null : "In der Parkettierung ist noch nichts gezeichnet."),
+        action: () => mosaicEditor.takeIn({ tiles: tileEditor.tiles, bands: tileEditor.bands, tileGroups: tileEditor.tileGroups, bandGroups: tileEditor.bandGroups }),
+      },
+      {
+        label: "Bibliothek leeren",
+        shown: only("mosaic"),
+        hint: (() => {
+          const { placed } = mosaicEditor.libraryCount;
+          return placed ? `Alle Stücke aus der Bibliothek nehmen, die nicht im Mosaik liegen; die ${placed} im Mosaik bleiben (⌘Z nimmt es zurück)` : "Alle Stücke aus der Bibliothek nehmen (⌘Z nimmt es zurück)";
+        })(),
+        unavailable: () => {
+          const { all, placed } = mosaicEditor.libraryCount;
+          return all === 0 ? "Die Bibliothek ist leer." : all === placed ? "Alle Stücke der Bibliothek liegen im Mosaik: erst dort löschen." : null;
+        },
+        action: () => mosaicEditor.clearLibrary(),
       },
       { label: "Kacheln und Bänder laden …", shown: only("mosaic"), hint: "Kachel- und Bändersätze (».tile.svg«, ».band.svg« aus der Parkettierung) in die Bibliothek laden; auch mehrere", action: () => $<HTMLInputElement>("#mosaic-tiles-file").click() },
       SEPARATOR,
@@ -1752,32 +1873,37 @@ const menubar = createMenubar($("#menubar"), [
       ),
       { label: "Bänder öffnen …", shown: only("generate"), hint: "Einen gespeicherten Bändersatz öffnen (».band.svg«); er ersetzt die Bänder hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#band-file").click() },
       {
-        label: "Bänder speichern",
+        label: "Bänder speichern …",
         shown: only("generate"),
         hint: "Die Bandlinien als Satz »name.band.svg« speichern: eine Zeichnung mit ihren genauen Linien – Breite und Flechtung bekommen sie im Mosaik",
-        unavailable: () => (tileEditor.bands.length ? null : "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) welche zeichnen."),
+        unavailable: () => (tileEditor.hasBands ? null : "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) welche zeichnen."),
         action: () => void bandFile(() => tileEditor.saveBands()),
       },
       { label: "Kacheln öffnen …", shown: only("generate"), shortcut: "⌘O", hint: "Einen gespeicherten Kachelsatz öffnen (».tile.svg«); er ersetzt die Kacheln hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#tile-file").click() },
       {
-        label: "Kacheln speichern",
+        label: "Kacheln speichern …",
         shown: only("generate"),
         shortcut: "⌘S",
         hint: "Die Kacheln als Satz »name.tile.svg« speichern: eine Zeichnung der Kacheln, mit ihren genauen Umrissen und Farben in der Datei – das Baumaterial für das Mosaik",
-        unavailable: () => (tileEditor.tiles.length ? null : "Noch keine Kacheln: mit dem Werkzeug »Kachel« (M) welche zeichnen."),
+        unavailable: () => (tileEditor.hasTiles ? null : "Noch keine Kacheln: mit dem Werkzeug »Kachel« (M) welche zeichnen."),
         action: () => void saveTiles(),
       },
       SEPARATOR,
-      ...(["png", "svg"] as const).map((format) => ({
-        label: format === "png" ? "Als PNG exportieren …" : "Als SVG exportieren …",
-        hint:
-          format === "png"
-            ? "Den sichtbaren Ausschnitt der Pflasterung als PNG speichern (Auflösung im Export-Bereich)"
-            : "Den sichtbaren Ausschnitt der Pflasterung als SVG speichern: exakt, die Malerei als Pfade, das Bild eingebettet",
+      // The visible part of the Parkettierung: as PNG at a resolution (its size in pixels in the tooltip), or as SVG.
+      ...gen.RESOLUTIONS.map((k) => ({
+        label: `Als PNG exportieren (${k}×) …`,
+        hint: `Den sichtbaren Ausschnitt der Parkettierung als PNG speichern: ${Math.round(size.width * k)} × ${Math.round(size.height * k)} Pixel, ${k} je Bildschirmpunkt in jeder Richtung`,
         shown: only("generate"),
         unavailable: () => (!orbifold.current.group ? "Der Orbifold ist leer: erst eine Symmetriegruppe wählen oder bestimmen." : null),
-        action: () => void exportTiling(format),
+        action: () => void exportTiling("png", k),
       })),
+      {
+        label: "Als SVG exportieren …",
+        hint: "Den sichtbaren Ausschnitt der Parkettierung als SVG speichern: exakt, die Malerei als Pfade, das Bild eingebettet",
+        shown: only("generate"),
+        unavailable: () => (!orbifold.current.group ? "Der Orbifold ist leer: erst eine Symmetriegruppe wählen oder bestimmen." : null),
+        action: () => void exportTiling("svg"),
+      },
     ],
   },
   {
@@ -1819,7 +1945,7 @@ const menubar = createMenubar($("#menubar"), [
         shown: only("construct", "analyse", "generate", "mosaic"),
         shortcut: "⌘A",
         hint: "Alle Elemente oder Kacheln auswählen (in der Symmetrie bestimmen die Elemente dann den Orbifold)",
-        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : mode === "generate" ? (tileEditor.tiles.length ? null : "Noch keine Kacheln.") : mode === "mosaic" ? (mosaicEditor.history.current.placements.length ? null : "Noch keine Kacheln im Mosaik.") : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
+        unavailable: () => (mode === "construct" ? (construct.isEmpty ? "Noch nichts konstruiert." : null) : mode === "generate" ? (tileEditor.hasTiles ? null : "Noch keine Kacheln.") : mode === "mosaic" ? (mosaicEditor.history.current.placements.length ? null : "Noch keine Kacheln im Mosaik.") : scene.elements.length ? null : "Noch keine Elemente eingezeichnet."),
         action: () => (mode === "construct" ? construct.selectAll() : mode === "generate" ? tileEditor.selectAll() : mode === "mosaic" ? mosaicEditor.selectAll() : setSelection(scene.elements.map((x) => x.id))),
       },
       {
@@ -1877,6 +2003,16 @@ const menubar = createMenubar($("#menubar"), [
         },
       },
       {
+        label: "Fundamentalbereich zeigen",
+        shown: only("generate"),
+        hint: "Den Umriss des Fundamentalbereichs über dem Muster zeigen – nur auf dem Bildschirm, nie im Export",
+        checked: () => gen.domainShown(),
+        action: () => {
+          gen.showDomain(!gen.domainShown());
+          requestRender();
+        },
+      },
+      {
         label: "Kopien des Rapports",
         shown: only("mosaic"),
         hint: "Das Mosaik um seinen Rapport wiederholt zeigen, blasser",
@@ -1930,7 +2066,7 @@ const menubar = createMenubar($("#menubar"), [
   },
 ]);
 // Tool lists (L2, L7).
-const NEEDS_PHOTO = () => (image ? null : "Erst ein Foto öffnen: Datei → Foto öffnen … (⌘O) oder Beispiele.");
+const NEEDS_PHOTO = () => (image ? null : "Erst ein Bild öffnen: Datei → Bild öffnen … (⌘O) oder Beispiele.");
 /** What can be done with the selected elements of the construction. */
 const CONSTRUCT_ACTIONS: { id: ConstructAction; label: string; shortcut: string; hint: string }[] = [
   { id: "prune", label: "Löschen", shortcut: "Entf", hint: "Die ausgewählten Elemente löschen, mit allem, was davon abhängt" },
@@ -2080,7 +2216,7 @@ generateTools = createToolList(
       label: "Kachel",
       icon: ICONS.tile,
       key: "M",
-      hint: "eine Kachel: reihum ihre Ecken anklicken, sie rasten am Motiv und am Orbifold ein (in jeder Kopie); für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
+      hint: "eine Kachel: reihum ihre Ecken anklicken; sie rasten am Motiv und am Orbifold ein, in jeder seiner Kopien. Die Kachel selbst gibt es einmal; ein Klick auf eine gezeichnete zeigt ihre Bilder unter der Symmetrie, aus denen eine zusammengesetzte Kachel wird. Für einen Bogen vor der nächsten Ecke einen Kreis des Motivs durch die letzte Ecke anklicken; zurück am Anfang ist sie fertig",
       unavailable: () => (orbifold.current.group ? null : "Noch kein Orbifold: in der Ansicht Symmetrie eine Gruppe wählen oder bestimmen."),
     },
     {
@@ -2180,11 +2316,15 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button[dat
 createFold($("#construct-list"), () => requestRender());
 createFold($("#construct-collections"), () => requestRender());
 // With the graph open, the drawing takes over its colours.
-createFold($("#construct-graph"), (open) => {
-  construct.showGraph = open;
-  requestRender();
-});
-gen.setupPanel(requestRender, (format) => void exportTiling(format));
+// Folded at first: the drawing gets the room, and its colours stay plain.
+createFold(
+  $("#construct-graph"),
+  (open) => {
+    construct.showGraph = open;
+    requestRender();
+  },
+  false,
+);
 groupButtons = buildGroupGrid($("#orbifold-groups"), chooseGroup);
 // Painting on the 3D body.
 const brushFromPanel = () => {
@@ -2252,3 +2392,47 @@ $<HTMLInputElement>("#orb-inflate").addEventListener("input", (e) => {
 renderToolbar();
 setImageMode("original");
 setMode(mode);
+
+// A handle for the browser tests (tests/e2e), in development only: where things are on the screen, so that the tests need no
+// pixel positions of their own. Not part of the built app.
+if (import.meta.env.DEV) {
+  const onPage = (el: Element, x: number, y: number) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + x, y: r.top + y };
+  };
+  (window as unknown as { __tiler: unknown }).__tiler = {
+    /** The view's coordinates (construction, image pixels, pattern, mosaic) → page coordinates. */
+    toPage(p: Point): Point {
+      const v = mode === "construct" ? construct.shownView : view;
+      if (!v) throw new Error("no view yet");
+      const stage = mode === "construct" ? document.querySelector("svg.construction") ?? canvas : canvas;
+      return onPage(stage, p.x * v.scale + v.ox, p.y * v.scale + v.oy);
+    },
+    /** Symmetrie, for a construction as the picture: its coordinates → the picture's pixels (the view's coordinates there). */
+    fromSketch(p: Point): Point | null {
+      if (!imageSvg || !image) return null;
+      const tree = svgTree(new DOMParser().parseFromString(imageSvg, "image/svg+xml"));
+      const m = tree && sketchMatrix(tree, imageSize?.w ?? (image.naturalWidth || 300), imageSize?.h ?? (image.naturalHeight || 150));
+      return m ? { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f } : null;
+    },
+    /** Parkettierung, Mosaik: a point of the construction that is the orbifold's motif, in pattern coordinates. */
+    fromMotif(p: Point): Point | null {
+      const motif = orbifold.current.motif;
+      if (!motif || motif.image.kind !== "svg") return null;
+      const url = motif.image.url();
+      const text = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+      const tree = svgTree(new DOMParser().parseFromString(text, "image/svg+xml"));
+      const m = tree && sketchMatrix(tree, motif.image.width, motif.image.height);
+      if (!m) return null;
+      const q = { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+      return { x: motif.rect.x + (q.x * motif.rect.w) / motif.image.width, y: motif.rect.y + (q.y * motif.rect.h) / motif.image.height };
+    },
+    /** The view's scale: screen pixels per unit. */
+    scale: (): number => (mode === "construct" ? construct.shownView?.scale : view.scale) ?? 0,
+    /** Where a chip of the orbifold template (Symmetrie) is on the page: A, B, … for centers, a, b, … for mirrors. */
+    chip(label: string): Point | null {
+      const h = templateHits.find((t) => t.f.label === label);
+      return h ? onPage($("#template-canvas"), h.x, h.y) : null;
+    },
+  };
+}

@@ -40,10 +40,7 @@ export const sketchName = (): string => currentName;
 
 export async function saveSketch(sketch: Sketch): Promise<void> {
   const svg = sketchSvg(sketch);
-  const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), currentName + EXTENSION, {
-    description: "tiler-Konstruktion (SVG)",
-    accept: { "image/svg+xml": [".svg"] },
-  });
+  const saved = await saveFile(new Blob([svg], { type: "image/svg+xml" }), { name: currentName, ending: EXTENSION, description: "tiler-Konstruktion (SVG)" });
   if (saved) currentName = saved.replace(/(\.construction)?\.svg$/i, "");
 }
 
