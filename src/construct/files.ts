@@ -1,5 +1,5 @@
 /**
- * Constructions as files (".construction.svg") and in the browser's storage.
+ * Constructions as files (".construction.svg").
  *
  * The file is the drawing (core toSvg) with the construction as JSON in its
  * metadata. The locations of the free points and the look of the groups are read
@@ -7,6 +7,7 @@
  * construction.
  */
 import { defaultStyle, evaluate, frameAround, namesSheet, namesShownIn, parseConstruction, placementFrom, styleFrom, styleSheet, toSvg, type Sketch, type Vec } from "../core/construct";
+import { expose } from "../shared/inspect";
 import { saveFile } from "../shared/savefile";
 import { hiddenIn } from "./groups";
 
@@ -109,18 +110,16 @@ export function restyledSvg(text: string, sketch: Sketch): string {
   return new XMLSerializer().serializeToString(doc);
 }
 
-export function autosaveSketch(sketch: Sketch): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...sketch, style: sketch.style && styleSheet(sketch.style, 1) }));
-    // `names` is kept as it is (false: hidden).
-  } catch {
-    /* storage unavailable or full */
-  }
+/** The construction as the browser tests see it (shared/inspect). */
+export function exposeSketch(sketch: Sketch): void {
+  // `names` is kept as it is (false: hidden).
+  expose(STORAGE_KEY, () => ({ ...sketch, style: sketch.style && styleSheet(sketch.style, 1) }));
 }
 
-export function restoreSketch(): Sketch | null {
+/** A sketch from its JSON data (as exposeSketch gives it); null where it is not one. */
+export function sketchFrom(json: unknown): Sketch | null {
   try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as (Partial<Omit<Sketch, "style">> & { style?: unknown }) | null;
+    const data = json as (Partial<Omit<Sketch, "style">> & { style?: unknown }) | null;
     const parsed = parseConstruction(data?.construction);
     if (!parsed.ok) return null;
     const { placement, missing } = placementFrom(parsed.construction, data?.placement ?? {});

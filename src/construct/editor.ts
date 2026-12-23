@@ -16,7 +16,7 @@ import { toScreen, toWorld, wheelFactor, zoomAt, type View } from "../geometry/v
 import { History } from "../shared/history";
 import { createGroups, HELPERS, hiddenIn } from "./groups";
 import { drawGraph, nodesIn, orderColor, updateGraph } from "./graphview";
-import { autosaveSketch, forgetName, openSketch, restoreSketch, saveSketch } from "./files";
+import { exposeSketch, forgetName, openSketch, saveSketch } from "./files";
 
 /** "select" is the default: pick elements, drag free points, draw a selection rectangle. "group" only picks, and adds to what is picked. */
 export type ConstructTool = "select" | "point" | "line" | "circle" | "intersect" | "bind" | "group" | "apply";
@@ -64,7 +64,7 @@ export class ConstructEditor {
   /** The graph is open: the drawing has the colours of its layers. */
   showGraph = false;
   private readonly svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  private readonly history = new History<Sketch>(restoreSketch() ?? EMPTY);
+  private readonly history = new History<Sketch>(EMPTY);
   private view: View | null = null;
   private size = { width: 0, height: 0 };
   private currentTool: ConstructTool = "select";
@@ -111,7 +111,7 @@ export class ConstructEditor {
     this.history.subscribe((sketch) => {
       this.cancel(); // what was begun is based on the sketch before
       this.selected = this.selected.filter((id) => elementsOf(sketch.construction).some((s) => s.id === id));
-      autosaveSketch(sketch);
+      exposeSketch(sketch);
       changed();
     });
     this.listen();
@@ -376,7 +376,11 @@ export class ConstructEditor {
   }
 
   async open(file: File): Promise<void> {
-    const sketch = await openSketch(file);
+    this.load(await openSketch(file));
+  }
+
+  /** Take `sketch` up, as from a file (undoable). */
+  load(sketch: Sketch): void {
     this.cancel();
     this.history.apply(sketch);
     this.fit();

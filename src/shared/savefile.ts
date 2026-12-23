@@ -109,6 +109,8 @@ function askName({ name, ending, description }: SaveRequest): Promise<string | n
     // Keys typed here are the name's, not shortcuts of the views.
     dialog.addEventListener("keydown", (e) => e.stopPropagation());
     dialog.showModal();
+    // in the field, the name marked: typing replaces it
+    input.focus();
     input.select();
     update();
   });

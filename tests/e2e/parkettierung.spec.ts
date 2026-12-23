@@ -171,7 +171,7 @@ test.describe("Parkettierung", () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Meta+a");
     await page.click('#orbifold-groups button:text-is("632")');
-    await expect(page.locator("#template-info")).toContainText("Eingepasst");
+    await expect(page.locator("#orbifold-state")).toContainText("aus der Symmetrie");
     await expect.poll(async () => !!(await stored(page, "tiler.orbifold"))?.motif).toBe(true);
     await view(page, "generate");
     const [a, b] = [await fromMotif(page, A), await fromMotif(page, B)];

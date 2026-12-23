@@ -19,7 +19,6 @@ import type { Point } from "../geometry/isometry";
 import { toScreen, type View } from "../geometry/view";
 import { planeDocument, type PlaneContent } from "../orbifold/svg";
 
-const STORAGE_KEY = "tiler.export";
 
 interface ExportSettings {
   /** Show the outline of the fundamental domain on screen (never exported). */
@@ -27,28 +26,10 @@ interface ExportSettings {
 }
 
 const DEFAULTS: ExportSettings = { showDomain: true };
-let settings: ExportSettings = load();
+const settings: ExportSettings = { ...DEFAULTS };
 
 /** What is shown: the orbifold's patch. */
 let shown: { patch: Patch; centroid: Point; orbifold: ReturnType<typeof domainOf> } | null = null;
-
-function load(): ExportSettings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<ExportSettings>) };
-  } catch {
-    /* ignore */
-  }
-  return { ...DEFAULTS };
-}
-
-function save(): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    /* ignore */
-  }
-}
 
 /** Show a orbifold's patch; null: the orbifold is empty. */
 export function show(patch: Patch | null): void {
@@ -92,7 +73,6 @@ export function domainShown(): boolean {
 
 export function showDomain(on: boolean): void {
   settings.showDomain = on;
-  save();
 }
 
 /** The resolutions a PNG is exported at: output pixels per screen pixel. */

@@ -1,5 +1,5 @@
 /**
- * Orbifolds as files and in the browser's storage.
+ * Orbifolds as files.
  *
  * "<name>.<symbol>.orbifold.svg" is a drawing of the orbifold, in pattern
  * coordinates, laid out as
@@ -17,6 +17,7 @@
  *
  * Any SVG viewer shows the orbifold; tiler reads it back from the metadata.
  */
+import { expose } from "../shared/inspect";
 import { domainOf } from "../groups/domain";
 import { baseName, fromFile, orbifoldFileName, toFile, FILE_FORMAT } from "./orbifold";
 import { loadSvgPicture, rasterPicture, type AppOrbifold, type Picture } from "./picture";
@@ -154,21 +155,8 @@ export async function readOrbifold(text: string): Promise<AppOrbifold> {
   return fromFile(data, decodePicture);
 }
 
-/** Keep the current orbifold in the browser (best effort: storage may be full or unavailable). */
-export function autosave(m: AppOrbifold): void {
-  try {
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(toFile(m, encodePicture)));
-  } catch {
-    /* quota or no storage: the next save will try again */
-  }
-}
-
-export async function restore(): Promise<AppOrbifold | null> {
-  try {
-    const raw = localStorage.getItem(AUTOSAVE_KEY);
-    return raw ? await fromFile(JSON.parse(raw), decodePicture) : null;
-  } catch {
-    return null;
-  }
+/** The current orbifold as the browser tests see it (shared/inspect). */
+export function exposeOrbifold(m: AppOrbifold): void {
+  expose(AUTOSAVE_KEY, () => toFile(m, encodePicture));
 }
 

@@ -19,6 +19,7 @@
  * core/band), with one history for both, kept in the browser and saved as
  * ».tile.svg« and ».band.svg« files.
  */
+import { expose } from "../shared/inspect";
 import { allTiles, arcThrough, defaultLook, emptyTileSet, nextTileGroupId, nextTileId, parseTiles, tileContains, tileGroup, tilePath, tilesSvg, type Tile, type TileEdge, type TileGroup, type TileLook, type TileSet } from "../core/tile";
 import type { Point } from "../geometry/isometry";
 import { dist } from "../geometry/polygon";
@@ -82,7 +83,7 @@ const LINES: [TileLook["line"], string][] = [
 ];
 
 export class TileEditor {
-  readonly history = new History<Work>({ tiles: restore() ?? emptyTileSet(), bands: restoreBands() ?? emptyBandSet() });
+  readonly history = new History<Work>({ tiles: emptyTileSet(), bands: emptyBandSet() });
   tool: TileTool = "select";
   private selected: string[] = [];
   private chain: Chain | null = null;
@@ -106,12 +107,8 @@ export class TileEditor {
   ) {
     this.history.subscribe((work) => {
       this.selected = this.selected.filter((id) => work.tiles.tiles.some((t) => t.id === id) || work.bands.lines.some((b) => b.id === id));
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(work.tiles));
-        localStorage.setItem(BANDS_KEY, JSON.stringify(work.bands));
-      } catch {
-        /* storage full or unavailable */
-      }
+      expose(STORAGE_KEY, () => work.tiles);
+      expose(BANDS_KEY, () => work.bands);
       changed();
     });
   }
@@ -826,20 +823,4 @@ export function readBands(text: string): BandSet {
   return parsed.set;
 }
 
-function restoreBands(): BandSet | null {
-  try {
-    const parsed = parseBands(JSON.parse(localStorage.getItem(BANDS_KEY) ?? "null"));
-    return parsed.ok ? parsed.set : null;
-  } catch {
-    return null;
-  }
-}
 
-function restore(): TileSet | null {
-  try {
-    const parsed = parseTiles(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
-    return parsed.ok ? parsed.set : null;
-  } catch {
-    return null;
-  }
-}

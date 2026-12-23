@@ -1,4 +1,6 @@
 /** UI wiring: tools, pointer/keyboard input, image loading, the orbifold fit. */
+import { expose, inspect } from "../shared/inspect";
+import { sketchFrom } from "../construct/files";
 import "./style.css";
 import "./layout.css";
 import { createMenubar, SEPARATOR, type MenuItem } from "./menu";
@@ -15,7 +17,7 @@ import { ConstructEditor, type ConstructAction, type ConstructTool } from "../co
 import { hasSketch, isConstructionFile, readSketch, restyledSvg, sketchName, sketchSvg } from "../construct/files";
 import { tagsOf, type Sketch } from "../core/construct";
 import { createGroupForm } from "../construct/groups";
-import { sizeOf, type Patch } from "../groups/patch";
+import { sizeOf, type Affine, type Patch } from "../groups/patch";
 import type { Point } from "../geometry/isometry";
 import { domainOf, type OrbifoldDomain } from "../groups/domain";
 import { overlayCheck, type OverlayResult } from "../analysis/deviation";
@@ -23,10 +25,10 @@ import { contentRectOf, pictureOf, sourceFor, svgDataUrl, svgPicture, thumbnail,
 import { History } from "../shared/history";
 import { placedOrbifold, tableGroup, withGroup, withoutStrokes, withStrokes } from "../orbifold/orbifold";
 import { saveFile } from "../shared/savefile";
-import { autosave, isOrbifoldFile as isOrbifoldName, nameOrbifoldAfter, openOrbifoldFile, restore, saveOrbifoldFile } from "../orbifold/files";
+import { exposeOrbifold, isOrbifoldFile as isOrbifoldName, nameOrbifoldAfter, openOrbifoldFile, saveOrbifoldFile } from "../orbifold/files";
 import { GROUPS } from "../groups/table";
 import { buildGroupGrid, orbifoldState, showGroupGrid } from "./orbifold-ui";
-import { drawTemplate, templateHitAt, type TemplateHit } from "./analysis-ui";
+import { drawTemplateIn, templateHitAt, type TemplateHit } from "./analysis-ui";
 import {
   corrected,
   fittedPatch,
@@ -58,7 +60,7 @@ import {
   handlesAt,
   elementsInRect,
 } from "../analysis/scene";
-import { fitRect, toWorld, wheelFactor, zoomAt, type View } from "../geometry/view";
+import { fitRect, toScreen, toWorld, wheelFactor, zoomAt, type View } from "../geometry/view";
 import * as gen from "../generate/generate";
 import type { TorusSettings } from "../space/orbifold3d";
 
@@ -76,7 +78,6 @@ function loadOrb(): Promise<Orb> {
 }
 
 type Mode = "construct" | "analyse" | "orbifold" | "generate" | "mosaic";
-const MODE_KEY = "tiler.mode";
 
 /** "select": no tool active – dragging moves handles or the view (L7). */
 type Tool = "select" | "translation" | "rotation" | "mirror" | "glide";
@@ -98,7 +99,7 @@ const status = $<HTMLElement>("#status");
 
 // --- state ----------------------------------------------------------------------
 
-let scene: Scene = loadScene();
+let scene: Scene = emptyScene();
 const history: string[] = [];
 let tool: Tool = "select";
 let order: RotationOrder = 4;
@@ -133,25 +134,11 @@ function svgSizeOf(text: string): { w: number; h: number } | null {
 }
 let imageMarks: SketchMarks | null = null;
 /** Snapping to them is on (Einrasten); Alt held turns it the other way for a moment. */
-let snapping = loadSnapping();
+let snapping = true;
 let altDown = false;
-const SNAP_KEY = "tiler.snap";
-
-function loadSnapping(): boolean {
-  try {
-    return localStorage.getItem(SNAP_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
 
 function setSnapping(on: boolean): void {
   snapping = on;
-  try {
-    localStorage.setItem(SNAP_KEY, on ? "on" : "off");
-  } catch {
-    /* ignore */
-  }
   renderSnapToggle();
   requestRender();
 }
@@ -190,7 +177,7 @@ function primitivesFromSvg(text: string, width: number, height: number, sketch: 
     return null;
   }
 }
-let mode: Mode = loadMode();
+let mode: Mode = "analyse";
 let view: View = { scale: 1, ox: 0, oy: 0 };
 const views: Record<Mode, View | null> = { construct: null, analyse: null, orbifold: null, generate: null, mosaic: null };
 /** Orbifold mode: which pattern it shows, and the torus settings. */
@@ -202,25 +189,10 @@ let shiftDown = false;
 
 let imageMode: ImageMode = "original";
 /** How the placement aid shows the element being placed (aid.ts). */
-let aidMode: AidMode = loadAidMode();
-const AID_KEY = "tiler.aid";
-
-function loadAidMode(): AidMode {
-  try {
-    const m = localStorage.getItem("tiler.aid");
-    return m === "difference" || m === "off" ? m : "blend";
-  } catch {
-    return "blend";
-  }
-}
+let aidMode: AidMode = "blend";
 
 function setAidMode(m: AidMode): void {
   aidMode = m;
-  try {
-    localStorage.setItem(AID_KEY, m);
-  } catch {
-    /* ignore */
-  }
   requestRender();
 }
 
@@ -243,22 +215,9 @@ let drag: Drag | null = null;
 
 // --- persistence & undo -----------------------------------------------------------
 
-function loadScene(): Scene {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return withoutUnknown(JSON.parse(raw) as Scene);
-  } catch {
-    /* storage unavailable or corrupt: start empty */
-  }
-  return emptyScene();
-}
-
+/** The scene as the browser tests see it (shared/inspect); tiler keeps nothing across a reload. */
 function saveScene(): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(scene));
-  } catch {
-    /* ignore */
-  }
+  expose(STORAGE_KEY, () => scene);
 }
 
 /** Call before every change to the scene. */
@@ -506,10 +465,7 @@ function assignFeature(f: Feature, id: number | null): void {
   const t = fitState().template;
   if (!t) return;
   const el = id === null ? null : scene.elements.find((e) => e.id === id);
-  if (el && !matches(el, f)) {
-    $("#template-info").textContent = `${f.label} ist ${featureName(f)} – das passt nicht zu ${labels(scene).get(el.id) ?? "diesem Element"}.`;
-    return;
-  }
+  if (el && !matches(el, f)) return;
   checkpoint();
   // From the first assignment on, group and assignments are fixed: selecting other elements does not undo them.
   scene.group = t.conway;
@@ -521,19 +477,6 @@ function assignFeature(f: Feature, id: number | null): void {
   }
   scene.assign = assign;
   changed();
-}
-
-function featureName(f: Feature): string {
-  switch (f.kind) {
-    case "center":
-      return f.corner ? `eine Spiegelecke mit ${f.order}-Zentrum` : `ein ${f.order}-Zentrum`;
-    case "mirror":
-      return "eine Spiegelkante";
-    case "glide":
-      return "eine Gleitspiegelung (Achse und Gleitvektor)";
-    case "translation":
-      return "eine Verschiebung";
-  }
 }
 
 /** Empty or complete (design doc 9): the fitted template is always a wallpaper group. */
@@ -625,15 +568,9 @@ function showMessage(text: string | null): void {
 
 // No group until one is chosen or found (the Symmetrie must not look as if one had been chosen already).
 const orbifold = new History<AppOrbifold>(withGroup(null));
-let autosaveTimer: number | undefined;
 orbifold.subscribe(() => {
-  window.clearTimeout(autosaveTimer);
-  autosaveTimer = window.setTimeout(() => autosave(orbifold.current), 400);
+  exposeOrbifold(orbifold.current);
   requestRender();
-});
-// The orbifold from the last visit (no undo step for that).
-void restore().then((m) => {
-  if (m) orbifold.reset(m);
 });
 
 // --- the orbifold from the analysis, and for the generation ------------------------------------
@@ -785,37 +722,87 @@ function chooseGroup(conway: string): void {
   requestRender();
 }
 
-// --- the chosen group's orbifold, to drag its elements onto the image ---------------
+// --- the chosen group's orbifold in the picture, to drag its elements onto the elements there ---------
 
-/** Where each feature sits on the template canvas (CSS pixels), for picking it up. */
+/** Where each feature's chip is on the stage (CSS pixels), for picking it up. */
 let templateHits: TemplateHit[] = [];
-let shownTemplate = "";
+/** Where the template lies while it is not fitted: template → image; set when a group is chosen, moved by its grip. */
+let templateFree: { conway: string; T: Affine } | null = null;
+/** A feature being dragged onto an element, and where it is (stage pixels). */
+let carried: { f: Feature; at: Point } | null = null;
+/** The template being moved by its grip: where the drag began (stage pixels) and its placement then. */
+let gripDrag: { from: Point; T: Affine } | null = null;
 
-function renderTemplate(): void {
+/** The template's placement in the picture: fitted, or where it was put (at first the middle of the view, a third of it). */
+function templatePlacement(t: Template): Affine {
   const f = fitState();
-  const clear = $<HTMLButtonElement>("#group-clear");
-  clear.hidden = mode !== "analyse" || !image || !scene.group;
-  clear.textContent = `Gruppenwahl ${scene.group ?? ""} aufheben`;
-  const box = $("#orbifold-template");
+  if (f.result?.status === "fitted") return f.result.T;
+  if (templateFree?.conway !== t.conway) {
+    const P = t.domain.polygon;
+    const xs = P.map((v) => v.x);
+    const ys = P.map((v) => v.y);
+    const k = (Math.min(size.width, size.height) / 3 / view.scale) / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const c = toWorld(view, { x: size.width / 2, y: size.height / 2 });
+    const [mx, my] = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
+    templateFree = { conway: t.conway, T: { a: k, b: 0, c: 0, d: k, tx: c.x - k * mx, ty: c.y - k * my } };
+  }
+  return templateFree.T;
+}
+
+/** The template on the screen: template coordinates → stage pixels. */
+function templateToScreen(t: Template): (p: Point) => Point {
+  const T = templatePlacement(t);
+  return (p) => toScreen(view, { x: T.a * p.x + T.b * p.y + T.tx, y: T.c * p.x + T.d * p.y + T.ty });
+}
+
+/** The grip that moves the template (while it is not fitted): at the middle of its patch. */
+function templateGrip(t: Template): Point | null {
+  if (fitState().result?.status === "fitted") return null;
+  const S = templateToScreen(t);
+  const P = t.domain.polygon;
+  return S({ x: P.reduce((a, v) => a + v.x, 0) / P.length, y: P.reduce((a, v) => a + v.y, 0) / P.length });
+}
+
+/** Draw the template into the picture (after the elements), with the feature being carried at the pointer. */
+function drawTemplateOverlay(): void {
+  const f = fitState();
   const t = mode === "analyse" && image ? f.template : null;
-  box.hidden = !t;
+  templateHits = [];
   if (!t) return;
   const names = labels(scene);
   const holder = new Map(Object.entries(f.assigned).map(([id, fid]) => [fid, names.get(Number(id)) ?? "?"]));
-  const key = JSON.stringify([t.conway, [...holder]]);
-  if (key !== shownTemplate) {
-    shownTemplate = key;
-    templateHits = drawTemplate($<HTMLCanvasElement>("#template-canvas"), t, holder);
+  ctx.save();
+  ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  templateHits = drawTemplateIn(ctx, t, templateToScreen(t), holder, carried);
+  const grip = templateGrip(t);
+  if (grip && !carried) {
+    ctx.fillStyle = "rgba(41, 37, 36, 0.75)";
+    ctx.beginPath();
+    ctx.arc(grip.x, grip.y, 9, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      ctx.moveTo(grip.x - 5 * dx, grip.y - 5 * dy);
+      ctx.lineTo(grip.x + 5 * dx, grip.y + 5 * dy);
+    }
+    ctx.stroke();
   }
-  // Spelled out which letter went to which element: on the small canvas it is easily missed.
-  const given = t.features.filter((x) => holder.has(x.id)).map((x) => `${x.label} → ${holder.get(x.id)}`);
-  const open = t.features.filter((x) => !holder.has(x.id)).map((x) => x.label);
-  const told = given.length ? `Zugeordnet: ${given.join(", ")}${open.length && f.result?.status !== "fitted" ? ` · noch ohne Element: ${open.join(", ")}` : ""}. ` : "";
-  $("#template-info").textContent =
-    told +
-    (f.result?.status === "fitted"
-      ? `Eingepasst: ${t.conway} liegt im Bild, die ${chosenWord()} Elemente sind korrigiert. Zuordnung ändern: ein Element des Orbifolds auf ein anderes Element ziehen (ins Leere: Zuordnung aufheben).`
-      : "Die Buchstaben auf die Elemente im Bild ziehen: Ecken (A, B …) auf Drehzentren, Kanten (a, b …) auf Spiegel, Pfeile auf Gleitachsen (grün, auf der gestrichelten Achse; die Länge ist der Gleitvektor) bzw. Verschiebungen (violett, von Kante zu Partnerkante).");
+  ctx.restore();
+}
+
+/** While a feature is carried: the elements it cannot go to (they are greyed out). */
+function notCandidates(): Set<number> | null {
+  if (!carried) return null;
+  const f = carried.f;
+  return new Set(scene.elements.filter((el) => !matches(el, f)).map((el) => el.id));
+}
+
+function renderTemplate(): void {
+  const clear = $<HTMLButtonElement>("#group-clear");
+  clear.hidden = mode !== "analyse" || !image || !scene.group;
+  clear.textContent = `Gruppenwahl ${scene.group ?? ""} aufheben`;
 }
 
 /** Undo the choice of a group in the table (the assignments go with it). */
@@ -827,46 +814,58 @@ $("#group-clear").addEventListener("click", () => {
   changed();
 });
 
-/** Drag and drop: a feature picked up on the template canvas, dropped onto an element in the image. */
-let carried: { f: Feature; ghost: HTMLElement } | null = null;
-
-$("#template-canvas").addEventListener("pointerdown", (e) => {
-  const r = (e.target as HTMLElement).getBoundingClientRect();
-  const x = e.clientX - r.left;
-  const y = e.clientY - r.top;
-  const best = templateHitAt(templateHits, x, y);
-  if (!best) return;
-  e.preventDefault();
-  const ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: best.f.label });
-  document.body.append(ghost);
-  carried = { f: best.f, ghost };
-  moveGhost(e);
-});
-
-function moveGhost(e: PointerEvent): void {
-  if (!carried) return;
-  carried.ghost.style.left = `${e.clientX + 8}px`;
-  carried.ghost.style.top = `${e.clientY + 8}px`;
-}
+// Picking a chip of the template up, or its grip, before anything else on the stage.
+canvas.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (mode !== "analyse" || e.button !== 0) return;
+    const t = fitState().template;
+    if (!t || !image) return;
+    const r = canvas.getBoundingClientRect();
+    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const hit = templateHitAt(templateHits, at.x, at.y);
+    const grip = templateGrip(t);
+    if (hit) carried = { f: hit.f, at };
+    else if (grip && Math.hypot(grip.x - at.x, grip.y - at.y) <= 11) gripDrag = { from: at, T: templatePlacement(t) };
+    else return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    requestRender();
+  },
+  { capture: true },
+);
 
 window.addEventListener("pointermove", (e) => {
-  if (!carried) return;
-  moveGhost(e);
-  // Show which element it would go to.
+  if (!carried && !gripDrag) return;
   const r = canvas.getBoundingClientRect();
-  pointer = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
+  const at = { x: e.clientX - r.left, y: e.clientY - r.top };
+  if (carried) {
+    carried = { ...carried, at };
+    pointer = at;
+  } else if (gripDrag && templateFree) {
+    const [dx, dy] = [(at.x - gripDrag.from.x) / view.scale, (at.y - gripDrag.from.y) / view.scale];
+    templateFree = { ...templateFree, T: { ...gripDrag.T, tx: gripDrag.T.tx + dx, ty: gripDrag.T.ty + dy } };
+  }
   requestRender();
 });
 
 window.addEventListener("pointerup", (e) => {
+  if (gripDrag) {
+    gripDrag = null;
+    requestRender();
+    return;
+  }
   if (!carried) return;
-  const { f, ghost } = carried;
+  const { f } = carried;
   carried = null;
-  ghost.remove();
+  requestRender();
   const r = canvas.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
   const w = toWorld(view, { x: e.clientX - r.left, y: e.clientY - r.top });
-  assignFeature(f, hitElement(scene, w, (2 * HIT_PX) / view.scale));
+  // only onto an element it can go to; elsewhere: its assignment taken back
+  const id = hitElement(scene, w, (2 * HIT_PX) / view.scale);
+  const el = id === null ? null : scene.elements.find((x) => x.id === id);
+  assignFeature(f, el && matches(el, f) ? id : null);
 });
 
 /** The orbifold panel (L1): thumbnail of the flat orbifold, group, state. Rebuilt only when the orbifold changes. */
@@ -898,25 +897,21 @@ function analysisPending(): string | null {
   const f = fitState();
   const names = labels(scene);
   const marked = orbifoldElements(scene);
-  if (scene.elements.length === 0) return "Noch keine Elemente eingezeichnet: Symmetrieelemente einzeichnen, dann die auswählen, die den Orbifold bestimmen.";
-  if (!f.group) {
-    return marked.length === 0
-      ? "Die Elemente auswählen, die den Orbifold bestimmen (Auswahlwerkzeug V: Klick, Shift-Klick oder Rechteck aufziehen) – oder eine Gruppe in der Tabelle wählen."
-      : `Noch ${f.candidates.length} Gruppen möglich: eine in der Tabelle wählen oder weitere Elemente markieren.`;
-  }
-  if (f.reason) return `${f.group} passt nicht zu den ${chosenWord()} Elementen: ${f.reason}.`;
+  if (scene.elements.length === 0) return "Symmetrieelemente einzeichnen.";
+  if (!f.group) return marked.length === 0 ? "Eine Gruppe wählen." : `Noch ${f.candidates.length} Gruppen möglich.`;
+  if (f.reason) return `${f.group} passt nicht: ${f.reason}.`;
   const r = f.result;
-  if (!r) return `${f.group} gewählt: die Elemente auswählen, die den Orbifold bestimmen (Klick, Shift-Klick oder Rechteck aufziehen).`;
+  if (!r) return "Die Buchstaben des Orbifolds im Bild auf Elemente ziehen.";
   switch (r.status) {
     case "unassigned":
-      return `Zuordnen: für ${r.elements.map((id) => names.get(id) ?? "?").join(", ")} das passende Element des Orbifolds (unten) auf das Element im Bild ziehen.`;
+      return `Ohne Buchstaben: ${r.elements.map((id) => names.get(id) ?? "?").join(", ")}.`;
     case "underdetermined":
-      return `Damit die Lage feststeht, fehlt noch eines davon: ${r.missing.map((x) => `${x.label} (${featureName(x)})`).join(", ")} – einzeichnen, markieren und zuordnen.`;
+      return `Es fehlt noch: ${r.missing.map((x) => x.label).join(" oder ")}.`;
     case "failed":
-      return "Die Einpassung ist fehlgeschlagen: Zuordnungen prüfen.";
+      return "Einpassen fehlgeschlagen.";
     case "contradiction":
     case "inconsistent":
-      return `Die ${chosenWord()} Elemente passen nicht zusammen – siehe Bild.`;
+      return "Passt nicht zusammen – siehe Bild.";
     case "fitted":
       return null;
   }
@@ -1044,15 +1039,19 @@ function render(): void {
     preview,
     ghost,
     aid: placing && aidMode !== "off" ? { el: placing, mode: aidMode } : null,
-    orbifold: domain?.orbifold ?? null,
+    // the chosen group's orbifold is drawn over it all, with its letters (drawTemplateOverlay)
+    orbifold: fitState().template ? null : domain?.orbifold ?? null,
     culprits: contradiction?.culprits ?? [],
     selected: new Set(scene.selected ?? []),
     selectionRect: drag?.type === "rect" ? { a: drag.from, b: drag.to } : null,
     hover: hoverPick(),
-    tags: featureTags(),
+    // the letters stand at the orbifold in the picture, while it is there
+    tags: fitState().template ? new Map() : featureTags(),
     snap: snap && { ...snap, all: tool !== "select" && snapOn() ? primitives!.corners : [] },
     overlay: overlay ? { mode: imageMode, result: overlay } : null,
+    dim: notCandidates(),
   });
+  drawTemplateOverlay();
   renderContradiction(image ? contradiction : null);
   renderCheckInfo(!!(image && domain), overlay);
   renderStatus();
@@ -1426,6 +1425,8 @@ canvas.addEventListener(
 window.addEventListener("keydown", (e) => {
   // Shortcuts work everywhere except in text fields (checkboxes and sliders keep focus after a click).
   if (e.target instanceof HTMLInputElement && !["checkbox", "range"].includes(e.target.type)) return;
+  // nor while a dialog is open: what is typed is for it
+  if (document.querySelector("dialog[open]")) return;
   if (e.key === "Shift") {
     shiftDown = true;
     requestRender();
@@ -2262,24 +2263,11 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 // Modes.
-function loadMode(): Mode {
-  try {
-    const m = localStorage.getItem(MODE_KEY);
-    return m === "construct" || m === "generate" || m === "orbifold" || m === "mosaic" ? m : "analyse";
-  } catch {
-    return "analyse";
-  }
-}
 
 function setMode(m: Mode): void {
   if (size.width > 0) views[mode] = view;
   mode = m;
   menubar.refresh(); // only the menus with a function here
-  try {
-    localStorage.setItem(MODE_KEY, m);
-  } catch {
-    /* ignore */
-  }
   drag = null;
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#mode button")) {
     btn.classList.toggle("active", btn.dataset.mode === m);
@@ -2409,6 +2397,14 @@ if (import.meta.env.DEV) {
     return { x: r.left + x, y: r.top + y };
   };
   (window as unknown as { __tiler: unknown }).__tiler = {
+    /** The state of a part of the app as JSON data (shared/inspect): "tiler.scene", "tiler.construction", …. */
+    state: inspect,
+    /** Take a construction up (its JSON data, as `state("tiler.construction")` gives it), as from a file. */
+    loadSketch(data: unknown): boolean {
+      const sketch = sketchFrom(data);
+      if (sketch) construct.load(sketch);
+      return !!sketch;
+    },
     /** The view's coordinates (construction, image pixels, pattern, mosaic) → page coordinates. */
     toPage(p: Point): Point {
       const v = mode === "construct" ? construct.shownView : view;
@@ -2437,10 +2433,16 @@ if (import.meta.env.DEV) {
     },
     /** The view's scale: screen pixels per unit. */
     scale: (): number => (mode === "construct" ? construct.shownView?.scale : view.scale) ?? 0,
+    /** Symmetrie: where the grip of the orbifold in the picture is on the page (null: none, or fitted). */
+    grip(): Point | null {
+      const t = fitState().template;
+      const g = t && image && mode === "analyse" ? templateGrip(t) : null;
+      return g ? onPage(canvas, g.x, g.y) : null;
+    },
     /** Where a chip of the orbifold template (Symmetrie) is on the page: A, B, … for centers, a, b, … for mirrors. */
     chip(label: string): Point | null {
       const h = templateHits.find((t) => t.f.label === label);
-      return h ? onPage($("#template-canvas"), h.x, h.y) : null;
+      return h ? onPage(canvas, h.x, h.y) : null;
     },
   };
 }

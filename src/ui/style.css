@@ -646,20 +646,8 @@ footer {
 }
 
 /* The chosen group's orbifold in the orbifold panel; its labels are dragged onto the image. */
-.orbifold-template {
-  margin-top: 8px;
-}
 
-.orbifold-template[hidden] {
-  display: none;
-}
 
-#template-canvas {
-  display: block;
-  margin: 0 auto;
-  cursor: grab;
-  touch-action: none;
-}
 
 .drag-ghost {
   position: fixed;
