@@ -38,8 +38,8 @@ test.describe("Konstruktion", () => {
     const placement = { A: { x: 0, y: 0 }, B: { x: 100, y: 0 } };
     await start(page, "construct", { "tiler.construction": { construction: { format: "tiler-construction", version: 1, steps: [{ id: "A", op: "point" }, { id: "B", op: "point" }, { id: "h", op: "line", through: ["A", "B"] }] }, placement } });
     const items = (await menuItems(page, "Datei")).map((i) => i.label);
-    expect(items).toEqual(expect.arrayContaining(["Konstruktion öffnen …", "Konstruktion speichern", "Symmetrie bestimmen"]));
-    expect(items).not.toContain("Mosaik speichern");
+    expect(items).toEqual(expect.arrayContaining(["Konstruktion öffnen …", "Konstruktion speichern …", "Symmetrie bestimmen"]));
+    expect(items).not.toContain("Mosaik speichern …");
     await key(page, "n"); // names off
     const file = await saved(page, info, () => page.keyboard.press("Meta+s"));
     expect(file.name).toMatch(/\.construction\.svg$/);

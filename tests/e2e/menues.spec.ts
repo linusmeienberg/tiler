@@ -2,11 +2,11 @@ import { expect, menuItems, start, test, type Mode } from "./helpers";
 
 /** What the menu Datei offers in each view: only what works there. */
 const FILE: Record<Mode, string[]> = {
-  construct: ["Neu", "Konstruktion öffnen …", "Konstruktion speichern", "Symmetrie bestimmen"],
-  analyse: ["Neu", "Foto öffnen …", "Orbifold öffnen …", "Orbifold speichern"],
-  orbifold: ["Neu", "Orbifold öffnen …", "Orbifold speichern"],
-  generate: ["Neu", "Orbifold öffnen …", "Orbifold speichern", "Bänder öffnen …", "Bänder speichern", "Kacheln öffnen …", "Kacheln speichern", "Als PNG exportieren …", "Als SVG exportieren …"],
-  mosaic: ["Neu", "Mosaik öffnen …", "Mosaik speichern", "Kacheln und Bänder laden …", "Rapport als SVG exportieren …", "Rapport als PNG exportieren …", "Mosaik als SVG exportieren …", "Mosaik als PNG exportieren …"],
+  construct: ["Neu", "Konstruktion öffnen …", "Konstruktion speichern …", "Symmetrie bestimmen"],
+  analyse: ["Neu", "Foto öffnen …", "Orbifold öffnen …", "Orbifold speichern …"],
+  orbifold: ["Neu", "Orbifold öffnen …", "Orbifold speichern …"],
+  generate: ["Neu", "Orbifold öffnen …", "Orbifold speichern …", "Bänder öffnen …", "Bänder speichern …", "Kacheln öffnen …", "Kacheln speichern …", "Als PNG exportieren …", "Als SVG exportieren …"],
+  mosaic: ["Neu", "Mosaik öffnen …", "Mosaik speichern …", "Kacheln und Bänder laden …", "Rapport als SVG exportieren …", "Rapport als PNG exportieren …", "Mosaik als SVG exportieren …", "Mosaik als PNG exportieren …"],
 };
 
 const TITLES: Record<Mode, string[]> = {

@@ -5,7 +5,8 @@ test("der Orbifold: in 3D ansehen, speichern und anderswo wieder öffnen", async
   await view(page, "orbifold");
   await expect(page.locator("#stage canvas:visible").first()).toBeVisible();
   const file = await saved(page, info, () => page.keyboard.press("Meta+s"));
-  expect(file.name).toMatch(/\.orbifold\.svg$/);
+  // named after the picture, with the crystallographic symbol (no ★)
+  expect(file.name).toMatch(/^[^★]+\.p6\.orbifold\.svg$/);
   expect(file.text).toMatch(/<g id="orbifold-motif"[\s\S]*<g id="orbifold-edges"/);
   // A browser of its own (as on another computer): nothing stored there yet.
   const context = await browser.newContext({ viewport: { width: 1500, height: 900 }, baseURL: "http://localhost:5198/" });

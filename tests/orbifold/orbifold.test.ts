@@ -106,14 +106,16 @@ describe("file format", () => {
 });
 
 describe("file names", () => {
-  it.each(GROUPS.map((g) => [g.conway] as const))("%s: name and symbol, * written as ★", (conway) => {
+  it.each(GROUPS.map((g) => [g.conway, g.iuc] as const))("%s: name and the crystallographic symbol %s", (conway, iuc) => {
     const file = orbifoldFileName("Meine Fliesen", conway);
-    expect(file).toBe(`Meine Fliesen.${conway.replace(/\*/g, "★")}.orbifold.svg`);
+    expect(file).toBe(`Meine Fliesen.${iuc}.orbifold.svg`);
     expect(baseName(file)).toBe("Meine Fliesen");
+    // files of before, with Conway's symbol
+    expect(baseName(`Meine Fliesen.${conway.replace(/\*/g, "★")}.orbifold.svg`)).toBe("Meine Fliesen");
   });
   it("other names keep what they say", () => {
     expect(baseName("zeichnung.svg")).toBe("zeichnung");
     expect(baseName("x.orbifold.svg")).toBe("x");
-    expect(orbifoldFileName(" / ", "442")).toBe("orbifold.442.orbifold.svg");
+    expect(orbifoldFileName(" / ", "442")).toBe("orbifold.p4.orbifold.svg");
   });
 });

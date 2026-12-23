@@ -475,10 +475,7 @@ export class TileEditor {
   async save(): Promise<void> {
     const set = this.history.current.tiles;
     if (!set.tiles.length) throw new Error("Noch keine Kacheln.");
-    const saved = await saveFile(new Blob([tilesSvg(set, `Kacheln ${this.currentName}`)], { type: "image/svg+xml" }), `${this.currentName}.tile.svg`, {
-      description: "tiler-Kacheln (SVG)",
-      accept: { "image/svg+xml": [".svg"] },
-    });
+    const saved = await saveFile(new Blob([tilesSvg(set, `Kacheln ${this.currentName}`)], { type: "image/svg+xml" }), { name: this.currentName, ending: ".tile.svg", description: "tiler-Kacheln (SVG)" });
     if (saved) this.currentName = saved.replace(/(\.tile)?\.svg$/i, "");
   }
 
@@ -492,10 +489,7 @@ export class TileEditor {
   async saveBands(): Promise<void> {
     const set = this.history.current.bands;
     if (!set.lines.length) throw new Error("Noch keine Bandlinien.");
-    const saved = await saveFile(new Blob([bandsSvg(set, `Bänder ${this.bandsName}`)], { type: "image/svg+xml" }), `${this.bandsName}.band.svg`, {
-      description: "tiler-Bänder (SVG)",
-      accept: { "image/svg+xml": [".svg"] },
-    });
+    const saved = await saveFile(new Blob([bandsSvg(set, `Bänder ${this.bandsName}`)], { type: "image/svg+xml" }), { name: this.bandsName, ending: ".band.svg", description: "tiler-Bänder (SVG)" });
     if (saved) this.bandsName = saved.replace(/(\.band)?\.svg$/i, "");
   }
 

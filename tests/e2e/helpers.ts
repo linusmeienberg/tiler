@@ -81,8 +81,18 @@ export async function menu(page: Page, title: string, item: string): Promise<voi
 }
 
 /** Run `act` and catch the file it saves: its path (in the test's output folder) and its text. */
-export async function saved(page: Page, info: TestInfo, act: () => Promise<void>): Promise<{ path: string; name: string; text: string }> {
-  const [dl] = await Promise.all([page.waitForEvent("download"), act()]);
+export async function saved(page: Page, info: TestInfo, act: () => Promise<void>, as?: string): Promise<{ path: string; name: string; text: string }> {
+  // Without the system's dialog (removed by `start`), tiler asks for the name itself: take what it offers, or `as`.
+  const ask = page.locator("dialog.save-dialog");
+  const [dl] = await Promise.all([
+    page.waitForEvent("download"),
+    (async () => {
+      await act();
+      await ask.waitFor();
+      if (as !== undefined) await ask.locator("input").fill(as);
+      await ask.locator('button[type="submit"]').click();
+    })(),
+  ]);
   const name = dl.suggestedFilename();
   const path = info.outputPath(name);
   await dl.saveAs(path);

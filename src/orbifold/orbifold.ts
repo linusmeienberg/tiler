@@ -190,15 +190,18 @@ const isEdge = (e: unknown): e is PatchEdge =>
 
 // --- file names: <name>.<symbol>.orbifold.svg ----------------------------------------
 
-/** Conway symbols use *, which file systems dislike: written as ★ in file names. */
+/**
+ * The file name of an orbifold: its name and its group's crystallographic symbol (p4m – Conway's *442 has a *, which file
+ * systems dislike).
+ */
 export function orbifoldFileName(name: string, symbol: string): string {
   const safeName = name.replace(/[\\/:*?"<>|]/g, "").trim() || "orbifold";
-  return `${safeName}.${symbol.replace(/\*/g, "★")}.orbifold.svg`;
+  return `${safeName}.${groupOf(symbol).iuc}.orbifold.svg`;
 }
 
-/** The name to offer when saving again: without the symbol and the extension. */
+/** The name to offer when saving again: without the symbol (crystallographic, or Conway's with ★ for *) and the ending. */
 export function baseName(file: string): string {
   const m = /^(.*)\.([^.]+)\.orbifold\.svg$/i.exec(file);
-  if (m && GROUPS.some((g) => g.conway === m[2].replace(/★/g, "*"))) return m[1];
+  if (m && GROUPS.some((g) => g.iuc === m[2] || g.conway === m[2].replace(/★/g, "*"))) return m[1];
   return file.replace(/(\.orbifold)?\.svg$/i, "");
 }

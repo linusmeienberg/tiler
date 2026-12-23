@@ -53,6 +53,29 @@ test.describe("Parkettierung", () => {
     expect(near(t.corners[1], X) && near(t.corners[2], C)).toBe(true);
   });
 
+  test("eine Bandlinie mit Bogen: auf dem gewählten Kreis nur seine Punkte, wie bei Kacheln", async ({ page }) => {
+    const { A, X2: X, C } = await parkett(page);
+    await key(page, "n");
+    await clickAt(page, A, { x: 2, y: 2 });
+    expect(await hover(page, X, { x: 3, y: -2 })).not.toContain("frei");
+    await clickAt(page, X, { x: 3, y: -2 });
+    // the circle, beside X: the next edge an arc on it
+    const r = Math.hypot(X.x - A.x, X.y - A.y);
+    const a = Math.atan2(X.y - A.y, X.x - A.x);
+    const on = (t: number) => ({ x: A.x + r * Math.cos(t), y: A.y + r * Math.sin(t) });
+    const dir = Math.sign(Math.atan2(C.y - A.y, C.x - A.x) - a) || 1;
+    expect(await hover(page, on(a + dir * 0.12))).toContain("Kreis");
+    await clickAt(page, on(a + dir * 0.12));
+    expect(await hover(page, on(a + dir * 0.3))).toContain("nur einer der markierten Punkte");
+    await expect(page.locator("#status")).toContainText("Bogen");
+    await clickAt(page, C, { x: 3, y: 2 });
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await lines(page)).length).toBe(1);
+    const t = (await lines(page))[0];
+    expect(t.edges.map((e: { kind: string }) => e.kind)).toEqual(["segment", "arc"]);
+    expect(near(t.corners[1], X) && near(t.corners[2], C)).toBe(true);
+  });
+
   test("Bandlinien: offen mit der Eingabetaste; speichern als .band.svg, Kacheln als .tile.svg", async ({ page }, info) => {
     const { D } = await parkett(page);
     await key(page, "n");
@@ -65,13 +88,14 @@ test.describe("Parkettierung", () => {
     for (const q of [D[0], D[1], D[2], D[0]]) await clickAt(page, q, { x: 3, y: -2 });
     await expect.poll(async () => (await tiles(page)).length).toBe(1);
     const items = (await menuItems(page, "Datei")).map((i) => i.label);
-    expect(items).toEqual(expect.arrayContaining(["Kacheln speichern", "Bänder speichern", "Orbifold speichern"]));
-    expect(items).not.toContain("Konstruktion speichern");
-    const t = await saved(page, info, () => menu(page, "Datei", "Kacheln speichern"));
+    expect(items).toEqual(expect.arrayContaining(["Kacheln speichern …", "Bänder speichern …", "Orbifold speichern …"]));
+    expect(items).not.toContain("Konstruktion speichern …");
+    const t = await saved(page, info, () => menu(page, "Datei", "Kacheln speichern …"));
     expect(t.name).toMatch(/\.tile\.svg$/);
     expect(t.text).toMatch(/<metadata id="tiler-tiles">[\s\S]*<g id="tiles">/);
-    const b = await saved(page, info, () => menu(page, "Datei", "Bänder speichern"));
-    expect(b.name).toMatch(/\.band\.svg$/);
+    // a name of one's own, the ending typed along in part: it stays ».band.svg«
+    const b = await saved(page, info, () => menu(page, "Datei", "Bänder speichern …"), "meine linien.svg");
+    expect(b.name).toBe("meine linien.band.svg");
     expect(b.text).toMatch(/<g id="bands">\s*<path id="B1" class="band-line"/);
     // open them again, after deleting all
     await key(page, "v");

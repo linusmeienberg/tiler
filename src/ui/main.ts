@@ -22,7 +22,8 @@ import { overlayCheck, type OverlayResult } from "../analysis/deviation";
 import { contentRectOf, pictureOf, sourceFor, svgDataUrl, svgPicture, thumbnail, type AppOrbifold } from "../orbifold/picture";
 import { History } from "../shared/history";
 import { placedOrbifold, tableGroup, withGroup, withoutStrokes, withStrokes } from "../orbifold/orbifold";
-import { autosave, isOrbifoldFile as isOrbifoldName, openOrbifoldFile, restore, saveOrbifoldFile } from "../orbifold/files";
+import { saveFile } from "../shared/savefile";
+import { autosave, isOrbifoldFile as isOrbifoldName, nameOrbifoldAfter, openOrbifoldFile, restore, saveOrbifoldFile } from "../orbifold/files";
 import { GROUPS } from "../groups/table";
 import { buildGroupGrid, orbifoldState, showGroupGrid } from "./orbifold-ui";
 import { drawTemplate, templateHitAt, type TemplateHit } from "./analysis-ui";
@@ -1278,6 +1279,7 @@ function undoInView(redo: boolean): void {
 /** Datei → Symmetrie bestimmen: the construction as its file shows it, as the picture of the analysis. */
 function annotateConstruction(): void {
   setMode("analyse");
+  nameOrbifoldAfter(sketchName());
   loadSvgText(sketchSvg(construct.sketch, sketchName()), false);
 }
 
@@ -1560,6 +1562,7 @@ window.addEventListener("blur", () => {
 // Image: file picker, drag & drop, example.
 $<HTMLInputElement>("#file").addEventListener("change", (e) => {
   const file = (e.target as HTMLInputElement).files?.[0];
+  if (file) nameOrbifoldAfter(file.name);
   if (file) loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
 });
 stage.addEventListener("dragover", (e) => {
@@ -1583,6 +1586,7 @@ stage.addEventListener("drop", (e) => {
   else if (isBandFile(file.name)) void bandFile(() => tileEditor.openBands(file), true);
   else if (file.type.startsWith("image/")) {
     if (mode !== "analyse") setMode("analyse"); // photos go into the analysis (L6)
+    nameOrbifoldAfter(file.name);
     loadImage(URL.createObjectURL(file), null, file.type === "image/svg+xml");
   }
 });
@@ -1738,6 +1742,7 @@ const EXAMPLES = [
 
 function loadExample(example = EXAMPLES[0]): void {
   if (mode !== "analyse") setMode("analyse");
+  nameOrbifoldAfter(example.file);
   loadImage(import.meta.env.BASE_URL + example.file, example.credit);
 }
 
@@ -1748,11 +1753,7 @@ async function exportTiling(format: "png" | "svg" = "png"): Promise<void> {
     showMessage("Export nicht möglich: Ist der Orbifold leer? Eine Gruppe wählen oder in der Symmetrie bestimmen, dann noch einmal exportieren.");
     return;
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(out.blob);
-  a.download = out.filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  await saveFile(out.blob, { name: out.filename.replace(/\.(svg|png)$/, ""), ending: `.${format}`, description: `Parkettierung als ${format.toUpperCase()}` });
 }
 
 const README = "https://github.com/linusmeienberg/tiler#readme";
@@ -1800,7 +1801,7 @@ const menubar = createMenubar($("#menubar"), [
       SEPARATOR,
       { label: "Konstruktion öffnen …", shown: only("construct"), shortcut: "⌘O", hint: "Eine gespeicherte Konstruktion öffnen (».construction.svg«)", action: () => $<HTMLInputElement>("#construction-file").click() },
       {
-        label: "Konstruktion speichern",
+        label: "Konstruktion speichern …",
         shown: only("construct"),
         shortcut: "⌘S",
         hint: "Als »name.construction.svg« speichern: eine Zeichnung für jedes Grafikprogramm, die Konstruktionsschritte stecken in der Datei",
@@ -1819,7 +1820,7 @@ const menubar = createMenubar($("#menubar"), [
       { label: "Foto öffnen …", shown: only("analyse"), shortcut: "⌘O", hint: "Ein Foto eines Musters oder eine Zeichnung als SVG (auch eine Konstruktion) öffnen, um ihre Symmetrie zu bestimmen", action: openPhoto },
       { label: "Orbifold öffnen …", shown: only(...ORBIFOLD_MODES), hint: "Einen gespeicherten Orbifold öffnen (».orbifold.svg«): er gilt dann in Symmetrie, Orbifold und Parkettierung", action: () => $<HTMLInputElement>("#orbifold-file").click() },
       {
-        label: "Orbifold speichern",
+        label: "Orbifold speichern …",
         shown: only(...ORBIFOLD_MODES),
         shortcut: () => (mode === "generate" ? "" : "⌘S"),
         hint: "Als »name.symbol.orbifold.svg« speichern: der Orbifold mit Motiv und Malerei als Zeichnung, Gruppe und Patch in der Datei",
@@ -1829,7 +1830,7 @@ const menubar = createMenubar($("#menubar"), [
       SEPARATOR,
       { label: "Mosaik öffnen …", shown: only("mosaic"), shortcut: "⌘O", hint: "Ein gespeichertes Mosaik öffnen (».mosaic.svg«), mit seiner Bibliothek und seinem Rapport", action: () => $<HTMLInputElement>("#mosaic-file").click() },
       {
-        label: "Mosaik speichern",
+        label: "Mosaik speichern …",
         shown: only("mosaic"),
         shortcut: "⌘S",
         hint: "Als »name.mosaic.svg« speichern: eine Zeichnung des Mosaiks, mit Bibliothek, Platzierungen und Rapport in der Datei",
@@ -1852,7 +1853,7 @@ const menubar = createMenubar($("#menubar"), [
       ),
       { label: "Bänder öffnen …", shown: only("generate"), hint: "Einen gespeicherten Bändersatz öffnen (».band.svg«); er ersetzt die Bänder hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#band-file").click() },
       {
-        label: "Bänder speichern",
+        label: "Bänder speichern …",
         shown: only("generate"),
         hint: "Die Bandlinien als Satz »name.band.svg« speichern: eine Zeichnung mit ihren genauen Linien – Breite und Flechtung bekommen sie im Mosaik",
         unavailable: () => (tileEditor.bands.length ? null : "Noch keine Bandlinien: mit dem Werkzeug »Band« (N) welche zeichnen."),
@@ -1860,7 +1861,7 @@ const menubar = createMenubar($("#menubar"), [
       },
       { label: "Kacheln öffnen …", shown: only("generate"), shortcut: "⌘O", hint: "Einen gespeicherten Kachelsatz öffnen (».tile.svg«); er ersetzt die Kacheln hier (⌘Z nimmt es zurück)", action: () => $<HTMLInputElement>("#tile-file").click() },
       {
-        label: "Kacheln speichern",
+        label: "Kacheln speichern …",
         shown: only("generate"),
         shortcut: "⌘S",
         hint: "Die Kacheln als Satz »name.tile.svg« speichern: eine Zeichnung der Kacheln, mit ihren genauen Umrissen und Farben in der Datei – das Baumaterial für das Mosaik",

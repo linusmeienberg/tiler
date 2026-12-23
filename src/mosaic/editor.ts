@@ -499,10 +499,7 @@ export class MosaicEditor {
   async save(): Promise<void> {
     const doc = this.history.current;
     if (!doc.placements.length) throw new Error("Das Mosaik ist leer.");
-    const saved = await saveFile(new Blob([mosaicSvg(doc, { title: `Mosaik ${this.currentName}` })], { type: "image/svg+xml" }), `${this.currentName}.mosaic.svg`, {
-      description: "tiler-Mosaik (SVG)",
-      accept: { "image/svg+xml": [".svg"] },
-    });
+    const saved = await saveFile(new Blob([mosaicSvg(doc, { title: `Mosaik ${this.currentName}` })], { type: "image/svg+xml" }), { name: this.currentName, ending: ".mosaic.svg", description: "tiler-Mosaik (SVG)" });
     if (saved) this.currentName = saved.replace(/(\.mosaic)?\.svg$/i, "");
   }
 
@@ -527,13 +524,14 @@ export class MosaicEditor {
       const frame = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       svg = mosaicSvg(doc, { title: `Rapport ${this.currentName}`, repeat: 3, frame });
     } else svg = mosaicSvg(doc, { title: `Mosaik ${this.currentName}`, repeat: doc.rapport && this.showCopies ? 2 : 0 });
-    const name = `${this.currentName}.${what === "rapport" ? "rapport" : "mosaik"}.${format}`;
+    const name = `${this.currentName}.${what === "rapport" ? "rapport" : "mosaik"}`;
+    const description = `${what === "rapport" ? "Rapport" : "Mosaik"} als ${format.toUpperCase()}`;
     if (format === "svg") {
-      await saveFile(new Blob([svg], { type: "image/svg+xml" }), name, { description: "SVG", accept: { "image/svg+xml": [".svg"] } });
+      await saveFile(new Blob([svg], { type: "image/svg+xml" }), { name, ending: ".svg", description });
       return;
     }
     const png = await rasterize(svg, 2048);
-    await saveFile(png, name, { description: "PNG", accept: { "image/png": [".png"] } });
+    await saveFile(png, { name, ending: ".png", description });
   }
 }
 

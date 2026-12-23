@@ -30,6 +30,11 @@ was die nächste braucht, als SVG-Datei mit den Daten in den Metadaten:
 | **Parkettierung** | den Orbifold über die Ebene ausbreiten und darauf Kacheln und Bänder zeichnen | `.orbifold.svg` | `.tile.svg`, `.band.svg` |
 | **Mosaik** | Kacheln und Bänder zum Mosaik zusammensetzen, den Rapport festlegen | `.tile.svg`, `.band.svg` | `.mosaic.svg`; Rapport und Mosaik als SVG oder PNG |
 
+Beim Speichern wählt man den Namen, die Endung steht fest. In Chrome und Edge
+geschieht das im Speicherdialog des Systems. Safari und Firefox lassen Webseiten
+diesen Dialog nicht öffnen: Dort fragt tiler selbst nach dem Namen, und die Datei
+landet im Download-Ordner.
+
 Symmetrie, Orbifold und Parkettierung arbeiten am selben **Orbifold**: einer
 Symmetriegruppe, dem **Motiv** in ihrem Fundamentalbereich und der Malerei darauf.
 Rechts oben ist er immer zu sehen, flach und mit seiner Gruppe. In der Ansicht
@@ -188,8 +193,8 @@ Körper](#der-orbifold-als-körper)).
    an einem Spiegel gespiegelt.
 
 Der **Orbifold**, also Symmetriegruppe, Motiv und Malerei, bleibt beim Neuladen
-erhalten. »Orbifold speichern« (⌘S) schreibt ihn als `name.★442.orbifold.svg`
-(`*` wird als `★` geschrieben). Die Datei ist eine Zeichnung, die jedes
+erhalten. »Orbifold speichern …« (⌘S) schreibt ihn als `name.p4m.orbifold.svg`: der
+Name ist der des Bildes, dazu das kristallographische Symbol der Gruppe. Die Datei ist eine Zeichnung, die jedes
 SVG-Programm zeigt, und klar gegliedert:
 
 - `<metadata id="tiler-orbifold">`: der Orbifold als JSON (Gruppe mit Patch und
@@ -245,7 +250,7 @@ zusammengesetzt werden.
 Rechts unter **Kacheln** hat jede ihre Füllung, die Farbe ihres Umrisses und dessen
 Linientyp; sind mehrere ausgewählt (Werkzeug **Auswahl**, V: Klick, Shift-Klick,
 ⌘A), gilt eine Änderung für alle. Entf löscht, ⌘Z nimmt zurück. »Kacheln
-speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
+speichern …« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
 
 - `<metadata id="tiler-tiles">`: die Kacheln als JSON, mit ihren Ecken und Kanten
   (Bögen mit Mittelpunkt und Richtung) und ihrem Aussehen,
@@ -258,7 +263,7 @@ speichern« (⌘S) schreibt den Satz als `name.tile.svg`: eine Zeichnung mit
 anklicken, sie rasten ein, ein Kreis durch die letzte Ecke gibt einen Bogen. Die
 Eingabetaste beendet eine Linie, zurück an der ersten Ecke ist sie geschlossen; sie muss
 es aber nicht sein. Breite, Aussehen und Kreuzungen bekommen Bänder erst im Mosaik.
-»Bänder speichern« schreibt die Linien als `name.band.svg`: die Linien als JSON in
+»Bänder speichern …« schreibt die Linien als `name.band.svg`: die Linien als JSON in
 `<metadata id="tiler-bands">`, gezeichnet als `<path class="band-line">` in
 `<g id="bands">`, mit echten Bögen.
 
@@ -291,7 +296,7 @@ exportieren« schneidet die Wiederholung auf die Zelle des Rapports zu, bei eine
 rechteckigen Rapport eine nahtlose Kachel; »Mosaik als SVG/PNG exportieren« zeigt
 das Mosaik, wie es ist.
 
-»Mosaik speichern« (⌘S) schreibt `name.mosaic.svg`:
+»Mosaik speichern …« (⌘S) schreibt `name.mosaic.svg`:
 
 - `<metadata id="tiler-mosaic">`: die Bibliothek (Kacheln und Bandlinien), die
   Platzierungen (was, mit welcher Bewegung), das Aussehen der Bänder, die Flechtung
@@ -363,7 +368,7 @@ selbst auf. Es gehört zur Konstruktion und wird mit ihr gespeichert.
 »Ansicht → Namen der Punkte« (N) zeigt oder verbirgt die Namen; in der Datei steht
 das als `.name { display: none }` im `<style>`.
 
-»Konstruktion speichern« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
+»Konstruktion speichern …« (⌘S) schreibt `name.construction.svg`: eine Zeichnung,
 die jedes Grafikprogramm zeigt, mit den Konstruktionsschritten als JSON in den
 Metadaten. Die Lage der freien Punkte liest tiler beim Öffnen aus der
 Zeichnung; dort verschobene Punkte sind also auch in der Konstruktion
